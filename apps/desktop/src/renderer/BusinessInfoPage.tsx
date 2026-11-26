@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Building2, Settings } from 'lucide-react';
-import type { CompanyRegistration } from '@yenkasa/contracts';
+import type { CompanyRegistration, IndustryProfile } from '@yenkasa/contracts';
 import { companyApi } from './api';
 
 const initial: CompanyRegistration = {
@@ -21,6 +21,7 @@ const initial: CompanyRegistration = {
   showLogoReceipts: true,
   showLogoInvoices: true,
   useBrandColours: true,
+  industryProfile: 'BLOCK_FACTORY_MANUFACTURING',
 };
 const categories = [
   'Building Materials',
@@ -40,6 +41,12 @@ const timezones = [
   'Africa/Lagos (GMT+01:00)',
   'UTC (GMT+00:00)',
 ];
+const industries: Array<{ value: IndustryProfile; label: string; available: boolean }> = [
+  { value: 'BLOCK_FACTORY_MANUFACTURING', label: 'Block Factory Manufacturing', available: true },
+  { value: 'AGRICULTURE_FARMING_STOCK', label: 'Agricultural and Farming Stock Management', available: false },
+  { value: 'WELDING_METAL_FABRICATION', label: 'Welding and Metal Fabrication', available: false },
+  { value: 'BEVERAGE_WATER_MANUFACTURING', label: 'Beverage and Water Manufacturing', available: false },
+];
 type FieldErrors = Partial<
   Record<
     | 'registeredName'
@@ -50,7 +57,8 @@ type FieldErrors = Partial<
     | 'country'
     | 'address'
     | 'currency'
-    | 'timezone',
+    | 'timezone'
+    | 'industryProfile',
     string
   >
 >;
@@ -99,6 +107,7 @@ export function BusinessInfoPage() {
       'address',
       'currency',
       'timezone',
+      'industryProfile',
     ];
     required.forEach((key) => {
       if (!String(value[key] ?? '').trim())
@@ -205,6 +214,11 @@ export function BusinessInfoPage() {
                   onChange={(v) => update('category', v)}
                   required
                   error={fieldErrors.category}
+                />
+                <IndustryField
+                  value={value.industryProfile ?? 'BLOCK_FACTORY_MANUFACTURING'}
+                  onChange={(next) => update('industryProfile', next)}
+                  error={fieldErrors.industryProfile}
                 />
                 <Field
                   name="email"
@@ -410,6 +424,31 @@ function SelectField({
           {error}
         </small>
       )}
+    </label>
+  );
+}
+
+function IndustryField({ value, onChange, error }: { value: IndustryProfile; onChange: (value: string) => void; error?: string }) {
+  const describedBy = error ? 'industryProfile-error' : undefined;
+  return (
+    <label className={error ? 'field-invalid' : undefined}>
+      Business Industry <em> *</em>
+      <select
+        name="industryProfile"
+        data-testid="business-info-industryProfile"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={describedBy}
+      >
+        {industries.map((industry) => (
+          <option key={industry.value} value={industry.value} disabled={!industry.available}>
+            {industry.label}{industry.available ? '' : ' — Coming Soon'}
+          </option>
+        ))}
+      </select>
+      <small className="field-hint">Block Factory Manufacturing is available now. Other industry profiles are reserved for later phases.</small>
+      {error && <small id={describedBy} className="field-error">{error}</small>}
     </label>
   );
 }

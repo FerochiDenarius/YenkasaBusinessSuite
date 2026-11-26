@@ -3,11 +3,14 @@ import {
   Bell,
   Boxes,
   Building2,
+  ClipboardCheck,
   CalendarDays,
   ChevronDown,
   ClipboardList,
   Cloud,
   Crown,
+  Factory,
+  FlaskConical,
   Image,
   LayoutDashboard,
   LockKeyhole,
@@ -22,6 +25,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Store,
+  Truck,
   Upload,
   UserCircle,
   Users,
@@ -107,6 +111,14 @@ const navItems: Array<[LucideIcon, string]> = [
   [Boxes, 'Suppliers'],
   [Boxes, 'Reports'],
 ];
+const manufacturingNavItems: Array<[LucideIcon, string]> = [
+  [Factory, 'Production'],
+  [FlaskConical, 'Production Formulas'],
+  [ClipboardCheck, 'Curing & Quality Control'],
+  [ClipboardList, 'Production History'],
+  [Boxes, 'Manufacturing Costs'],
+  [Truck, 'Block Release & Delivery'],
+];
 const setupItems: Array<[LucideIcon, string]> = [
   [Cloud, 'Cloud Database'],
   [Building2, 'Business Information'],
@@ -128,6 +140,12 @@ const roleNavigation: Record<string, string[]> = {
     'Customers',
     'Suppliers',
     'Reports',
+    'Production',
+    'Production Formulas',
+    'Curing & Quality Control',
+    'Production History',
+    'Manufacturing Costs',
+    'Block Release & Delivery',
   ],
   SALES_OFFICER: ['Dashboard', 'Sales & Invoices', 'Inventory', 'Reports'],
   CASHIER: ['Dashboard', 'Cashier & Payments', 'Customers', 'Reports'],
@@ -139,6 +157,9 @@ const roleNavigation: Record<string, string[]> = {
     'Suppliers',
     'Reports',
   ],
+  PRODUCTION_MANAGER: ['Dashboard', 'Inventory', 'Production', 'Production Formulas', 'Production History', 'Manufacturing Costs', 'Reports'],
+  QUALITY_CONTROL_OFFICER: ['Dashboard', 'Production', 'Curing & Quality Control', 'Production History', 'Reports'],
+  DISPATCH_OFFICER: ['Dashboard', 'Block Release & Delivery', 'Production History', 'Reports'],
   SALES_CASHIER: [
     'Dashboard',
     'Sales & Invoices',
@@ -153,6 +174,12 @@ const protectedOperationalLabels = new Set([
   'Dashboard Preferences',
   'Owner Login',
   'Sync Settings',
+  'Production',
+  'Production Formulas',
+  'Curing & Quality Control',
+  'Production History',
+  'Manufacturing Costs',
+  'Block Release & Delivery',
 ]);
 const navigationPermission: Record<string, string | undefined> = {
   'Sales & Invoices': 'sales',
@@ -162,6 +189,12 @@ const navigationPermission: Record<string, string | undefined> = {
   Purchasing: 'purchases',
   Customers: 'customers',
   Suppliers: 'suppliers',
+  Production: 'production_view',
+  'Production Formulas': 'formula_view',
+  'Curing & Quality Control': 'quality_view',
+  'Production History': 'production_history',
+  'Manufacturing Costs': 'manufacturing_costs',
+  'Block Release & Delivery': 'block_release',
 };
 const initialInstallationStatus: InstallationStatus = {
   state: 'DATABASE_NOT_CONFIGURED',
@@ -192,6 +225,7 @@ export function Dashboard() {
   const [installationStatus, setInstallationStatus] = useState<InstallationStatus>(initialInstallationStatus);
   const [initialSetupMode, setInitialSetupMode] = useState(false);
   const [companyLogo, setCompanyLogo] = useState('');
+  const [industryProfile, setIndustryProfile] = useState('BLOCK_FACTORY_MANUFACTURING');
   useEffect(() => {
     if (branchSession || ownerSession) return;
     let cancelled = false;
@@ -229,6 +263,7 @@ export function Dashboard() {
     const applyCompanyTheme = (company: Awaited<ReturnType<typeof companyApi.get>>) => {
       const root = document.documentElement;
       setCompanyLogo(company?.logoRef ?? '');
+      setIndustryProfile(company?.industryProfile ?? 'BLOCK_FACTORY_MANUFACTURING');
       root.dataset.theme = company?.uiTheme === 'dark' || (company?.uiTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
       root.style.setProperty('--ui-font-scale', String(company?.uiFontScale ?? 1));
       root.style.setProperty('--ui-icon-scale', String(company?.uiIconScale ?? 1));
@@ -301,6 +336,10 @@ export function Dashboard() {
   };
   const visibleNav = branchSession
     ? navItems.filter(([, label]) => hasBranchAccess(label))
+    : [];
+  const showManufacturing = industryProfile === 'BLOCK_FACTORY_MANUFACTURING';
+  const visibleManufacturingNav = branchSession && showManufacturing
+    ? manufacturingNavItems.filter(([, label]) => hasBranchAccess(label))
     : [];
   // Cloud configuration is an installation step and must remain available
   // before the first company record is created. After that, Company Setup is
@@ -396,6 +435,17 @@ export function Dashboard() {
               <span>{label}</span>
             </button>
           ))}
+          {visibleManufacturingNav.length > 0 && (
+            <>
+              <div className="nav-section-label">MANUFACTURING</div>
+              {visibleManufacturingNav.map(([Icon, label]) => (
+                <button className={active === label ? 'selected' : ''} key={label} onClick={() => navigate(label)}>
+                  <Icon size={19} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </>
+          )}
           {!branchSession && (
             <button
               className={`branch-login-nav ${active === 'Branch Login' ? 'selected' : ''}`}
@@ -610,6 +660,8 @@ export function Dashboard() {
           <CustomersPage session={branchSession} />
         ) : active === 'Reports' && branchSession && hasBranchAccess('Reports') ? (
           <ReportsPage session={branchSession} />
+        ) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? (
+          <ManufacturingComingSoonPage label={active} />
         ) : active === 'Sync Settings' && branchSession && branchSession.role === 'BRANCH_MANAGER' ? (
           <SyncSettingsPage session={branchSession} />
         ) : protectedOperationalLabels.has(active) && !branchSession ? (
@@ -2123,5 +2175,16 @@ function UsersRolesPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+function ManufacturingComingSoonPage({ label }: { label: string }) {
+  return (
+    <section className="placeholder-page manufacturing-coming-soon" role="status">
+      <div className="placeholder-icon"><Factory /></div>
+      <h2>{label}</h2>
+      <p>This Block Factory Manufacturing workspace is scheduled for the next implementation milestone.</p>
+      <small>The industry profile and permission boundary are active; production records will be added in the approved manufacturing phases.</small>
+    </section>
   );
 }

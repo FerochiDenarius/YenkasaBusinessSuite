@@ -41,6 +41,19 @@ const permissionOptions = [
   ['payment_reports', 'Payment reports'],
   ['stock_reports', 'Stock reports'],
   ['limited_reports', 'Limited reports'],
+  ['production_view', 'View production'],
+  ['production_create', 'Create production batches'],
+  ['production_edit', 'Edit production batches'],
+  ['production_confirm', 'Confirm production'],
+  ['formula_view', 'View production formulas'],
+  ['formula_manage', 'Manage production formulas'],
+  ['quality_view', 'View quality control'],
+  ['quality_inspect', 'Perform quality inspection'],
+  ['quality_approve', 'Approve finished output'],
+  ['production_history', 'Production history'],
+  ['manufacturing_costs', 'Manufacturing costs'],
+  ['block_release', 'Block release'],
+  ['delivery_manage', 'Manage deliveries'],
 ] as const;
 const defaultPermissions = (role: string) => {
   const defaults: Record<string, string[]> = {
@@ -49,6 +62,9 @@ const defaultPermissions = (role: string) => {
     SALES_OFFICER: ['sales', 'quotations', 'invoices', 'inventory_view', 'customers', 'limited_reports'],
     CASHIER: ['invoice_view', 'payments', 'receipts', 'payment_reports'],
     SALES_CASHIER: ['sales', 'quotations', 'invoices', 'invoice_view', 'payments', 'receipts', 'inventory_view'],
+    PRODUCTION_MANAGER: ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts'],
+    QUALITY_CONTROL_OFFICER: ['production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'],
+    DISPATCH_OFFICER: ['invoice_view', 'block_release', 'delivery_manage', 'production_history'],
   };
   return defaults[role] ?? [];
 };
@@ -352,6 +368,9 @@ export function StaffAccountsPage() {
               <option value="SALES_OFFICER">Sales Officer</option>
               <option value="CASHIER">Cashier</option>
               <option value="SALES_CASHIER">Sales + Cashier (Combined)</option>
+              <option value="PRODUCTION_MANAGER">Production Manager</option>
+              <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
+              <option value="DISPATCH_OFFICER">Dispatch Officer</option>
             </select>
             <select
               data-testid="staff-status-filter"
@@ -470,7 +489,7 @@ function StaffRow({
   onToggle: () => void;
   onReset: () => void;
 }) {
-  const roleLabel = account.role === 'OWNER' ? 'Owner' : account.role === 'SALES_CASHIER' ? 'Sales + Cashier' : account.role === 'SALES_OFFICER' ? 'Sales Officer' : account.role === 'CASHIER' ? 'Cashier' : account.role === 'STOCK_MANAGER' ? 'Stock Manager' : account.role === 'BRANCH_MANAGER' ? 'Branch Manager' : account.role;
+  const roleLabel = account.role === 'OWNER' ? 'Owner' : account.role === 'SALES_CASHIER' ? 'Sales + Cashier' : account.role === 'SALES_OFFICER' ? 'Sales Officer' : account.role === 'CASHIER' ? 'Cashier' : account.role === 'STOCK_MANAGER' ? 'Stock Manager' : account.role === 'BRANCH_MANAGER' ? 'Branch Manager' : account.role === 'PRODUCTION_MANAGER' ? 'Production Manager' : account.role === 'QUALITY_CONTROL_OFFICER' ? 'Quality Control Officer' : account.role === 'DISPATCH_OFFICER' ? 'Dispatch Officer' : account.role;
   const protectedOwner = account.role === 'OWNER';
   return <div className="staff-row"><span className="staff-index">{index}</span><div className="staff-identity"><span className="staff-avatar">{account.fullName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{account.fullName}</strong></div><span className="staff-username">{account.username}</span><span className="staff-role-pill">{roleLabel}</span><span className={`status ${account.active ? 'in-stock' : 'out-of-stock'}`}>{account.active ? 'Active' : 'Inactive'}</span>{!protectedOwner ? <div className="staff-actions"><button className="outline small-button" type="button" data-testid={`staff-edit-${account.id}`} onClick={onEdit}><Edit3 size={13} /> Edit</button><button className="outline small-button" type="button" data-testid={`staff-reset-${account.id}`} onClick={onReset}><KeyRound size={13} /> Reset Password</button><button className="outline small-button danger-button" type="button" onClick={onToggle}>{account.active ? 'Deactivate' : 'Reactivate'}</button></div> : <span className="staff-protected">Protected</span>}</div>;
 }
@@ -564,6 +583,9 @@ function CreateModal({
             <option value="SALES_OFFICER">Sales Officer</option>
             <option value="CASHIER">Cashier</option>
             <option value="SALES_CASHIER">Sales + Cashier (Combined)</option>
+            <option value="PRODUCTION_MANAGER">Production Manager</option>
+            <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
+            <option value="DISPATCH_OFFICER">Dispatch Officer</option>
           </select>
         </label>
         {ownerMode && <label>Branch<select value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })}><option value="">Select branch</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}</select></label>}
@@ -655,6 +677,9 @@ function EditModal({
             <option value="SALES_OFFICER">Sales Officer</option>
             <option value="CASHIER">Cashier</option>
             <option value="SALES_CASHIER">Sales + Cashier (Combined)</option>
+            <option value="PRODUCTION_MANAGER">Production Manager</option>
+            <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
+            <option value="DISPATCH_OFFICER">Dispatch Officer</option>
           </select>
         </label>
         {ownerMode && <label>Branch<select value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })}><option value="">Select branch</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}</select></label>}

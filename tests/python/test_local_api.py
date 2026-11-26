@@ -822,3 +822,44 @@ def test_cashier_payment_workflow_is_branch_scoped_and_idempotent():
     })
     assert duplicate_release.status_code == 409
     assert first_release_invoice['receiptNumber'].startswith('CASHWF-RCP-')
+
+def test_phase1_industry_profile_and_manufacturing_roles_persist_and_enforce():
+    client = TestClient(app)
+    payload = {
+        'registeredName': 'Phase One Block Factory Ltd', 'tradingName': 'Phase One Blocks',
+        'category': 'Manufacturing', 'email': 'phase1@example.com', 'phone': '+233 20 555 0101',
+        'country': 'Ghana', 'address': 'Accra', 'currency': 'GHS', 'timezone': 'Africa/Accra',
+        'brandColor': '#0B2D6B', 'industryProfile': 'BLOCK_FACTORY_MANUFACTURING',
+        'logoRef': '', 'secondaryColor': '#F7B500', 'accentColor': '#D7263D',
+        'showLogoReceipts': True, 'showLogoInvoices': True, 'useBrandColours': True,
+    }
+    saved = client.put('/api/company', headers=owner_headers(client), json=payload)
+    assert saved.status_code == 200
+    assert saved.json()['industryProfile'] == 'BLOCK_FACTORY_MANUFACTURING'
+    assert client.get('/api/company').json()['industryProfile'] == 'BLOCK_FACTORY_MANUFACTURING'
+    invalid = client.put('/api/company', headers=owner_headers(client), json={**payload, 'industryProfile': 'UNSUPPORTED_PROFILE'})
+    assert invalid.status_code == 422
+    branch = client.post('/api/branches', headers=owner_headers(client), json={
+        'name': 'Phase One Factory Branch', 'code': 'P1FACT', 'location': 'Accra',
+        'manager': 'Phase One Manager', 'managerUsername': 'phase1.manager',
+        'managerPassword': 'PhaseOneManager123', 'managerRole': 'BRANCH_MANAGER',
+    })
+    assert branch.status_code == 200
+    branch_id = branch.json()['id']
+    manager = client.post('/api/auth/login', json={
+        'branchId': branch_id, 'username': 'phase1.manager',
+        'password': 'PhaseOneManager123', 'loginRole': 'BRANCH_MANAGER',
+    }).json()
+    production = client.post('/api/staff', headers={'X-User-Id': manager['userId'], 'X-Branch-Id': branch_id}, json={
+        'branchId': branch_id, 'username': 'phase1.production', 'fullName': 'Phase One Production',
+        'role': 'PRODUCTION_MANAGER', 'password': 'PhaseOneProduction123',
+    })
+    assert production.status_code == 200
+    production_login = client.post('/api/auth/login', json={
+        'branchId': branch_id, 'username': 'phase1.production',
+        'password': 'PhaseOneProduction123', 'loginRole': 'PRODUCTION_MANAGER',
+    })
+    assert production_login.status_code == 200
+    assert {'production_view', 'formula_manage', 'manufacturing_costs'}.issubset(set(production_login.json()['permissions']))
+    roles = client.get('/api/roles', headers=owner_headers(client)).json()
+    assert any(role['id'] == 'PRODUCTION_MANAGER' for role in roles)

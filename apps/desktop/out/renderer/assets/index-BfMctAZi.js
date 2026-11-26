@@ -7445,6 +7445,24 @@ const Eye = createLucideIcon("Eye", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Factory = createLucideIcon("Factory", [
+  [
+    "path",
+    {
+      d: "M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z",
+      key: "159hny"
+    }
+  ],
+  ["path", { d: "M17 18h1", key: "uldtlt" }],
+  ["path", { d: "M12 18h1", key: "s9uhes" }],
+  ["path", { d: "M7 18h1", key: "1neino" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const FileDown = createLucideIcon("FileDown", [
   ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
   ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
@@ -7463,6 +7481,23 @@ const FileText = createLucideIcon("FileText", [
   ["path", { d: "M10 9H8", key: "b1mrlr" }],
   ["path", { d: "M16 13H8", key: "t4e002" }],
   ["path", { d: "M16 17H8", key: "z1uh3a" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const FlaskConical = createLucideIcon("FlaskConical", [
+  [
+    "path",
+    {
+      d: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2",
+      key: "18mbvz"
+    }
+  ],
+  ["path", { d: "M6.453 15h11.094", key: "3shlmq" }],
+  ["path", { d: "M8.5 2h7", key: "csnxdl" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -9842,7 +9877,8 @@ const initial = {
   accentColor: "#D7263D",
   showLogoReceipts: true,
   showLogoInvoices: true,
-  useBrandColours: true
+  useBrandColours: true,
+  industryProfile: "BLOCK_FACTORY_MANUFACTURING"
 };
 const categories = [
   "Building Materials",
@@ -9861,6 +9897,12 @@ const timezones = [
   "Africa/Accra (GMT+00:00)",
   "Africa/Lagos (GMT+01:00)",
   "UTC (GMT+00:00)"
+];
+const industries = [
+  { value: "BLOCK_FACTORY_MANUFACTURING", label: "Block Factory Manufacturing", available: true },
+  { value: "AGRICULTURE_FARMING_STOCK", label: "Agricultural and Farming Stock Management", available: false },
+  { value: "WELDING_METAL_FABRICATION", label: "Welding and Metal Fabrication", available: false },
+  { value: "BEVERAGE_WATER_MANUFACTURING", label: "Beverage and Water Manufacturing", available: false }
 ];
 function BusinessInfoPage$1() {
   const [value, setValue] = reactExports.useState(initial);
@@ -9899,7 +9941,8 @@ function BusinessInfoPage$1() {
       "country",
       "address",
       "currency",
-      "timezone"
+      "timezone",
+      "industryProfile"
     ];
     required.forEach((key) => {
       if (!String(value[key] ?? "").trim())
@@ -10000,6 +10043,14 @@ function BusinessInfoPage$1() {
                 onChange: (v2) => update("category", v2),
                 required: true,
                 error: fieldErrors.category
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              IndustryField,
+              {
+                value: value.industryProfile ?? "BLOCK_FACTORY_MANUFACTURING",
+                onChange: (next) => update("industryProfile", next),
+                error: fieldErrors.industryProfile
               }
             ),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -10195,6 +10246,30 @@ function SelectField({
         ]
       }
     ),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { id: describedBy, className: "field-error", children: error })
+  ] });
+}
+function IndustryField({ value, onChange, error }) {
+  const describedBy = error ? "industryProfile-error" : void 0;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: error ? "field-invalid" : void 0, children: [
+    "Business Industry ",
+    /* @__PURE__ */ jsxRuntimeExports.jsx("em", { children: " *" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "select",
+      {
+        name: "industryProfile",
+        "data-testid": "business-info-industryProfile",
+        value,
+        onChange: (event) => onChange(event.target.value),
+        "aria-invalid": Boolean(error),
+        "aria-describedby": describedBy,
+        children: industries.map((industry) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: industry.value, disabled: !industry.available, children: [
+          industry.label,
+          industry.available ? "" : " — Coming Soon"
+        ] }, industry.value))
+      }
+    ),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "field-hint", children: "Block Factory Manufacturing is available now. Other industry profiles are reserved for later phases." }),
     error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { id: describedBy, className: "field-error", children: error })
   ] });
 }
@@ -12048,7 +12123,10 @@ const roleLabels = {
   CASHIER: "Cashier",
   STOCK_MANAGER: "Stock Manager / Storekeeper",
   // Legacy accounts remain selectable until the manager replaces them.
-  SALES_CASHIER: "Sales + Cashier (Combined)"
+  SALES_CASHIER: "Sales + Cashier (Combined)",
+  PRODUCTION_MANAGER: "Production Manager",
+  QUALITY_CONTROL_OFFICER: "Quality Control Officer",
+  DISPATCH_OFFICER: "Dispatch Officer"
 };
 function BranchLoginPage({
   onAuthenticated
@@ -12273,7 +12351,20 @@ const permissionOptions = [
   ["material_release", "Material release"],
   ["payment_reports", "Payment reports"],
   ["stock_reports", "Stock reports"],
-  ["limited_reports", "Limited reports"]
+  ["limited_reports", "Limited reports"],
+  ["production_view", "View production"],
+  ["production_create", "Create production batches"],
+  ["production_edit", "Edit production batches"],
+  ["production_confirm", "Confirm production"],
+  ["formula_view", "View production formulas"],
+  ["formula_manage", "Manage production formulas"],
+  ["quality_view", "View quality control"],
+  ["quality_inspect", "Perform quality inspection"],
+  ["quality_approve", "Approve finished output"],
+  ["production_history", "Production history"],
+  ["manufacturing_costs", "Manufacturing costs"],
+  ["block_release", "Block release"],
+  ["delivery_manage", "Manage deliveries"]
 ];
 const defaultPermissions = (role) => {
   const defaults = {
@@ -12281,7 +12372,10 @@ const defaultPermissions = (role) => {
     STOCK_MANAGER: ["inventory_view", "inventory", "stock_receipts", "purchases", "suppliers", "stock_adjustments", "material_release", "stock_reports"],
     SALES_OFFICER: ["sales", "quotations", "invoices", "inventory_view", "customers", "limited_reports"],
     CASHIER: ["invoice_view", "payments", "receipts", "payment_reports"],
-    SALES_CASHIER: ["sales", "quotations", "invoices", "invoice_view", "payments", "receipts", "inventory_view"]
+    SALES_CASHIER: ["sales", "quotations", "invoices", "invoice_view", "payments", "receipts", "inventory_view"],
+    PRODUCTION_MANAGER: ["production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs", "inventory_view", "stock_receipts"],
+    QUALITY_CONTROL_OFFICER: ["production_view", "quality_view", "quality_inspect", "quality_approve", "production_history"],
+    DISPATCH_OFFICER: ["invoice_view", "block_release", "delivery_manage", "production_history"]
   };
   return defaults[role] ?? [];
 };
@@ -12604,7 +12698,10 @@ function StaffAccountsPage() {
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "STOCK_MANAGER", children: "Stock Manager / Storekeeper" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_OFFICER", children: "Sales Officer" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "CASHIER", children: "Cashier" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
               ]
             }
           ),
@@ -12706,7 +12803,7 @@ function StaffRow({
   onToggle,
   onReset
 }) {
-  const roleLabel = account.role === "OWNER" ? "Owner" : account.role === "SALES_CASHIER" ? "Sales + Cashier" : account.role === "SALES_OFFICER" ? "Sales Officer" : account.role === "CASHIER" ? "Cashier" : account.role === "STOCK_MANAGER" ? "Stock Manager" : account.role === "BRANCH_MANAGER" ? "Branch Manager" : account.role;
+  const roleLabel = account.role === "OWNER" ? "Owner" : account.role === "SALES_CASHIER" ? "Sales + Cashier" : account.role === "SALES_OFFICER" ? "Sales Officer" : account.role === "CASHIER" ? "Cashier" : account.role === "STOCK_MANAGER" ? "Stock Manager" : account.role === "BRANCH_MANAGER" ? "Branch Manager" : account.role === "PRODUCTION_MANAGER" ? "Production Manager" : account.role === "QUALITY_CONTROL_OFFICER" ? "Quality Control Officer" : account.role === "DISPATCH_OFFICER" ? "Dispatch Officer" : account.role;
   const protectedOwner = account.role === "OWNER";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "staff-row", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "staff-index", children: index }),
@@ -12844,7 +12941,10 @@ function CreateModal({
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "STOCK_MANAGER", children: "Stock Manager / Storekeeper" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_OFFICER", children: "Sales Officer" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "CASHIER", children: "Cashier" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
             ]
           }
         )
@@ -12949,7 +13049,10 @@ function EditModal({
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "STOCK_MANAGER", children: "Stock Manager / Storekeeper" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_OFFICER", children: "Sales Officer" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "CASHIER", children: "Cashier" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
             ]
           }
         )
@@ -17019,6 +17122,14 @@ const navItems = [
   [Boxes, "Suppliers"],
   [Boxes, "Reports"]
 ];
+const manufacturingNavItems = [
+  [Factory, "Production"],
+  [FlaskConical, "Production Formulas"],
+  [ClipboardCheck, "Curing & Quality Control"],
+  [ClipboardList, "Production History"],
+  [Boxes, "Manufacturing Costs"],
+  [Truck, "Block Release & Delivery"]
+];
 const setupItems = [
   [Cloud, "Cloud Database"],
   [Building2, "Business Information"],
@@ -17039,7 +17150,13 @@ const roleNavigation = {
     "Purchasing",
     "Customers",
     "Suppliers",
-    "Reports"
+    "Reports",
+    "Production",
+    "Production Formulas",
+    "Curing & Quality Control",
+    "Production History",
+    "Manufacturing Costs",
+    "Block Release & Delivery"
   ],
   SALES_OFFICER: ["Dashboard", "Sales & Invoices", "Inventory", "Reports"],
   CASHIER: ["Dashboard", "Cashier & Payments", "Customers", "Reports"],
@@ -17051,6 +17168,9 @@ const roleNavigation = {
     "Suppliers",
     "Reports"
   ],
+  PRODUCTION_MANAGER: ["Dashboard", "Inventory", "Production", "Production Formulas", "Production History", "Manufacturing Costs", "Reports"],
+  QUALITY_CONTROL_OFFICER: ["Dashboard", "Production", "Curing & Quality Control", "Production History", "Reports"],
+  DISPATCH_OFFICER: ["Dashboard", "Block Release & Delivery", "Production History", "Reports"],
   SALES_CASHIER: [
     "Dashboard",
     "Sales & Invoices",
@@ -17064,7 +17184,13 @@ const protectedOperationalLabels = /* @__PURE__ */ new Set([
   "Staff Accounts",
   "Dashboard Preferences",
   "Owner Login",
-  "Sync Settings"
+  "Sync Settings",
+  "Production",
+  "Production Formulas",
+  "Curing & Quality Control",
+  "Production History",
+  "Manufacturing Costs",
+  "Block Release & Delivery"
 ]);
 const navigationPermission = {
   "Sales & Invoices": "sales",
@@ -17073,7 +17199,13 @@ const navigationPermission = {
   "Material Release": "material_release",
   Purchasing: "purchases",
   Customers: "customers",
-  Suppliers: "suppliers"
+  Suppliers: "suppliers",
+  Production: "production_view",
+  "Production Formulas": "formula_view",
+  "Curing & Quality Control": "quality_view",
+  "Production History": "production_history",
+  "Manufacturing Costs": "manufacturing_costs",
+  "Block Release & Delivery": "block_release"
 };
 const initialInstallationStatus = {
   state: "DATABASE_NOT_CONFIGURED",
@@ -17103,6 +17235,7 @@ function Dashboard() {
   const [installationStatus, setInstallationStatus] = reactExports.useState(initialInstallationStatus);
   const [initialSetupMode, setInitialSetupMode] = reactExports.useState(false);
   const [companyLogo, setCompanyLogo] = reactExports.useState("");
+  const [industryProfile, setIndustryProfile] = reactExports.useState("BLOCK_FACTORY_MANUFACTURING");
   reactExports.useEffect(() => {
     if (branchSession || ownerSession) return;
     let cancelled = false;
@@ -17142,6 +17275,7 @@ function Dashboard() {
     const applyCompanyTheme = (company) => {
       const root = document.documentElement;
       setCompanyLogo(company?.logoRef ?? "");
+      setIndustryProfile(company?.industryProfile ?? "BLOCK_FACTORY_MANUFACTURING");
       root.dataset.theme = company?.uiTheme === "dark" || company?.uiTheme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       root.style.setProperty("--ui-font-scale", String(company?.uiFontScale ?? 1));
       root.style.setProperty("--ui-icon-scale", String(company?.uiIconScale ?? 1));
@@ -17206,6 +17340,8 @@ function Dashboard() {
     return roleNavigation[branchSession.role]?.includes(label) ?? false;
   };
   const visibleNav = branchSession ? navItems.filter(([, label]) => hasBranchAccess(label)) : [];
+  const showManufacturing = industryProfile === "BLOCK_FACTORY_MANUFACTURING";
+  const visibleManufacturingNav = branchSession && showManufacturing ? manufacturingNavItems.filter(([, label]) => hasBranchAccess(label)) : [];
   const setupUnlocked = !!ownerSession || initialSetupMode && installationStatus?.companyFound === false;
   const visibleSetup = !branchSession && setupUnlocked ? setupItems : [];
   const branchSetup = branchSession?.role === "BRANCH_MANAGER" ? [[Users, "Staff Accounts"]] : [];
@@ -17284,6 +17420,13 @@ function Dashboard() {
               },
               label
             )),
+            visibleManufacturingNav.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "nav-section-label", children: "MANUFACTURING" }),
+              visibleManufacturingNav.map(([Icon2, label]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: active === label ? "selected" : "", onClick: () => navigate(label), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx(Icon2, { size: 19 }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label })
+              ] }, label))
+            ] }),
             !branchSession && /* @__PURE__ */ jsxRuntimeExports.jsxs(
               "button",
               {
@@ -17467,7 +17610,7 @@ function Dashboard() {
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Access restricted" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Your Branch Manager has not assigned this module to your account." })
-          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
+          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Branch login required" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sign in to an authorized branch account before opening branch operations." }),
@@ -18500,6 +18643,14 @@ function ToggleRow({
         children: /* @__PURE__ */ jsxRuntimeExports.jsx("i", {})
       }
     )
+  ] });
+}
+function ManufacturingComingSoonPage({ label }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page manufacturing-coming-soon", role: "status", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Factory, {}) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: label }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "This Block Factory Manufacturing workspace is scheduled for the next implementation milestone." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "The industry profile and permission boundary are active; production records will be added in the approved manufacturing phases." })
   ] });
 }
 createRoot(document.getElementById("root")).render(/* @__PURE__ */ jsxRuntimeExports.jsx(React.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Dashboard, {}) }));

@@ -77,8 +77,14 @@ export interface CompanyRegistration {
   uiFontScale?: number;
   uiIconScale?: number;
   uiControlScale?: number;
+  industryProfile?: IndustryProfile;
   documentTemplates: DocumentTemplateSettings;
 }
+export type IndustryProfile =
+  | 'BLOCK_FACTORY_MANUFACTURING'
+  | 'AGRICULTURE_FARMING_STOCK'
+  | 'WELDING_METAL_FABRICATION'
+  | 'BEVERAGE_WATER_MANUFACTURING';
 export interface OwnerAccount {
   fullName: string;
   role: string;
@@ -150,7 +156,10 @@ export type BranchRole =
   | 'STOCK_MANAGER'
   | 'SALES_OFFICER'
   | 'CASHIER'
-  | 'SALES_CASHIER';
+  | 'SALES_CASHIER'
+  | 'PRODUCTION_MANAGER'
+  | 'QUALITY_CONTROL_OFFICER'
+  | 'DISPATCH_OFFICER';
 export interface AuthSession {
   userId: string;
   companyId: number;

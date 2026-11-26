@@ -21,7 +21,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BRANCH_ROLES = {'BRANCH_MANAGER', 'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'}
+BRANCH_ROLES = {
+    'BRANCH_MANAGER', 'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER',
+    'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER',
+}
 SALES_ROLES = {'BRANCH_MANAGER', 'SALES_OFFICER', 'SALES_CASHIER'}
 CASHIER_ROLES = {'BRANCH_MANAGER', 'CASHIER', 'SALES_CASHIER'}
 STOCK_ROLES = {'BRANCH_MANAGER', 'STOCK_MANAGER'}
@@ -30,12 +33,18 @@ ASSIGNABLE_PERMISSIONS = {
     'stock_receipts', 'purchases', 'stock_adjustments', 'material_release',
     'invoice_view', 'payments', 'receipts', 'payment_reports', 'stock_reports', 'limited_reports',
     'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices',
+    'production_view', 'production_create', 'production_edit', 'production_confirm',
+    'formula_view', 'formula_manage', 'quality_view', 'quality_inspect', 'quality_approve',
+    'production_history', 'manufacturing_costs', 'block_release', 'delivery_manage',
 }
 BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'sales', 'quotations', 'invoices', 'customers', 'suppliers', 'inventory_view', 'inventory',
     'stock_receipts', 'purchases', 'stock_adjustments', 'material_release',
     'invoice_view', 'payments', 'receipts', 'payment_reports', 'stock_reports', 'limited_reports',
     'financial_reports', 'edit_selling_prices',
+    'production_view', 'production_create', 'production_edit', 'production_confirm',
+    'formula_view', 'formula_manage', 'quality_view', 'quality_inspect', 'quality_approve',
+    'production_history', 'manufacturing_costs', 'block_release', 'delivery_manage',
 }
 ROLE_DEFAULTS = {
     'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices'],
@@ -43,6 +52,9 @@ ROLE_DEFAULTS = {
     'CASHIER': ['invoice_view', 'payments', 'receipts', 'customers', 'payment_reports'],
     'STOCK_MANAGER': ['inventory_view', 'inventory', 'stock_receipts', 'purchases', 'suppliers', 'stock_adjustments', 'material_release', 'stock_reports'],
     'SALES_CASHIER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'inventory_view', 'payment_reports'],
+    'PRODUCTION_MANAGER': ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts'],
+    'QUALITY_CONTROL_OFFICER': ['production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'],
+    'DISPATCH_OFFICER': ['invoice_view', 'block_release', 'delivery_manage', 'production_history'],
 }
 ROLE_LABELS = {
     'BRANCH_MANAGER': ('Branch Manager', 'Branch operations and staff management'),
@@ -50,6 +62,15 @@ ROLE_LABELS = {
     'CASHIER': ('Cashier', 'Payment collection and receipts'),
     'STOCK_MANAGER': ('Stock Manager', 'Inventory, purchasing and material release'),
     'SALES_CASHIER': ('Sales + Cashier', 'Combined sales and payment duties'),
+    'PRODUCTION_MANAGER': ('Production Manager', 'Production batches, formulas and manufacturing costs'),
+    'QUALITY_CONTROL_OFFICER': ('Quality Control Officer', 'Curing, inspection and quality approval'),
+    'DISPATCH_OFFICER': ('Dispatch Officer', 'Block release, delivery and collection records'),
+}
+INDUSTRY_PROFILES = {
+    'BLOCK_FACTORY_MANUFACTURING': 'Block Factory Manufacturing',
+    'AGRICULTURE_FARMING_STOCK': 'Agricultural and Farming Stock Management',
+    'WELDING_METAL_FABRICATION': 'Welding and Metal Fabrication',
+    'BEVERAGE_WATER_MANUFACTURING': 'Beverage and Water Manufacturing',
 }
 
 class Settings(BaseSettings):
@@ -106,6 +127,7 @@ class Company(Base):
     ui_icon_scale: Mapped[float] = mapped_column(default=1.0)
     ui_control_scale: Mapped[float] = mapped_column(default=1.0)
     document_templates_json: Mapped[str] = mapped_column(Text, default='{}')
+    industry_profile: Mapped[str] = mapped_column(String(60), default='BLOCK_FACTORY_MANUFACTURING')
 
 class Owner(Base):
     __tablename__ = 'owners'
@@ -377,6 +399,7 @@ class CompanyPayload(BaseModel):
     uiFontScale: float = 1.0
     uiIconScale: float = 1.0
     uiControlScale: float = 1.0
+    industryProfile: str = 'BLOCK_FACTORY_MANUFACTURING'
     documentTemplates: dict = {}
 
 class OwnerPayload(BaseModel):
@@ -655,6 +678,7 @@ def ensure_company_columns() -> None:
             'ui_font_scale': 'FLOAT DEFAULT 1.0',
             'ui_icon_scale': 'FLOAT DEFAULT 1.0',
             'ui_control_scale': 'FLOAT DEFAULT 1.0',
+            'industry_profile': "VARCHAR(60) DEFAULT 'BLOCK_FACTORY_MANUFACTURING'",
         }
         for name, definition in additions.items():
             if name not in columns:
@@ -737,7 +761,9 @@ def save_company(payload: CompanyPayload, request: Request) -> dict:
     with Session(engine) as session:
         company = session.scalar(select(Company).order_by(Company.id))
         if company is None: company = Company(); session.add(company)
-        company.registered_name = payload.registeredName.strip(); company.trading_name = payload.tradingName.strip(); company.category = payload.category; company.email = str(payload.email); company.phone = payload.phone; company.country = payload.country; company.address = payload.address; company.currency = payload.currency; company.timezone = payload.timezone; company.brand_color = payload.brandColor
+        if payload.industryProfile not in INDUSTRY_PROFILES:
+            raise HTTPException(422, 'Select a supported business industry')
+        company.registered_name = payload.registeredName.strip(); company.trading_name = payload.tradingName.strip(); company.category = payload.category; company.email = str(payload.email); company.phone = payload.phone; company.country = payload.country; company.address = payload.address; company.currency = payload.currency; company.timezone = payload.timezone; company.brand_color = payload.brandColor; company.industry_profile = payload.industryProfile
         company.tagline = payload.tagline; company.logo_ref = payload.logoRef; company.secondary_color = payload.secondaryColor; company.accent_color = payload.accentColor; company.show_logo_receipts = payload.showLogoReceipts; company.show_logo_invoices = payload.showLogoInvoices; company.use_brand_colours = payload.useBrandColours; company.ui_theme = payload.uiTheme; company.ui_font_scale = payload.uiFontScale; company.ui_icon_scale = payload.uiIconScale; company.ui_control_scale = payload.uiControlScale; company.document_templates_json = json.dumps(payload.documentTemplates)
         session.commit(); session.refresh(company); return to_payload(company)
 
@@ -1834,7 +1860,7 @@ def material_release_history(branchId: str, request: Request, startDate: str = '
 def list_staff(branchId: str, request: Request) -> list[dict]:
     actor = require_actor(request, {'BRANCH_MANAGER'}, branchId)
     with Session(engine) as session:
-        return [to_staff_payload(user) for user in session.scalars(select(UserAccount).where(UserAccount.company_id == actor.company_id, UserAccount.branch_id == branchId, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'])).order_by(UserAccount.full_name))]
+        return [to_staff_payload(user) for user in session.scalars(select(UserAccount).where(UserAccount.company_id == actor.company_id, UserAccount.branch_id == branchId, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'])).order_by(UserAccount.full_name))]
 
 @app.get('/api/company-users')
 def list_company_users(request: Request) -> list[dict]:
@@ -1980,7 +2006,7 @@ def update_role(role_id: str, payload: RoleDefinitionPayload, request: Request) 
 @app.post('/api/staff')
 def create_staff(payload: StaffPayload, request: Request) -> dict:
     actor = require_actor(request, {'BRANCH_MANAGER'}, payload.branchId)
-    if payload.role not in {'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'}: raise HTTPException(403, 'Branch Managers may only assign Stock Manager, Sales Officer or Cashier roles')
+    if payload.role not in {'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'}: raise HTTPException(403, 'Branch Managers may only assign delegated operational roles')
     if len(payload.password) < 8: raise HTTPException(422, 'Password must be at least 8 characters')
     with Session(engine) as session:
         branch = session.scalar(select(Branch).where(Branch.id == actor.branch_id, Branch.company_id == actor.company_id))
@@ -2007,7 +2033,7 @@ def update_staff(user_id: str, payload: StaffUpdatePayload, request: Request) ->
         branch = session.scalar(select(Branch).where(Branch.id == actor.branch_id, Branch.company_id == actor.company_id))
         if branch is None:
             raise HTTPException(404, 'Branch not found')
-        user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == actor.company_id, UserAccount.branch_id == actor.branch_id, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'])))
+        user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == actor.company_id, UserAccount.branch_id == actor.branch_id, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'])))
         if user is None: raise HTTPException(404, 'Staff account not found in this branch')
         if payload.permissions is not None:
             requested = set(payload.permissions)
@@ -2017,7 +2043,7 @@ def update_staff(user_id: str, payload: StaffUpdatePayload, request: Request) ->
             if not requested.issubset(delegated):
                 raise HTTPException(403, 'Branch Manager cannot delegate permissions they do not hold')
         if payload.role is not None:
-            if payload.role not in {'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'}:
+            if payload.role not in {'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'}:
                 raise HTTPException(403, 'Branch Managers may only assign authorized staff roles')
             user.role = payload.role
         if payload.fullName is not None: user.full_name = payload.fullName.strip()
@@ -2033,7 +2059,7 @@ def reset_staff_password(user_id: str, payload: PasswordResetPayload, request: R
     actor = require_actor(request, {'BRANCH_MANAGER'}, request.headers.get('x-branch-id', ''))
     if len(payload.password) < 8: raise HTTPException(422, 'Password must be at least 8 characters')
     with Session(engine) as session:
-        user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == actor.company_id, UserAccount.branch_id == actor.branch_id, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER'])))
+        user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == actor.company_id, UserAccount.branch_id == actor.branch_id, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'])))
         if user is None: raise HTTPException(404, 'Staff account not found in this branch')
         user.password_hash = hash_password(payload.password); session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='staff_password_reset', target_user_id=user.id, created_at=now_iso())); session.commit(); session.refresh(user); return to_staff_payload(user)
 
@@ -2061,6 +2087,9 @@ def protected_branch_action(action: str, request: Request) -> dict:
         'STOCK_MANAGER': {'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'stock_reports'},
         # Kept for existing installations; new accounts should use separate roles.
         'SALES_CASHIER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'inventory_view'},
+        'PRODUCTION_MANAGER': {'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts'},
+        'QUALITY_CONTROL_OFFICER': {'production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'},
+        'DISPATCH_OFFICER': {'invoice_view', 'block_release', 'delivery_manage', 'production_history'},
     }
     with Session(engine) as session:
         branch = session.scalar(select(Branch).where(Branch.id == actor.branch_id, Branch.company_id == actor.company_id))
@@ -2071,7 +2100,7 @@ def protected_branch_action(action: str, request: Request) -> dict:
 def to_payload(company: Company) -> dict:
     try: document_templates = json.loads(company.document_templates_json or '{}')
     except json.JSONDecodeError: document_templates = {}
-    return {'registeredName': company.registered_name, 'tradingName': company.trading_name, 'category': company.category, 'email': company.email, 'phone': company.phone, 'country': company.country, 'address': company.address, 'currency': company.currency, 'timezone': company.timezone, 'brandColor': company.brand_color, 'tagline': company.tagline, 'logoRef': company.logo_ref, 'secondaryColor': company.secondary_color, 'accentColor': company.accent_color, 'showLogoReceipts': company.show_logo_receipts, 'showLogoInvoices': company.show_logo_invoices, 'useBrandColours': company.use_brand_colours, 'uiTheme': company.ui_theme, 'uiFontScale': company.ui_font_scale, 'uiIconScale': company.ui_icon_scale, 'uiControlScale': company.ui_control_scale, 'documentTemplates': document_templates}
+    return {'registeredName': company.registered_name, 'tradingName': company.trading_name, 'category': company.category, 'email': company.email, 'phone': company.phone, 'country': company.country, 'address': company.address, 'currency': company.currency, 'timezone': company.timezone, 'brandColor': company.brand_color, 'tagline': company.tagline, 'logoRef': company.logo_ref, 'secondaryColor': company.secondary_color, 'accentColor': company.accent_color, 'showLogoReceipts': company.show_logo_receipts, 'showLogoInvoices': company.show_logo_invoices, 'useBrandColours': company.use_brand_colours, 'uiTheme': company.ui_theme, 'uiFontScale': company.ui_font_scale, 'uiIconScale': company.ui_icon_scale, 'uiControlScale': company.ui_control_scale, 'industryProfile': company.industry_profile or 'BLOCK_FACTORY_MANUFACTURING', 'documentTemplates': document_templates}
 
 def to_owner_payload(owner: Owner) -> dict:
     return {'fullName': owner.full_name, 'role': owner.role, 'phone': owner.phone, 'email': owner.email, 'identificationType': owner.identification_type, 'idNumber': owner.id_number, 'dateOfBirth': owner.date_of_birth, 'gender': owner.gender, 'photoRef': owner.photo_ref}

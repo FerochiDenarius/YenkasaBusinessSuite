@@ -10,6 +10,9 @@ const roleLabels = {
   STOCK_MANAGER: 'Stock Manager / Storekeeper',
   // Legacy accounts remain selectable until the manager replaces them.
   SALES_CASHIER: 'Sales + Cashier (Combined)',
+  PRODUCTION_MANAGER: 'Production Manager',
+  QUALITY_CONTROL_OFFICER: 'Quality Control Officer',
+  DISPATCH_OFFICER: 'Dispatch Officer',
 } as const;
 
 export function BranchLoginPage({
