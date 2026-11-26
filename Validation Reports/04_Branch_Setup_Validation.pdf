@@ -1,0 +1,237 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1340 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Branch Setup Validation Report) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 25 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(A. Page Information) Tj
+0 -11 Td
+/F1 8 Tf
+(--------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(Implementation: owner-only branch editing, suspension/reactivation, guarded deletion, SQLite) Tj
+0 -11 Td
+/F1 8 Tf
+(persistence, dynamic statistics, search and audit logging.) Tj
+0 -11 Td
+/F1 8 Tf
+(Source files: apps/desktop/src/renderer/BranchesPage.tsx; apps/desktop/src/renderer/api.ts;) Tj
+0 -11 Td
+/F1 8 Tf
+(services/local-api/app/main.py; tests/python/test_local_api.py.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(B. Functionality Checklist) Tj
+0 -11 Td
+/F1 8 Tf
+(--------------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(Create branch with required details and manager account | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(Edit branch name, code, address, contact, type and manager details | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(Suspend and reactivate branch | PASS; suspended branches cannot authenticate) Tj
+0 -11 Td
+/F1 8 Tf
+(Delete unused branch | PASS; setup records are cleaned) Tj
+0 -11 Td
+/F1 8 Tf
+(Delete branch with transaction history | PASS; rejected with safe 409 response) Tj
+0 -11 Td
+/F1 8 Tf
+(Search and branch statistics | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 1645 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Branch Setup Validation Report) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 25 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(C. Backend Integration) Tj
+0 -11 Td
+/F1 8 Tf
+(----------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(GET and mutation endpoints are owner-session protected and company-scoped.) Tj
+0 -11 Td
+/F1 8 Tf
+(PATCH validates required fields, duplicate codes and Active/Suspended status. DELETE refuses) Tj
+0 -11 Td
+/F1 8 Tf
+(branches with sales, purchases, payments, receipts or material-release history.) Tj
+0 -11 Td
+/F1 8 Tf
+(Branch mutations create audit-log entries. Suspended branches are rejected by branch) Tj
+0 -11 Td
+/F1 8 Tf
+(authentication.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(D. Test Results) Tj
+0 -11 Td
+/F1 8 Tf
+(--------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-API-01 | Unauthorized PATCH/DELETE | No owner session | 403 | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-API-02 | Edit and duplicate-code validation | Valid owner request | Updated record / useful) Tj
+0 -11 Td
+/F1 8 Tf
+(409 | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-API-03 | Suspend/reactivate | Toggle status and attempt login | Login blocked then restored) Tj
+0 -11 Td
+/F1 8 Tf
+(| PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-API-04 | Safe deletion | Delete unused branch and branch with history | Delete succeeds /) Tj
+0 -11 Td
+/F1 8 Tf
+(history deletion blocked | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-DB-01 | Persistence | Reload branch list from SQLite | Mutations restored | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(BR-REG-01 | Regression | Build, lint and pytest | 21 backend tests passed | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 1109 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Branch Setup Validation Report) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 25 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(E. Proof of Validation) Tj
+0 -11 Td
+/F1 8 Tf
+(----------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(The backend regression suite executed 21 passing tests, including edit, suspension,) Tj
+0 -11 Td
+/F1 8 Tf
+(reactivation, deletion authorization and company isolation checks.) Tj
+0 -11 Td
+/F1 8 Tf
+(The UI actions call the owner-protected API and update the branch list from returned database) Tj
+0 -11 Td
+/F1 8 Tf
+(records; they do not update mock-only React state.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+/F1 8 Tf
+(F. Outstanding Issues) Tj
+0 -11 Td
+/F1 8 Tf
+(---------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(A new live Electron screenshot of the action buttons remains to be captured. PostgreSQL) Tj
+0 -11 Td
+/F1 8 Tf
+(synchronization of branch mutations remains part of the later synchronization phase; local) Tj
+0 -11 Td
+/F1 8 Tf
+(SQLite persistence and owner authorization are implemented.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Pages /Kids [6 0 R 7 0 R 8 0 R] /Count 3 >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 3 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 5 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001510 00000 n 
+0000003246 00000 n 
+0000004446 00000 n 
+0000004515 00000 n 
+0000004602 00000 n 
+0000004689 00000 n 
+0000004776 00000 n 
+trailer
+<< /Size 10 /Root 9 0 R >>
+startxref
+4825
+%%EOF

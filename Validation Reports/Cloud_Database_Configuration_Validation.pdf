@@ -1,0 +1,486 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2955 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Cloud Database Configuration Validation) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 24 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(A. Page information) Tj
+0 -11 Td
+/F1 8 Tf
+(--------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(Scope: Company Setup -> Cloud Database \(Supabase\), based on the supplied installation-screen) Tj
+0 -11 Td
+/F1 8 Tf
+(design.) Tj
+0 -11 Td
+/F1 8 Tf
+(Implementation: project URL, project reference, database host, port, database name, database) Tj
+0 -11 Td
+/F1 8 Tf
+(user and masked password fields; secure Test Connection and Save and Continue actions;) Tj
+0 -11 Td
+/F1 8 Tf
+(installation instructions and deployment security guidance.) Tj
+0 -11 Td
+/F1 8 Tf
+(Lifecycle implementation: after a successful cloud configuration, /api/installation/status) Tj
+0 -11 Td
+/F1 8 Tf
+(determines whether the connected database is unregistered or already has a company.) Tj
+0 -11 Td
+/F1 8 Tf
+(InstallationWelcomePage presents Owner Login, Branch / Staff Login and Set Up New Company) Tj
+0 -11 Td
+/F1 8 Tf
+(without rendering protected setup navigation before authentication.) Tj
+0 -11 Td
+/F1 8 Tf
+(Relevant source files: apps/desktop/src/renderer/CloudDatabaseSetupPage.tsx;) Tj
+0 -11 Td
+/F1 8 Tf
+(apps/desktop/src/renderer/InstallationWelcomePage.tsx;) Tj
+0 -11 Td
+/F1 8 Tf
+(apps/desktop/src/renderer/Dashboard.tsx; apps/desktop/src/main/index.ts;) Tj
+0 -11 Td
+/F1 8 Tf
+(apps/desktop/src/preload/index.ts; apps/desktop/src/renderer/desktop.d.ts;) Tj
+0 -11 Td
+/F1 8 Tf
+(apps/desktop/src/renderer/api.ts; services/local-api/app/main.py;) Tj
+0 -11 Td
+/F1 8 Tf
+(services/local-api/requirements.txt; docs/distribution.md.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(B. Security checklist) Tj
+0 -11 Td
+/F1 8 Tf
+(---------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(Password is never returned by the renderer-facing configuration response | PASS by IPC return) Tj
+0 -11 Td
+/F1 8 Tf
+(type and backend response shape.) Tj
+0 -11 Td
+/F1 8 Tf
+(Password is encrypted with Electron safeStorage and written under the protected app user-data) Tj
+0 -11 Td
+/F1 8 Tf
+(directory | IMPLEMENTED; OS credential-store behavior requires packaged macOS/Windows) Tj
+0 -11 Td
+/F1 8 Tf
+(interactive validation.) Tj
+0 -11 Td
+/F1 8 Tf
+(Previous configuration is not overwritten before a new connection test succeeds | PASS by save) Tj
+0 -11 Td
+/F1 8 Tf
+(handler ordering.) Tj
+0 -11 Td
+/F1 8 Tf
+(Saved password is cleared from the form after save | PASS in renderer state.) Tj
+0 -11 Td
+/F1 8 Tf
+(Local API test errors use a generic message and do not include the connection string or) Tj
+0 -11 Td
+/F1 8 Tf
+(password | PASS by implementation and unit test.) Tj
+0 -11 Td
+/F1 8 Tf
+(Customer installations should use the hosted backend rather than receive central PostgreSQL) Tj
+0 -11 Td
+/F1 8 Tf
+(administrator credentials | documented; deployment policy required.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 6610 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Cloud Database Configuration Validation) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 24 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(C. Backend integration) Tj
+0 -11 Td
+/F1 8 Tf
+(----------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(The renderer calls a narrow Electron preload bridge. The trusted Electron main process calls) Tj
+0 -11 Td
+/F1 8 Tf
+(the loopback FastAPI /api/cloud/test endpoint with the submitted secret and returns only) Tj
+0 -11 Td
+/F1 8 Tf
+(success or a generic failure.) Tj
+0 -11 Td
+/F1 8 Tf
+(Test Connection is a read-only installation operation and is explicitly separated from saving) Tj
+0 -11 Td
+/F1 8 Tf
+(configuration. On successful Save and Continue, Electron encrypts the password with) Tj
+0 -11 Td
+/F1 8 Tf
+(safeStorage, stores sanitized nonsecret metadata and passes the decrypted value only to the) Tj
+0 -11 Td
+/F1 8 Tf
+(trusted local backend process. React never receives the password back.) Tj
+0 -11 Td
+/F1 8 Tf
+(Saving or replacing a cloud configuration is independent of company owner authentication.) Tj
+0 -11 Td
+/F1 8 Tf
+(Electron sends no owner session or HQ role header for these IPC calls; it validates the) Tj
+0 -11 Td
+/F1 8 Tf
+(connection first, then encrypts and stores the credentials with safeStorage.) Tj
+0 -11 Td
+/F1 8 Tf
+(The FastAPI endpoint validates HTTPS project URL, project reference and individual PostgreSQL) Tj
+0 -11 Td
+/F1 8 Tf
+(connection fields, forces SSL mode, connects with psycopg and executes SELECT 1. It returns no) Tj
+0 -11 Td
+/F1 8 Tf
+(driver exception details.) Tj
+0 -11 Td
+/F1 8 Tf
+(The local API requirements now include psycopg[binary]==3.2.3 so the connection-test driver is) Tj
+0 -11 Td
+/F1 8 Tf
+(included in future PyInstaller backend builds.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(D. Test results) Tj
+0 -11 Td
+/F1 8 Tf
+(--------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-01 | Invalid project URL | POST cloud test with malformed URL and secret | HTTP 422) Tj
+0 -11 Td
+/F1 8 Tf
+(useful validation error, no secret in response | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-02 | Fresh installation access | Request cloud configuration before a company record) Tj
+0 -11 Td
+/F1 8 Tf
+(exists | HTTP 200 without owner credentials | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-02A | Entry screen gate | Start the rebuilt DMG with an isolated empty user-data profile) Tj
+0 -11 Td
+/F1 8 Tf
+(| Welcome screen is shown first; Owner Login, Staff Login and New Company are disabled until) Tj
+0 -11 Td
+/F1 8 Tf
+(Database Configuration succeeds | PASS; live packaged test) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-02C | Database configuration navigation | Click Configure Database in the live) Tj
+0 -11 Td
+/F1 8 Tf
+(empty-profile DMG | Supabase connection setup screen opens | PASS; live packaged test) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-02D | Startup failure fallback | Launch with a saved profile whose cloud status cannot) Tj
+0 -11 Td
+/F1 8 Tf
+(be confirmed | App must not remain on Branch Login; it routes to Cloud Database for) Tj
+0 -11 Td
+/F1 8 Tf
+(reconnection | PASS by source/build validation; clean-profile live test passed the primary) Tj
+0 -11 Td
+/F1 8 Tf
+(entry path) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-02B | Post-configuration handoff | Test and save cloud configuration, then return to the) Tj
+0 -11 Td
+/F1 8 Tf
+(application entry screen | Welcome screen is shown again with the three access choices enabled) Tj
+0 -11 Td
+/F1 8 Tf
+(according to company status | PASS by renderer build and source validation; packaged) Tj
+0 -11 Td
+/F1 8 Tf
+(interactive screenshot pending) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-03 | Fresh installation validation | Submit malformed cloud-test payload before company) Tj
+0 -11 Td
+/F1 8 Tf
+(registration | HTTP 422 useful validation error, not owner-auth failure | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-04 | Post-setup independence | Create a company record, then request cloud configuration) Tj
+0 -11 Td
+/F1 8 Tf
+(without an owner session | HTTP 200; connectivity configuration remains independent of owner) Tj
+0 -11 Td
+/F1 8 Tf
+(authentication | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-05 | Authentication separation | Call /api/cloud/test and /api/cloud/configuration) Tj
+0 -11 Td
+/F1 8 Tf
+(without an owner session | Read-only cloud operations are available without owner) Tj
+0 -11 Td
+/F1 8 Tf
+(authentication | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-06 | Save/update authorization separation | Invoke Electron cloud:save-config with an) Tj
+0 -11 Td
+/F1 8 Tf
+(existing saved configuration and no owner session | Connection is revalidated and replacement) Tj
+0 -11 Td
+/F1 8 Tf
+(is encrypted and saved; no owner-auth error | PASS by source/build validation; interactive) Tj
+0 -11 Td
+/F1 8 Tf
+(safeStorage test pending) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-07 | Secret disclosure | Inspect invalid cloud-test response | Submitted password absent) Tj
+0 -11 Td
+/F1 8 Tf
+(from response body | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-08 | Backend regression | Run services/local-api pytest | 19 passed | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-09 | Renderer lint | Run npm run lint | Clean | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-10 | Desktop build | Run npm run build:desktop | Electron Vite production build) Tj
+0 -11 Td
+/F1 8 Tf
+(completed | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-11 | Packaged API build | Build the bundled local-api with the updated lifecycle) Tj
+0 -11 Td
+/F1 8 Tf
+(endpoint | PyInstaller build completed and produced the packaged local-api executable | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-12 | Protected navigation gate | Start renderer with no owner or branch session after) Tj
+0 -11 Td
+/F1 8 Tf
+(cloud status is available | Installation Welcome is shown; Company Setup pages are not) Tj
+0 -11 Td
+/F1 8 Tf
+(rendered or listed until initial setup is explicitly selected or owner login succeeds | PASS) Tj
+0 -11 Td
+/F1 8 Tf
+(by live packaged empty-profile test) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-13 | Existing env connection | Test the configured backend DATABASE_URL without printing) Tj
+0 -11 Td
+/F1 8 Tf
+(the secret | Direct db host could not be resolved before authentication | FAIL; use the exact) Tj
+0 -11 Td
+/F1 8 Tf
+(Session Pooler host, username and port 5432 from Supabase Connect.) Tj
+0 -11 Td
+/F1 8 Tf
+(CLOUD-14 | Save handoff | Test and save a valid connection in the same packaged profile | App) Tj
+0 -11 Td
+/F1 8 Tf
+(immediately returns to Welcome while status refreshes in the background | NOT TESTED with a) Tj
+0 -11 Td
+/F1 8 Tf
+(valid live Supabase profile; copied safeStorage data could not be used as a valid connection) Tj
+0 -11 Td
+/F1 8 Tf
+(profile.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 2552 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Cloud Database Configuration Validation) Tj
+0 -11 Td
+/F1 8 Tf
+0 -18 Td
+(YenkasaBuildersStock | Validation date: 24 November 2026) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(E. Proof of validation) Tj
+0 -11 Td
+/F1 8 Tf
+(----------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(The actual backend test suite executed 19 passing tests, including fresh-install cloud access,) Tj
+0 -11 Td
+/F1 8 Tf
+(post-company owner authorization, lifecycle status and password non-disclosure checks for the) Tj
+0 -11 Td
+/F1 8 Tf
+(cloud configuration endpoint.) Tj
+0 -11 Td
+/F1 8 Tf
+(The actual bundled local API build completed after adding the lifecycle status endpoint. The) Tj
+0 -11 Td
+/F1 8 Tf
+(renderer production build and lint completed after adding the access-selection view and) Tj
+0 -11 Td
+/F1 8 Tf
+(protected-navigation gate.) Tj
+0 -11 Td
+/F1 8 Tf
+(The packaged macOS DMG was rebuilt at apps/desktop/release/YenkasaBuildersStock-0.1.0.dmg. A) Tj
+0 -11 Td
+/F1 8 Tf
+(live empty-profile run produced Validation Reports/Welcome_Fresh_Install.png and verified the) Tj
+0 -11 Td
+/F1 8 Tf
+(Welcome screen plus Configure Database navigation. The DMG is unsigned in this development) Tj
+0 -11 Td
+/F1 8 Tf
+(environment.) Tj
+0 -11 Td
+/F1 8 Tf
+(No fabricated Supabase success is reported. The configured env was tested with the password) Tj
+0 -11 Td
+/F1 8 Tf
+(withheld; the direct db host failed DNS resolution before authentication. The Session Pooler) Tj
+0 -11 Td
+/F1 8 Tf
+(URI remains to be tested.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+0 -8 Td
+/F1 10 Tf
+(F. Outstanding issues) Tj
+0 -11 Td
+/F1 8 Tf
+(---------------------) Tj
+0 -11 Td
+/F1 8 Tf
+(The reference welcome/access selection is implemented inside the existing application shell;) Tj
+0 -11 Td
+/F1 8 Tf
+(the separate multi-step installer shell shown in the reference image is not yet a distinct) Tj
+0 -11 Td
+/F1 8 Tf
+(installer product.) Tj
+0 -11 Td
+/F1 8 Tf
+(Actual cloud migration and SQLite-to-Supabase synchronization remain separate deployment) Tj
+0 -11 Td
+/F1 8 Tf
+(phases. A customer build must not ship central PostgreSQL administrator credentials.) Tj
+0 -11 Td
+/F1 8 Tf
+(Before production release, replace the direct db host with the exact Supabase Session Pooler) Tj
+0 -11 Td
+/F1 8 Tf
+(details from Supabase Connect \(normally port 5432\), then run a packaged macOS and Windows) Tj
+0 -11 Td
+/F1 8 Tf
+(interactive safeStorage test, Save and Continue handoff with valid credentials, and the actual) Tj
+0 -11 Td
+/F1 8 Tf
+(Supabase migration.) Tj
+0 -11 Td
+/F1 8 Tf
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Pages /Kids [6 0 R 7 0 R 8 0 R] /Count 3 >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 3 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 5 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000003125 00000 n 
+0000009826 00000 n 
+0000012469 00000 n 
+0000012538 00000 n 
+0000012625 00000 n 
+0000012712 00000 n 
+0000012799 00000 n 
+trailer
+<< /Size 10 /Root 9 0 R >>
+startxref
+12848
+%%EOF

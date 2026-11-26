@@ -1,0 +1,267 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 850 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Reconciliation) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Fetched origin/master and reviewed the Windows-era commits from 0b52d54 through 80a49b9.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Fast-forwarded YenkasaBuildersStock from 725d550 to 80a49b9. Preserved device activation) Tj
+0 -13 Td
+(enforcement, Windows CI packaging fixes, linked material-release history, pending-release) Tj
+0 -13 Td
+(defaults and branch-session/logout corrections.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Corrected two portability defects during reconciliation: removed a malformed duplicate Supabase) Tj
+0 -13 Td
+(username from .env.example and replaced a hardcoded developer Python path in the Windows) Tj
+0 -13 Td
+(workflow with PATH-based python.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 674 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Validation) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(YenkasaBuildersStock backend regression suite: 28 passed.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Electron renderer lint: passed.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Electron renderer build: passed on macOS.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Electron renderer test: 1 passed.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Windows packaging was not executed on this macOS host; the reconciled workflow targets a) Tj
+0 -13 Td
+(self-hosted Windows X64 runner and must be run there before a Windows release is declared.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 914 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(BusinessSuite initialization) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Cloned https://github.com/FerochiDenarius/YenkasaBusinessSuite.git; repository was empty and) Tj
+0 -13 Td
+(retained its own remote.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Initialized the new repository from the reconciled source archive at 80a49b9, without copying) Tj
+0 -13 Td
+(Git metadata, local databases, credentials, customer records or untracked installer scratch) Tj
+0 -13 Td
+(files.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Updated application name, package name, Electron appId, product name, artifact name, author) Tj
+0 -13 Td
+(metadata, README and source/documentation branding to YenkasaBusinessSuite.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(No industry-specific UI or production module was implemented in this phase.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+5 0 obj
+<< /Length 797 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Reusable architecture) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Company industry_profile and module registry select terminology, navigation, dashboards and) Tj
+0 -13 Td
+(workflows without forking the platform.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(A generic manufacturing engine will use versioned recipes, raw-material components, production) Tj
+0 -13 Td
+(batches, inputs, outputs, quality checks, wastage, costing and traceability lots.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Block Factory Manufacturing is the first implementation priority. Agriculture/Farming,) Tj
+0 -13 Td
+(Welding/Metal Fabrication and Beverage/Water Manufacturing are supported as later profiles.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+6 0 obj
+<< /Length 664 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Beverage and Water accommodation) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(The later Beverage/Water profile explicitly accommodates sachet water, bottled water, fruit) Tj
+0 -13 Td
+(juice, soft drinks and other packaged beverages.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Planned profile configuration includes water treatment and filtration, packaging materials,) Tj
+0 -13 Td
+(batch/expiry, quality control, production costing, finished goods, wastage, wholesale/retail) Tj
+0 -13 Td
+(sales, distribution and profitability reports.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+7 0 obj
+<< /Length 903 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Required schema and next steps) Tj
+/F1 9 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Reconciliation and architecture report | 26 November 2026) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Add company-scoped industry_profiles, industry_modules, product_families, production_units,) Tj
+0 -13 Td
+(recipes, recipe_components, production_batches, production_inputs, production_outputs,) Tj
+0 -13 Td
+(quality_checks, production_wastage, production_cost_allocations, traceability_lots and) Tj
+0 -13 Td
+(delivery_orders.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Implement the generic manufacturing state machine and inventory-ledger integration before) Tj
+0 -13 Td
+(building Block Factory screens.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Approval is required before industry-specific UI work begins. Central PostgreSQL synchronization) Tj
+0 -13 Td
+(and Windows packaged validation remain follow-up work.) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 3 0 R >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 5 0 R >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 6 0 R >>
+endobj
+13 0 obj
+<< /Type /Page /Parent 14 0 R /MediaBox [0 0 595 842] /Contents 7 0 R >>
+endobj
+14 0 obj
+<< /Type /Pages /Kids [8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R] /Count 6 >>
+endobj
+15 0 obj
+<< /Type /Catalog /Pages 14 0 R >>
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001019 00000 n 
+0000001783 00000 n 
+0000002787 00000 n 
+0000003674 00000 n 
+0000004428 00000 n 
+0000005421 00000 n 
+0000005509 00000 n 
+0000005597 00000 n 
+0000005686 00000 n 
+0000005775 00000 n 
+0000005864 00000 n 
+0000005953 00000 n 
+0000006045 00000 n 
+trailer
+<< /Size 16 /Root 15 0 R >>
+startxref
+6096
+%%EOF
