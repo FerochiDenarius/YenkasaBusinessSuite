@@ -1,0 +1,76 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1542 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Phase 2  Work in Progress Validation) Tj
+/F1 8 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Phase 2 Inventory Restructuring | Validation: 27 November 2026) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Implementation and evidence) Tj
+0 -11 Td
+(---------------------------) Tj
+0 -11 Td
+(The original YenkasaBuildersStock project was not modified by this Phase 2 work. BusinessSuite) Tj
+0 -11 Td
+(remains at /Users/kofibright/Desktop/YenkasaBusinessSuite with its own GitHub remote.) Tj
+0 -11 Td
+(Scope completed: generic inventory classifications, persistent item metadata, product) Tj
+0 -11 Td
+(editing/deactivation, explicit unit/category configurations, overview data, stock movements,) Tj
+0 -11 Td
+(outbox records and purchasing movement integration.) Tj
+0 -11 Td
+(Inventory classes are RAW_MATERIAL, WORK_IN_PROGRESS and FINISHED_GOOD. Sales and material) Tj
+0 -11 Td
+(release queries accept FINISHED_GOOD only; raw materials and WIP are not ordinary sellable) Tj
+0 -11 Td
+(stock.) Tj
+0 -11 Td
+(WIP records support production batch reference, product, quantity, production date, processing) Tj
+0 -11 Td
+(stage, expected completion date, damaged quantity and status fields.) Tj
+0 -11 Td
+(The WIP screen is read-only for ordinary sales and explicitly states that production will) Tj
+0 -11 Td
+(populate it in Phase 3. WIP sales attempts are rejected by backend catalogue filtering.) Tj
+0 -11 Td
+(Status: PASS in API tests; curing, inspection and approval workflows are not implemented in this) Tj
+0 -11 Td
+(phase.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001712 00000 n 
+0000001799 00000 n 
+0000001856 00000 n 
+trailer
+<< /Size 6 /Root 5 0 R >>
+startxref
+1905
+%%EOF

@@ -1,0 +1,146 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 4127 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Phase 2  Inventory Restructuring Consolidated Validation) Tj
+/F1 8 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Phase 2 Inventory Restructuring | Validation: 27 November 2026) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Scope and architecture) Tj
+0 -11 Td
+(----------------------) Tj
+0 -11 Td
+(The original YenkasaBuildersStock project was not modified by this Phase 2 work. BusinessSuite) Tj
+0 -11 Td
+(remains at /Users/kofibright/Desktop/YenkasaBusinessSuite with its own GitHub remote.) Tj
+0 -11 Td
+(Scope completed: generic inventory classifications, persistent item metadata, product) Tj
+0 -11 Td
+(editing/deactivation, explicit unit/category configurations, overview data, stock movements,) Tj
+0 -11 Td
+(outbox records and purchasing movement integration.) Tj
+0 -11 Td
+(Inventory classes are RAW_MATERIAL, WORK_IN_PROGRESS and FINISHED_GOOD. Sales and material) Tj
+0 -11 Td
+(release queries accept FINISHED_GOOD only; raw materials and WIP are not ordinary sellable) Tj
+0 -11 Td
+(stock.) Tj
+0 -11 Td
+(Existing product_catalog_items was extended instead of creating a parallel product system. A) Tj
+0 -11 Td
+(generic stock_movements ledger and inventory_configurations table were added for all future) Tj
+0 -11 Td
+(industries.) Tj
+0 -11 Td
+(Local SQLite startup migrations are non-destructive. Alembic migration 0006 creates the missing) Tj
+0 -11 Td
+(legacy catalogue table when required, adds inventory columns and creates the) Tj
+0 -11 Td
+(movement/configuration tables. The earlier SQLite-incompatible logo migration was corrected to) Tj
+0 -11 Td
+(batch mode.) Tj
+0 -11 Td
+(Central PostgreSQL migration 0004 adds the same reusable metadata and configuration structures.) Tj
+0 -11 Td
+(It was syntax-checked; execution against the customer Supabase project was not claimed.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Backend and permission validation) Tj
+0 -11 Td
+(---------------------------------) Tj
+0 -11 Td
+(30/30 Python local API tests passed. New Phase 2 test covers raw-material, WIP and finished-good) Tj
+0 -11 Td
+(creation, class filtering, purchase receiving, movement balances, negative-stock rejection,) Tj
+0 -11 Td
+(non-sellable stock rejection and explicit Truckload conversion configuration.) Tj
+0 -11 Td
+(Backend permissions use inventory, stock_adjustments, stock_movements_view,) Tj
+0 -11 Td
+(categories_units_manage and existing branch/company actor checks. Direct unauthorized stock) Tj
+0 -11 Td
+(mutation remains rejected by the API.) Tj
+0 -11 Td
+(Outbox records are created for product creation/update, inventory configurations, purchase) Tj
+0 -11 Td
+(records and stock movements with idempotency keys. Automatic cloud delivery remains) Tj
+0 -11 Td
+(intentionally pending.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Desktop validation) Tj
+0 -11 Td
+(--------------------) Tj
+0 -11 Td
+(Electron renderer lint passed. Renderer build passed. Renderer test passed: 1 test. The) Tj
+0 -11 Td
+(inventory module is wired through a compact secondary-tab layout inside Inventory; the sidebar) Tj
+0 -11 Td
+(is not expanded.) Tj
+0 -11 Td
+(A macOS BusinessSuite DMG was built at apps/desktop/release/YenkasaBusinessSuite-0.1.0.dmg. The) Tj
+0 -11 Td
+(local FastAPI backend was bundled with PyInstaller into the installer resources.) Tj
+0 -11 Td
+(Electron live smoke was attempted against an isolated temporary data directory, but Electron) Tj
+0 -11 Td
+(aborted before rendering in this managed session. No live packaged UI pass is claimed from that) Tj
+0 -11 Td
+(attempt.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Outstanding validation and next gate) Tj
+0 -11 Td
+(------------------------------------) Tj
+0 -11 Td
+(Windows packaged installation and Windows inventory validation remain pending and require a) Tj
+0 -11 Td
+(Windows machine/CI runner.) Tj
+0 -11 Td
+(Central PostgreSQL migration execution and SQLite-to-PostgreSQL synchronization remain pending;) Tj
+0 -11 Td
+(Phase 2 only prepares the outbox boundary and does not claim cloud delivery.) Tj
+0 -11 Td
+(Phase 3 manufacturing production, formulas, curing, quality approval and costing were not) Tj
+0 -11 Td
+(started. This report is the Phase 2 stopping checkpoint.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000004297 00000 n 
+0000004384 00000 n 
+0000004441 00000 n 
+trailer
+<< /Size 6 /Root 5 0 R >>
+startxref
+4490
+%%EOF

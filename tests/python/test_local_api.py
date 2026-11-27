@@ -863,3 +863,50 @@ def test_phase1_industry_profile_and_manufacturing_roles_persist_and_enforce():
     assert {'production_view', 'formula_manage', 'manufacturing_costs'}.issubset(set(production_login.json()['permissions']))
     roles = client.get('/api/roles', headers=owner_headers(client)).json()
     assert any(role['id'] == 'PRODUCTION_MANAGER' for role in roles)
+
+def test_phase2_inventory_classes_movements_permissions_and_non_sellable_stock():
+    client = TestClient(app)
+    branch = client.post('/api/branches', headers=owner_headers(client), json={
+        'name': 'Phase Two Inventory Branch', 'code': 'P2INV', 'location': 'Accra',
+        'manager': 'Phase Two Manager', 'managerUsername': 'phase2.manager',
+        'managerPassword': 'PhaseTwoManager123', 'managerRole': 'BRANCH_MANAGER',
+    })
+    assert branch.status_code == 200
+    branch_id = branch.json()['id']
+    manager = client.post('/api/auth/login', json={
+        'branchId': branch_id, 'username': 'phase2.manager', 'password': 'PhaseTwoManager123', 'loginRole': 'BRANCH_MANAGER',
+    }).json()
+    headers = {'X-User-Id': manager['userId'], 'X-Branch-Id': branch_id}
+    raw = client.post('/api/products', headers=headers, json={
+        'branchId': branch_id, 'sku': 'RAW-CEMENT-P2', 'name': 'Phase Two Cement', 'category': 'Raw Materials',
+        'unit': 'Bag', 'stock': 10, 'price': 0, 'purchaseCost': 5, 'reorderLevel': 5,
+        'inventoryClass': 'RAW_MATERIAL', 'supplier': 'Test Supplier',
+    })
+    wip = client.post('/api/products', headers=headers, json={
+        'branchId': branch_id, 'sku': 'WIP-BLOCK-P2', 'name': 'Blocks Awaiting Curing', 'category': 'Blocks',
+        'unit': 'Piece', 'stock': 2, 'price': 0, 'inventoryClass': 'WORK_IN_PROGRESS', 'processingStage': 'CURING',
+    })
+    finished = client.post('/api/products', headers=headers, json={
+        'branchId': branch_id, 'sku': 'FG-BLOCK-P2', 'name': 'Approved 6-inch Blocks', 'category': 'Finished Goods',
+        'unit': 'Piece', 'stock': 3, 'price': 8, 'purchaseCost': 4, 'inventoryClass': 'FINISHED_GOOD',
+    })
+    assert raw.status_code == wip.status_code == finished.status_code == 200
+    assert client.get(f'/api/products?branchId={branch_id}&inventoryClass=RAW_MATERIAL', headers=headers).json()[0]['inventoryClass'] == 'RAW_MATERIAL'
+    assert client.get(f'/api/products?branchId={branch_id}&inventoryClass=WORK_IN_PROGRESS', headers=headers).json()[0]['inventoryClass'] == 'WORK_IN_PROGRESS'
+    received = client.post('/api/purchases', headers=headers, json={
+        'branchId': branch_id, 'supplier': 'Test Supplier', 'purchaseDate': '2026-11-26',
+        'items': [{'sku': 'RAW-CEMENT-P2', 'name': 'Phase Two Cement', 'quantity': 4, 'unit': 'Bag', 'unitCost': 6}],
+    })
+    assert received.status_code == 200
+    movements = client.get(f'/api/inventory/movements?branchId={branch_id}&sku=RAW-CEMENT-P2', headers=headers)
+    assert movements.status_code == 200
+    assert any(row['movementType'] == 'PURCHASE_RECEIVING' and row['newBalance'] == 14 for row in movements.json())
+    assert client.patch('/api/products/RAW-CEMENT-P2/stock', headers=headers, json={'branchId': branch_id, 'quantity': -20, 'reason': 'Invalid count'}).status_code == 422
+    raw_sale = client.post('/api/sales', headers=headers, json={'branchId': branch_id, 'documentType': 'INVOICE', 'customerName': 'Raw Test', 'vatPercent': 0, 'items': [{'sku': 'RAW-CEMENT-P2', 'name': 'Phase Two Cement', 'quantity': 1, 'unit': 'Bag', 'unitPrice': 0, 'discountPercent': 0}]})
+    wip_sale = client.post('/api/sales', headers=headers, json={'branchId': branch_id, 'documentType': 'INVOICE', 'customerName': 'WIP Test', 'vatPercent': 0, 'items': [{'sku': 'WIP-BLOCK-P2', 'name': 'Blocks Awaiting Curing', 'quantity': 1, 'unit': 'Piece', 'unitPrice': 0, 'discountPercent': 0}]})
+    assert raw_sale.status_code == wip_sale.status_code == 422
+    finished_sale = client.post('/api/sales', headers=headers, json={'branchId': branch_id, 'documentType': 'INVOICE', 'customerName': 'Finished Test', 'vatPercent': 0, 'items': [{'sku': 'FG-BLOCK-P2', 'name': 'Approved 6-inch Blocks', 'quantity': 1, 'unit': 'Piece', 'unitPrice': 8, 'discountPercent': 0}]})
+    assert finished_sale.status_code == 200
+    config = client.post('/api/inventory/configurations', headers=headers, json={'branchId': branch_id, 'configType': 'UNIT', 'name': 'Truckload P2', 'baseUnit': 'Bag', 'conversionFactor': 50})
+    assert config.status_code == 200
+    assert any(row['name'] == 'Truckload P2' for row in client.get(f'/api/inventory/configurations?branchId={branch_id}', headers=headers).json())

@@ -7596,6 +7596,17 @@ const LayoutDashboard = createLucideIcon("LayoutDashboard", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const ListFilter = createLucideIcon("ListFilter", [
+  ["path", { d: "M3 6h18", key: "d0wm0j" }],
+  ["path", { d: "M7 12h10", key: "b7w52i" }],
+  ["path", { d: "M10 18h4", key: "1ulq68" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const LockKeyhole = createLucideIcon("LockKeyhole", [
   ["circle", { cx: "12", cy: "16", r: "1", key: "1au0dj" }],
   ["rect", { x: "3", y: "10", width: "18", height: "12", rx: "2", key: "6s8ecr" }],
@@ -7865,6 +7876,18 @@ const Save = createLucideIcon("Save", [
 const Search = createLucideIcon("Search", [
   ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
   ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Settings2 = createLucideIcon("Settings2", [
+  ["path", { d: "M20 7h-9", key: "3s1dr2" }],
+  ["path", { d: "M14 17H5", key: "gfn3mx" }],
+  ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }],
+  ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -8293,11 +8316,41 @@ const salesApi = {
   })
 };
 const inventoryApi = {
-  list: (branchId, userId) => salesApi.products(branchId, userId),
+  list: (branchId, userId, inventoryClass = "ALL") => request(`/api/products?branchId=${encodeURIComponent(branchId)}&inventoryClass=${encodeURIComponent(inventoryClass)}`, {
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
+  }),
+  overview: (branchId, userId) => request(`/api/inventory/overview?branchId=${encodeURIComponent(branchId)}`, {
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
+  }),
+  movements: (branchId, userId, filters = {}) => {
+    const params = new URLSearchParams({ branchId });
+    if (filters.sku) params.set("sku", filters.sku);
+    if (filters.movementType) params.set("movementType", filters.movementType);
+    return request(`/api/inventory/movements?${params.toString()}`, {
+      headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
+    });
+  },
+  configurations: (branchId, userId) => request(`/api/inventory/configurations?branchId=${encodeURIComponent(branchId)}`, {
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
+  }),
+  addConfiguration: (branchId, userId, payload) => request("/api/inventory/configurations", {
+    method: "POST",
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId },
+    body: JSON.stringify({ branchId, ...payload })
+  }),
   create: (branchId, userId, payload) => request("/api/products", {
     method: "POST",
     headers: { "X-User-Id": userId, "X-Branch-Id": branchId },
     body: JSON.stringify({ branchId, ...payload })
+  }),
+  update: (sku, branchId, userId, payload) => request(`/api/products/${encodeURIComponent(sku)}`, {
+    method: "PATCH",
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId },
+    body: JSON.stringify({ branchId, ...payload })
+  }),
+  deactivate: (sku, branchId, userId) => request(`/api/products/${encodeURIComponent(sku)}?branchId=${encodeURIComponent(branchId)}`, {
+    method: "DELETE",
+    headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
   }),
   adjustStock: (branchId, userId, sku, quantity, reason) => request(`/api/products/${encodeURIComponent(sku)}/stock`, {
     method: "PATCH",
@@ -12345,7 +12398,16 @@ const permissionOptions = [
   ["suppliers", "Suppliers"],
   ["inventory_view", "View inventory"],
   ["inventory", "Manage inventory"],
+  ["raw_material_view", "View raw materials"],
+  ["raw_material_manage", "Manage raw materials"],
+  ["wip_view", "View work in progress"],
+  ["finished_goods_view", "View finished goods"],
+  ["finished_goods_manage", "Manage finished goods"],
+  ["stock_movements_view", "View stock movements"],
+  ["categories_units_manage", "Manage categories and units"],
+  ["inventory_reports", "Inventory reports"],
   ["stock_receipts", "Stock receiving"],
+  ["purchase_receiving", "Receive purchases"],
   ["purchases", "Purchasing"],
   ["stock_adjustments", "Stock adjustments"],
   ["material_release", "Material release"],
@@ -12368,12 +12430,12 @@ const permissionOptions = [
 ];
 const defaultPermissions = (role) => {
   const defaults = {
-    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "stock_receipts", "purchases", "stock_adjustments", "material_release", "financial_reports", "system_settings", "staff_management", "edit_selling_prices"],
-    STOCK_MANAGER: ["inventory_view", "inventory", "stock_receipts", "purchases", "suppliers", "stock_adjustments", "material_release", "stock_reports"],
+    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "stock_adjustments", "material_release", "financial_reports", "system_settings", "staff_management", "edit_selling_prices"],
+    STOCK_MANAGER: ["inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "suppliers", "stock_adjustments", "material_release", "stock_reports"],
     SALES_OFFICER: ["sales", "quotations", "invoices", "inventory_view", "customers", "limited_reports"],
     CASHIER: ["invoice_view", "payments", "receipts", "payment_reports"],
     SALES_CASHIER: ["sales", "quotations", "invoices", "invoice_view", "payments", "receipts", "inventory_view"],
-    PRODUCTION_MANAGER: ["production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs", "inventory_view", "stock_receipts"],
+    PRODUCTION_MANAGER: ["production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs", "inventory_view", "raw_material_view", "wip_view", "finished_goods_view", "stock_movements_view", "stock_receipts"],
     QUALITY_CONTROL_OFFICER: ["production_view", "quality_view", "quality_inspect", "quality_approve", "production_history"],
     DISPATCH_OFFICER: ["invoice_view", "block_release", "delivery_manage", "production_history"]
   };
@@ -12394,6 +12456,11 @@ const permissionMatrix = [
   { module: "Invoices & Quotations", view: "invoice_view", manage: "invoices", approve: void 0, print: "invoices" },
   { module: "Cashier & Payments", view: "invoice_view", manage: "payments", approve: "payments", print: "receipts" },
   { module: "Inventory", view: "inventory_view", manage: "inventory", approve: void 0, print: "stock_reports" },
+  { module: "Raw Materials", view: "raw_material_view", manage: "raw_material_manage", approve: void 0, print: "inventory_reports" },
+  { module: "Work in Progress", view: "wip_view", manage: void 0, approve: void 0, print: "inventory_reports" },
+  { module: "Finished Goods", view: "finished_goods_view", manage: "finished_goods_manage", approve: void 0, print: "inventory_reports" },
+  { module: "Stock Movements", view: "stock_movements_view", manage: void 0, approve: void 0, print: "inventory_reports" },
+  { module: "Categories & Units", view: "inventory_view", manage: "categories_units_manage", approve: void 0, print: void 0 },
   { module: "Stock Adjustments", view: "inventory_view", manage: void 0, approve: "stock_adjustments", print: "stock_reports" },
   { module: "Purchasing", view: "purchases", manage: "purchases", approve: void 0, print: "stock_reports" },
   { module: "Material Release", view: "material_release", manage: "material_release", approve: "material_release", print: "material_release" },
@@ -15591,7 +15658,17 @@ function MaterialReleaseTabs({ active, pendingCount, onPending, onHistory }) {
     ] })
   ] });
 }
-const money$3 = (value) => `GH₵ ${value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money$3 = (value) => `GH₵ ${Number(value || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const units = ["Piece", "Bag", "Kilogram", "Tonne", "Litre", "Cubic metre", "Truckload", "Box", "Tin", "Sheet", "Roll"];
+const tabs = [
+  ["OVERVIEW", "Inventory Overview"],
+  ["RAW_MATERIAL", "Raw Materials"],
+  ["WORK_IN_PROGRESS", "Work in Progress"],
+  ["FINISHED_GOOD", "Finished Goods"],
+  ["MOVEMENTS", "Stock Movements"],
+  ["ADJUSTMENTS", "Stock Adjustments"],
+  ["CONFIG", "Categories & Units"]
+];
 const emptyForm = {
   sku: "",
   barcode: "",
@@ -15602,28 +15679,77 @@ const emptyForm = {
   variant: "",
   unit: "Piece",
   stock: "0",
-  price: "0"
+  price: "0",
+  inventoryClass: "FINISHED_GOOD",
+  purchaseCost: "0",
+  reorderLevel: "0",
+  reservedStock: "0",
+  supplier: "",
+  dimensions: "",
+  blockType: "",
+  productionBatchRef: "",
+  productionDate: "",
+  processingStage: "",
+  expectedCompletionDate: "",
+  damagedQuantity: "0"
 };
-function InventoryPage({ session }) {
+const numericFields = /* @__PURE__ */ new Set(["stock", "price", "purchaseCost", "reorderLevel", "reservedStock", "damagedQuantity"]);
+const dateFields = /* @__PURE__ */ new Set(["productionDate", "expectedCompletionDate"]);
+function formFromProduct(product) {
+  const fields = { ...emptyForm };
+  for (const key of Object.keys(fields)) {
+    const value = product[key];
+    fields[key] = value === void 0 || value === null ? fields[key] : String(value);
+  }
+  fields.inventoryClass = product.inventoryClass || "FINISHED_GOOD";
+  return fields;
+}
+function formPayload(form) {
+  const payload = { ...form, unitConversion: {} };
+  for (const field of numericFields) payload[field] = Number(form[field] || 0);
+  return payload;
+}
+function stockStatus(product) {
+  if (product.stock <= 0) return "Out of Stock";
+  if (Number(product.reorderLevel || 0) > 0 && product.stock <= Number(product.reorderLevel)) return "Low Stock";
+  return "In Stock";
+}
+function InventoryRestructuredPage({ session }) {
   const [products, setProducts] = reactExports.useState([]);
+  const [overview, setOverview] = reactExports.useState(null);
+  const [movements, setMovements] = reactExports.useState([]);
+  const [configs, setConfigs] = reactExports.useState([]);
+  const [tab, setTab] = reactExports.useState("OVERVIEW");
   const [query, setQuery] = reactExports.useState("");
-  const [category, setCategory] = reactExports.useState("All");
   const [statusFilter, setStatusFilter] = reactExports.useState("All");
+  const [movementFilter, setMovementFilter] = reactExports.useState("All");
   const [loading, setLoading] = reactExports.useState(true);
   const [error, setError] = reactExports.useState("");
-  const [status, setStatus] = reactExports.useState("");
+  const [notice, setNotice] = reactExports.useState("");
   const [form, setForm] = reactExports.useState(emptyForm);
-  const [adjustment, setAdjustment] = reactExports.useState({ quantity: "", reason: "" });
-  const [modal, setModal] = reactExports.useState(null);
   const [selected, setSelected] = reactExports.useState(null);
-  const canManage = session.role === "BRANCH_MANAGER" || session.role === "STOCK_MANAGER";
+  const [adjustment, setAdjustment] = reactExports.useState({ quantity: "", reason: "" });
+  const [configForm, setConfigForm] = reactExports.useState({ configType: "UNIT", name: "", baseUnit: "Piece", conversionFactor: "1" });
+  const [modal, setModal] = reactExports.useState(null);
+  const canManage = session.permissions.includes("inventory");
+  const canAdjust = session.permissions.includes("stock_adjustments");
+  const canViewMovements = session.permissions.includes("stock_movements_view") || canManage;
+  const canConfigure = session.permissions.includes("categories_units_manage") || canManage;
   const load = async () => {
     setLoading(true);
     setError("");
     try {
-      setProducts(await inventoryApi.list(session.branchId, session.userId));
+      const all = await inventoryApi.list(session.branchId, session.userId, "ALL");
+      setProducts(all);
+      const [summary, configurationRows] = await Promise.all([
+        inventoryApi.overview(session.branchId, session.userId),
+        inventoryApi.configurations(session.branchId, session.userId)
+      ]);
+      setOverview(summary);
+      setConfigs(configurationRows);
+      if (canViewMovements) setMovements(await inventoryApi.movements(session.branchId, session.userId));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to load branch inventory.");
+      setError(reason instanceof Error ? reason.message : "Unable to load inventory.");
     } finally {
       setLoading(false);
     }
@@ -15631,202 +15757,470 @@ function InventoryPage({ session }) {
   reactExports.useEffect(() => {
     void load();
   }, [session.branchId, session.userId]);
-  const categories2 = reactExports.useMemo(
-    () => ["All", ...Array.from(new Set(products.map((item) => item.category))).sort()],
-    [products]
-  );
-  const filtered = reactExports.useMemo(() => products.filter((item) => {
-    const text = `${item.name} ${item.sku} ${item.barcode} ${item.brand} ${item.productType}`.toLowerCase();
-    const itemStatus = item.stock === 0 ? "Out of Stock" : item.stock <= 30 ? "Low Stock" : "In Stock";
-    return text.includes(query.toLowerCase()) && (category === "All" || item.category === category) && (statusFilter === "All" || itemStatus === statusFilter);
-  }), [category, products, query, statusFilter]);
-  const totals = reactExports.useMemo(() => ({
-    value: products.reduce((sum, item) => sum + item.stock * item.price, 0),
-    inStock: products.filter((item) => item.stock > 0).length,
-    lowStock: products.filter((item) => item.stock > 0 && item.stock <= 30).length,
-    outOfStock: products.filter((item) => item.stock === 0).length
-  }), [products]);
-  const submitCreate = async (event) => {
+  const visibleProducts = reactExports.useMemo(() => products.filter((item) => {
+    const text = `${item.name} ${item.sku} ${item.barcode} ${item.brand} ${item.productType} ${item.supplier}`.toLowerCase();
+    const classMatch = tab === "RAW_MATERIAL" || tab === "WORK_IN_PROGRESS" || tab === "FINISHED_GOOD" ? item.inventoryClass === tab : true;
+    return classMatch && text.includes(query.toLowerCase()) && (statusFilter === "All" || stockStatus(item) === statusFilter);
+  }), [products, query, statusFilter, tab]);
+  const categories2 = reactExports.useMemo(() => Array.from(new Set(products.map((item) => item.category))).sort(), [products]);
+  const saveProduct = async (event) => {
     event.preventDefault();
     setError("");
     try {
-      const created = await inventoryApi.create(session.branchId, session.userId, {
-        ...form,
-        stock: Number(form.stock),
-        price: Number(form.price)
-      });
-      setProducts((current) => [...current, created].sort((a, b) => a.name.localeCompare(b.name)));
+      const payload = formPayload(form);
+      const result = modal === "edit" && selected ? await inventoryApi.update(selected.sku, session.branchId, session.userId, payload) : await inventoryApi.create(session.branchId, session.userId, payload);
       setModal(null);
+      setSelected(null);
       setForm(emptyForm);
-      setStatus(`${created.name} added to the branch catalogue.`);
+      setNotice(`${result.name} saved successfully.`);
+      void load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to add inventory item.");
+      setError(reason instanceof Error ? reason.message : "Unable to save inventory item.");
     }
   };
-  const submitAdjustment = async (event) => {
+  const saveAdjustment = async (event) => {
     event.preventDefault();
     if (!selected) return;
     setError("");
     try {
-      const updated = await inventoryApi.adjustStock(
-        session.branchId,
-        session.userId,
-        selected.sku,
-        Number(adjustment.quantity),
-        adjustment.reason
-      );
-      setProducts((current) => current.map((item) => item.sku === updated.sku ? updated : item));
+      const result = await inventoryApi.adjustStock(session.branchId, session.userId, selected.sku, Number(adjustment.quantity), adjustment.reason);
       setModal(null);
       setAdjustment({ quantity: "", reason: "" });
-      setStatus(`${updated.name} stock updated to ${updated.stock} ${updated.unit}.`);
+      setNotice(`${result.name} balance is now ${result.stock} ${result.unit}.`);
+      void load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to adjust stock.");
     }
   };
+  const addConfig = async (event) => {
+    event.preventDefault();
+    setError("");
+    try {
+      const result = await inventoryApi.addConfiguration(session.branchId, session.userId, { ...configForm, conversionFactor: Number(configForm.conversionFactor) });
+      setConfigs((current) => [...current, result]);
+      setConfigForm({ configType: "UNIT", name: "", baseUnit: "Piece", conversionFactor: "1" });
+      setNotice(`${result.name} configuration added.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save configuration.");
+    }
+  };
+  const title = tabs.find(([id2]) => id2 === tab)?.[1] || "Inventory";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-page", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-heading", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-heading-title", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-heading-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Boxes, { size: 27 }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-heading-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Boxes, { size: 24 }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Inventory (Stock Items)" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Manage branch building materials, stock levels and selling prices." })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Inventory" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+            "Manage raw materials, work in progress and finished goods for ",
+            session.branchName,
+            "."
+          ] })
         ] })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-heading-actions", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "outline compact-button", type: "button", onClick: () => void load(), disabled: loading, children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { size: 15 }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { size: 14 }),
           " Refresh"
         ] }),
         canManage && /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button compact-button", type: "button", onClick: () => {
-          setError("");
+          setForm({ ...emptyForm, inventoryClass: tab === "RAW_MATERIAL" || tab === "WORK_IN_PROGRESS" ? tab : "FINISHED_GOOD" });
           setModal("create");
         }, children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(PackagePlus, { size: 15 }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(PackagePlus, { size: 14 }),
           " Add Item"
         ] })
       ] })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-module-tabs", role: "tablist", children: tabs.map(([id2, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", role: "tab", "aria-selected": tab === id2, className: tab === id2 ? "active" : "", onClick: () => {
+      setTab(id2);
+      setQuery("");
+      setNotice("");
+    }, children: label }, id2)) }),
+    tab === "OVERVIEW" && /* @__PURE__ */ jsxRuntimeExports.jsx(Overview, { overview }),
+    (tab === "RAW_MATERIAL" || tab === "WORK_IN_PROGRESS" || tab === "FINISHED_GOOD") && /* @__PURE__ */ jsxRuntimeExports.jsx(ProductTable, { title, description: tab === "RAW_MATERIAL" ? "Purchasable manufacturing inputs and configured reorder levels." : tab === "WORK_IN_PROGRESS" ? "Manufactured output awaiting curing or approval; excluded from ordinary sales." : "Sellable finished goods with cost, reservation and release balances.", products: visibleProducts, loading, query, setQuery, statusFilter, setStatusFilter, canManage, canAdjust, onView: (item) => {
+      setSelected(item);
+      setModal("view");
+    }, onEdit: (item) => {
+      setSelected(item);
+      setForm(formFromProduct(item));
+      setModal("edit");
+    }, onAdjust: (item) => {
+      setSelected(item);
+      setAdjustment({ quantity: "", reason: "" });
+      setModal("adjust");
+    }, onDeactivate: async (item) => {
+      if (!window.confirm(`Deactivate ${item.name}?`)) return;
+      try {
+        await inventoryApi.deactivate(item.sku, session.branchId, session.userId);
+        setNotice(`${item.name} deactivated.`);
+        void load();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Unable to deactivate item.");
+      }
+    } }),
+    tab === "MOVEMENTS" && /* @__PURE__ */ jsxRuntimeExports.jsx(MovementTable, { movements, loading, query, setQuery, filter: movementFilter, setFilter: setMovementFilter }),
+    tab === "ADJUSTMENTS" && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-adjustments-panel", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { size: 16 }),
+        " Stock Adjustments"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Authorized corrections are written to the movement ledger and cannot create a negative balance." }),
+      canAdjust ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-adjustment-choices", children: products.filter((item) => item.inventoryClass !== "WORK_IN_PROGRESS").map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", onClick: () => {
+        setSelected(item);
+        setAdjustment({ quantity: "", reason: "" });
+        setModal("adjust");
+      }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.name }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+            item.sku,
+            " · ",
+            item.stock,
+            " ",
+            item.unit
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Adjust" })
+      ] }, item.sku)) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "Your account does not have stock-adjustment authorization." })
+    ] }),
+    tab === "CONFIG" && /* @__PURE__ */ jsxRuntimeExports.jsx(ConfigPanel, { configs, categories: categories2, canConfigure, form: configForm, setForm: setConfigForm, onSubmit: addConfig }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-error", role: "alert", children: error }),
+    notice && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-status-message", role: "status", children: notice }),
+    modal === "view" && selected && /* @__PURE__ */ jsxRuntimeExports.jsx(ViewModal, { product: selected, onClose: () => setModal(null) }),
+    (modal === "create" || modal === "edit") && /* @__PURE__ */ jsxRuntimeExports.jsx(ProductModal, { mode: modal, form, setForm, onSubmit: saveProduct, onClose: () => setModal(null) }),
+    modal === "adjust" && selected && /* @__PURE__ */ jsxRuntimeExports.jsx(AdjustmentModal, { product: selected, adjustment, setAdjustment, onSubmit: saveAdjustment, onClose: () => setModal(null) })
+  ] });
+}
+function Overview({ overview }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "inventory-overview", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-summary-grid", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Total Items" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: products.length })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Raw material stock value" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$3(overview?.rawMaterialStockValue || 0) })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Total Stock Value" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$3(totals.value) })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Finished goods stock value" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$3(overview?.finishedGoodsStockValue || 0) })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "In Stock" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: totals.inStock })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Finished goods available" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: overview?.availableFinishedGoods || 0 })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Low Stock" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: totals.lowStock })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Out of Stock" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: totals.outOfStock })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Reserved finished goods" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: overview?.reservedFinishedGoods || 0 })
       ] })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-list-panel", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-category-tabs", role: "tablist", children: categories2.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: category === item ? "active" : "", onClick: () => setCategory(item), children: item }, item)) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-filters", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "inventory-search", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 16 }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "inventory-search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Search item, SKU or barcode..." })
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-overview-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-overview-panel", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { size: 16 }),
+          " Low-stock raw materials"
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { size: 15 }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: statusFilter, onChange: (event) => setStatusFilter(event.target.value), children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "All" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "In Stock" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "Low Stock" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "Out of Stock" })
+        overview?.lowStockMaterials.length ? overview.lowStockMaterials.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-overview-row", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.name }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+              item.sku,
+              " · reorder at ",
+              item.reorderLevel,
+              " ",
+              item.unit
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("strong", { children: [
+            item.stock,
+            " ",
+            item.unit
           ] })
+        ] }, item.sku)) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "No raw materials are below their reorder level." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-overview-panel", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Factory, { size: 16 }),
+          " Work in progress"
+        ] }),
+        overview?.workInProgress.length ? overview.workInProgress.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-overview-row", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.name }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: item.sku })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("strong", { children: [
+            item.quantity,
+            " ",
+            item.unit
+          ] })
+        ] }, item.sku)) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "No work-in-progress records yet. Production will populate this view in Phase 3." })
+      ] })
+    ] })
+  ] });
+}
+function ProductTable({ title, description, products, loading, query, setQuery, statusFilter, setStatusFilter, canManage, canAdjust, onView, onEdit, onAdjust, onDeactivate }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-list-panel", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-section-heading", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: title }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: description })
+    ] }) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-filters", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "inventory-search", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 15 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "inventory-search", value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Search item, SKU, supplier or barcode..." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ListFilter, { size: 14 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: statusFilter, onChange: (event) => setStatusFilter(event.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "All" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "In Stock" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "Low Stock" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "Out of Stock" })
+        ] })
+      ] })
+    ] }),
+    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "Loading inventory…" }) : products.length ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list inventory-class-list", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-head", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Item" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "SKU / Category" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Unit" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Available" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Cost / Price" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Status" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Actions" })
+      ] }),
+      products.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx(ProductRow, { item, canManage, canAdjust, onView: () => onView(item), onEdit: () => onEdit(item), onAdjust: () => onAdjust(item), onDeactivate: () => onDeactivate(item) }, item.sku))
+    ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "inventory-empty", children: [
+      "No ",
+      title.toLowerCase(),
+      " match the current filters."
+    ] })
+  ] });
+}
+function ProductRow({ item, canManage, canAdjust, onView, onEdit, onAdjust, onDeactivate }) {
+  const currentStatus = stockStatus(item);
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-row", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.name }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+        item.brand || "Unbranded",
+        " · ",
+        item.productType || "General material"
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.sku }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+        item.category,
+        item.variant ? ` · ${item.variant}` : ""
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item.unit }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.stock.toLocaleString() }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: money$3(item.inventoryClass === "RAW_MATERIAL" ? item.purchaseCost || 0 : item.price) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `inventory-status ${currentStatus.toLowerCase().replaceAll(" ", "-")}`, children: currentStatus }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-row-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "icon-button", type: "button", title: "View", onClick: onView, children: /* @__PURE__ */ jsxRuntimeExports.jsx(Eye, { size: 14 }) }),
+      canManage && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "icon-button", type: "button", onClick: onEdit, children: "Edit" }),
+      canAdjust && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "icon-button", type: "button", onClick: onAdjust, children: "Adj" }),
+      canManage && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "icon-button danger", type: "button", onClick: onDeactivate, children: "Off" })
+    ] })
+  ] });
+}
+function MovementTable({ movements, loading, query, setQuery, filter, setFilter }) {
+  const types = Array.from(new Set(movements.map((item) => item.movementType)));
+  const rows = movements.filter((item) => `${item.sku} ${item.movementType} ${item.sourceReference}`.toLowerCase().includes(query.toLowerCase()) && (filter === "All" || item.movementType === filter));
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-list-panel", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-section-heading", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ClipboardList, { size: 16 }),
+        " Stock Movements"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Balance changes include source transaction, actor, before/after balance and sync state." })
+    ] }) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-filters", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "inventory-search", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 15 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: query, onChange: (event) => setQuery(event.target.value), placeholder: "Search SKU or source reference..." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ListFilter, { size: 14 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: filter, onChange: (event) => setFilter(event.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "All" }),
+          types.map((type) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: type }, type))
+        ] })
+      ] })
+    ] }),
+    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "Loading movement ledger…" }) : rows.length ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list movement-list", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-head", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Timestamp" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Item" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Movement" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Quantity" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Balance" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Source" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Sync" })
+      ] }),
+      rows.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-row", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: new Date(item.timestamp).toLocaleString() }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.sku }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: item.actorUserId })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item.movementType }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          item.quantity > 0 ? "+" : "",
+          item.quantity,
+          " ",
+          item.unit
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          item.previousBalance,
+          " → ",
+          item.newBalance
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item.sourceReference || "—" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "inventory-status in-stock", children: item.syncStatus })
+      ] }, item.id))
+    ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "No stock movements recorded yet." })
+  ] });
+}
+function ConfigPanel({ configs, categories: categories2, canConfigure, form, setForm, onSubmit }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel inventory-config-panel", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-section-heading", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Settings2, { size: 16 }),
+        " Categories and Units"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Conversions are explicit per configured unit. Truckload capacity is never assumed." })
+    ] }) }),
+    canConfigure && /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-config-form", onSubmit, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: form.configType, onChange: (event) => setForm({ ...form, configType: event.target.value }), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "UNIT", children: "Unit" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "CATEGORY", children: "Category" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, value: form.name, onChange: (event) => setForm({ ...form, name: event.target.value }), placeholder: "e.g. Truckload or Quarry Dust" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: form.baseUnit, onChange: (event) => setForm({ ...form, baseUnit: event.target.value }), placeholder: "Base unit" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.0001", step: "any", value: form.conversionFactor, onChange: (event) => setForm({ ...form, conversionFactor: event.target.value }), placeholder: "Conversion factor" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Add" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-config-list", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "Existing categories" }),
+        categories2.length ? categories2.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item }, item)) : /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "No categories yet." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "Configured units" }),
+        [...units.map((name) => ({ id: name, name, baseUnit: name === "Truckload" ? "Explicit configuration required" : name, conversionFactor: 1 })), ...configs.filter((item) => item.configType === "UNIT")].map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          item.name,
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+            item.baseUnit,
+            " · ×",
+            item.conversionFactor
+          ] })
+        ] }, item.id))
+      ] })
+    ] })
+  ] });
+}
+function ViewModal({ product, onClose }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "inventory-modal", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: product.name }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-detail-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "SKU",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: product.sku })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Class",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: product.inventoryClass })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Available",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("b", { children: [
+          product.stock,
+          " ",
+          product.unit
         ] })
       ] }),
-      loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "Loading branch inventory…" }) : filtered.length ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list", "data-testid": "inventory-list", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-head", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Item" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "SKU / Details" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Unit" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Stock" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Price" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Status" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", {})
-        ] }),
-        filtered.map((item) => {
-          const itemStatus = item.stock === 0 ? "Out of Stock" : item.stock <= 30 ? "Low Stock" : "In Stock";
-          return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-list-row", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.name }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
-                item.brand || "Unbranded",
-                " · ",
-                item.productType || "General material"
-              ] })
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: item.sku }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: item.variant || item.barcode || "No variant recorded" })
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item.unit }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.stock.toLocaleString() }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: money$3(item.price) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `inventory-status ${itemStatus.toLowerCase().replaceAll(" ", "-")}`, children: itemStatus }),
-            canManage ? /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: () => {
-              setSelected(item);
-              setAdjustment({ quantity: "", reason: "" });
-              setError("");
-              setModal("adjust");
-            }, children: "Adjust" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", {})
-          ] }, item.sku);
-        })
-      ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-empty", children: "No inventory items match the current filters." }),
-      error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-error", role: "alert", children: error }),
-      status && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "inventory-status-message", role: "status", children: status })
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Purchase cost",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: money$3(product.purchaseCost || 0) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Reorder level",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("b", { children: [
+          product.reorderLevel || 0,
+          " ",
+          product.unit
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Supplier",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: product.supplier || "Not recorded" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Category",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: product.category })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "Status",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: stockStatus(product) })
+      ] })
     ] }),
-    modal === "create" && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal", onSubmit: submitCreate, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Add Inventory Item" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: () => setModal(null), children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-form-grid", children: ["sku", "name", "category", "brand", "productType", "variant", "unit", "stock", "price", "barcode"].map((field) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
-        field === "productType" ? "Product type" : field.charAt(0).toUpperCase() + field.slice(1),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: ["sku", "name", "category"].includes(field), type: ["stock", "price"].includes(field) ? "number" : "text", min: ["stock", "price"].includes(field) ? "0" : void 0, step: "any", value: form[field], onChange: (event) => setForm((current) => ({ ...current, [field]: event.target.value })) })
-      ] }, field)) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: () => setModal(null), children: "Cancel" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Save Item" })
-      ] })
-    ] }) }),
-    modal === "adjust" && selected && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal inventory-adjust-modal", onSubmit: submitAdjustment, children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Adjust Stock" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: () => setModal(null), children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: selected.name }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("br", {}),
-        "Current stock: ",
-        selected.stock,
-        " ",
-        selected.unit
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
-        "Adjustment quantity",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", step: "any", value: adjustment.quantity, onChange: (event) => setAdjustment((current) => ({ ...current, quantity: event.target.value })), placeholder: "Use a negative number to remove stock" })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
-        "Reason",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { required: true, value: adjustment.reason, onChange: (event) => setAdjustment((current) => ({ ...current, reason: event.target.value })), placeholder: "e.g. Physical stock count" })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: () => setModal(null), children: "Cancel" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Save Adjustment" })
-      ] })
-    ] }) })
-  ] });
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-actions", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Close" }) })
+  ] }) });
+}
+function ProductModal({ mode, form, setForm, onSubmit, onClose }) {
+  const fields = ["sku", "name", "category", "brand", "productType", "variant", "unit", "stock", "price", "inventoryClass", "purchaseCost", "reorderLevel", "reservedStock", "supplier", "dimensions", "blockType", "productionBatchRef", "productionDate", "processingStage", "expectedCompletionDate", "damagedQuantity", "barcode"];
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal inventory-wide-modal", onSubmit, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: mode === "edit" ? "Edit Inventory Item" : "Add Inventory Item" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-form-grid", children: fields.map((field) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      field === "inventoryClass" ? "Inventory classification" : field === "productType" ? "Product type" : field.replaceAll(/([A-Z])/g, " $1").replace(/^./, (char) => char.toUpperCase()),
+      field === "inventoryClass" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: form[field], onChange: (event) => setForm({ ...form, [field]: event.target.value }), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "RAW_MATERIAL", children: "Raw Material" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "WORK_IN_PROGRESS", children: "Work in Progress" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "FINISHED_GOOD", children: "Finished Good" })
+      ] }) : field === "unit" ? /* @__PURE__ */ jsxRuntimeExports.jsx("select", { value: form[field], onChange: (event) => setForm({ ...form, [field]: event.target.value }), children: units.map((unit) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: unit }, unit)) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: ["sku", "name", "category"].includes(field), type: numericFields.has(field) ? "number" : dateFields.has(field) ? "date" : "text", min: numericFields.has(field) ? "0" : void 0, step: "any", value: form[field], onChange: (event) => setForm({ ...form, [field]: event.target.value }) })
+    ] }, field)) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Cancel" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: mode === "edit" ? "Save Changes" : "Save Item" })
+    ] })
+  ] }) });
+}
+function AdjustmentModal({ product, adjustment, setAdjustment, onSubmit, onClose }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal inventory-adjust-modal", onSubmit, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Adjust Stock" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: product.name }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("br", {}),
+      "Current balance: ",
+      product.stock,
+      " ",
+      product.unit
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      "Adjustment quantity",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", step: "any", value: adjustment.quantity, onChange: (event) => setAdjustment({ ...adjustment, quantity: event.target.value }), placeholder: "Use a negative number to remove stock" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      "Reason",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { required: true, value: adjustment.reason, onChange: (event) => setAdjustment({ ...adjustment, reason: event.target.value }), placeholder: "e.g. Verified physical stock count" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Cancel" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Save Adjustment" })
+    ] })
+  ] }) });
 }
 const money$2 = (value) => `GH₵ ${value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const suppliers = ["BuildPro Ghana Ltd", "Accra Materials Hub", "Kumasi Cement Depot", "Other Supplier"];
@@ -17610,7 +18004,7 @@ function Dashboard() {
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Access restricted" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Your Branch Manager has not assigned this module to your account." })
-          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
+          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryRestructuredPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Branch login required" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sign in to an authorized branch account before opening branch operations." }),

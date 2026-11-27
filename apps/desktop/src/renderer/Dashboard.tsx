@@ -43,7 +43,7 @@ import { DeviceActivationPage as ConnectedDeviceActivationPage } from './DeviceA
 import { SalesPage } from './SalesPage';
 import { CashierPage } from './CashierPage';
 import { MaterialReleasePage } from './MaterialReleasePage';
-import { InventoryPage } from './InventoryPage';
+import { InventoryRestructuredPage as InventoryPage } from './InventoryRestructuredPage';
 import { PurchasingPage } from './PurchasingPage';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { ReportsPage } from './ReportsPage';

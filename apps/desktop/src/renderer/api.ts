@@ -13,6 +13,9 @@ import type {
   MaterialReleaseRecord,
   SaleRecord,
   SalesProduct,
+  InventoryOverview,
+  InventoryConfiguration,
+  StockMovement,
   StaffAccount,
   SyncStatus,
 } from '@yenkasa/contracts';
@@ -465,7 +468,31 @@ export const salesApi = {
 };
 
 export const inventoryApi = {
-  list: (branchId: string, userId: string) => salesApi.products(branchId, userId),
+  list: (branchId: string, userId: string, inventoryClass = 'ALL') =>
+    request<SalesProduct[]>(`/api/products?branchId=${encodeURIComponent(branchId)}&inventoryClass=${encodeURIComponent(inventoryClass)}`, {
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+    }),
+  overview: (branchId: string, userId: string) =>
+    request<InventoryOverview>(`/api/inventory/overview?branchId=${encodeURIComponent(branchId)}`, {
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+    }),
+  movements: (branchId: string, userId: string, filters: { sku?: string; movementType?: string } = {}) => {
+    const params = new URLSearchParams({ branchId });
+    if (filters.sku) params.set('sku', filters.sku);
+    if (filters.movementType) params.set('movementType', filters.movementType);
+    return request<StockMovement[]>(`/api/inventory/movements?${params.toString()}`, {
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+    });
+  },
+  configurations: (branchId: string, userId: string) =>
+    request<InventoryConfiguration[]>(`/api/inventory/configurations?branchId=${encodeURIComponent(branchId)}`, {
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+    }),
+  addConfiguration: (branchId: string, userId: string, payload: { configType: string; name: string; baseUnit?: string; conversionFactor?: number }) =>
+    request<InventoryConfiguration>('/api/inventory/configurations', {
+      method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
+    }),
   create: (
     branchId: string,
     userId: string,
@@ -480,12 +507,35 @@ export const inventoryApi = {
       unit: string;
       stock: number;
       price: number;
+      inventoryClass?: string;
+      purchaseCost?: number;
+      reorderLevel?: number;
+      reservedStock?: number;
+      supplier?: string;
+      dimensions?: string;
+      blockType?: string;
+      unitConversion?: Record<string, number>;
+      productionBatchRef?: string;
+      productionDate?: string;
+      processingStage?: string;
+      expectedCompletionDate?: string;
+      damagedQuantity?: number;
+      inventoryStatus?: string;
     },
   ) =>
     request<SalesProduct>('/api/products', {
       method: 'POST',
       headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
       body: JSON.stringify({ branchId, ...payload }),
+    }),
+  update: (sku: string, branchId: string, userId: string, payload: Record<string, unknown>) =>
+    request<SalesProduct>(`/api/products/${encodeURIComponent(sku)}`, {
+      method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
+    }),
+  deactivate: (sku: string, branchId: string, userId: string) =>
+    request<SalesProduct>(`/api/products/${encodeURIComponent(sku)}?branchId=${encodeURIComponent(branchId)}`, {
+      method: 'DELETE', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
     }),
   adjustStock: (
     branchId: string,

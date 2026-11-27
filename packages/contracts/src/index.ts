@@ -187,6 +187,7 @@ export interface StaffAccount {
 }
 
 export interface SalesProduct {
+  id?: string;
   sku: string;
   barcode: string;
   name: string;
@@ -197,6 +198,54 @@ export interface SalesProduct {
   stock: number;
   unit: string;
   price: number;
+  inventoryClass?: 'RAW_MATERIAL' | 'WORK_IN_PROGRESS' | 'FINISHED_GOOD' | string;
+  purchaseCost?: number;
+  reorderLevel?: number;
+  reservedStock?: number;
+  supplier?: string;
+  dimensions?: string;
+  blockType?: string;
+  unitConversion?: Record<string, number>;
+  productionBatchRef?: string;
+  productionDate?: string;
+  processingStage?: string;
+  expectedCompletionDate?: string;
+  damagedQuantity?: number;
+  inventoryStatus?: string;
+}
+export interface StockMovement {
+  id: string;
+  companyId: number;
+  branchId: string;
+  sku: string;
+  movementType: string;
+  quantity: number;
+  unit: string;
+  previousBalance: number;
+  newBalance: number;
+  sourceReference: string;
+  actorUserId: string;
+  timestamp: string;
+  syncStatus: string;
+}
+export interface InventoryOverview {
+  rawMaterialStockValue: number;
+  finishedGoodsStockValue: number;
+  workInProgress: Array<{ sku: string; name: string; quantity: number; unit: string }>;
+  lowStockMaterials: SalesProduct[];
+  availableFinishedGoods: number;
+  reservedFinishedGoods: number;
+  recentMovements: StockMovement[];
+}
+export interface InventoryConfiguration {
+  id: string;
+  branchId: string;
+  configType: 'CATEGORY' | 'UNIT' | string;
+  name: string;
+  baseUnit: string;
+  conversionFactor: number;
+  active: boolean;
+  createdAt: string;
 }
 export interface PurchaseItem {
   sku: string;

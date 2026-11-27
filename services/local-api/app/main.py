@@ -36,6 +36,9 @@ ASSIGNABLE_PERMISSIONS = {
     'production_view', 'production_create', 'production_edit', 'production_confirm',
     'formula_view', 'formula_manage', 'quality_view', 'quality_inspect', 'quality_approve',
     'production_history', 'manufacturing_costs', 'block_release', 'delivery_manage',
+    'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view',
+    'finished_goods_manage', 'stock_movements_view', 'categories_units_manage',
+    'inventory_reports', 'purchase_receiving',
 }
 BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'sales', 'quotations', 'invoices', 'customers', 'suppliers', 'inventory_view', 'inventory',
@@ -45,14 +48,17 @@ BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'production_view', 'production_create', 'production_edit', 'production_confirm',
     'formula_view', 'formula_manage', 'quality_view', 'quality_inspect', 'quality_approve',
     'production_history', 'manufacturing_costs', 'block_release', 'delivery_manage',
+    'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view',
+    'finished_goods_manage', 'stock_movements_view', 'categories_units_manage',
+    'inventory_reports', 'purchase_receiving',
 }
 ROLE_DEFAULTS = {
-    'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices'],
+    'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving'],
     'SALES_OFFICER': ['sales', 'quotations', 'invoices', 'inventory_view', 'limited_reports'],
     'CASHIER': ['invoice_view', 'payments', 'receipts', 'customers', 'payment_reports'],
-    'STOCK_MANAGER': ['inventory_view', 'inventory', 'stock_receipts', 'purchases', 'suppliers', 'stock_adjustments', 'material_release', 'stock_reports'],
+    'STOCK_MANAGER': ['inventory_view', 'inventory', 'stock_receipts', 'purchases', 'suppliers', 'stock_adjustments', 'material_release', 'stock_reports', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving'],
     'SALES_CASHIER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'inventory_view', 'payment_reports'],
-    'PRODUCTION_MANAGER': ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts'],
+    'PRODUCTION_MANAGER': ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts', 'raw_material_view', 'wip_view', 'finished_goods_view', 'stock_movements_view'],
     'QUALITY_CONTROL_OFFICER': ['production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'],
     'DISPATCH_OFFICER': ['invoice_view', 'block_release', 'delivery_manage', 'production_history'],
 }
@@ -306,6 +312,49 @@ class ProductCatalogItem(Base):
     unit: Mapped[str] = mapped_column(String(40), default='Piece')
     stock: Mapped[float] = mapped_column(default=0)
     selling_price: Mapped[float] = mapped_column(default=0)
+    inventory_class: Mapped[str] = mapped_column(String(30), default='FINISHED_GOOD', index=True)
+    purchase_cost: Mapped[float] = mapped_column(default=0)
+    reorder_level: Mapped[float] = mapped_column(default=0)
+    reserved_stock: Mapped[float] = mapped_column(default=0)
+    supplier: Mapped[str] = mapped_column(String(200), default='')
+    dimensions: Mapped[str] = mapped_column(String(120), default='')
+    block_type: Mapped[str] = mapped_column(String(80), default='')
+    unit_conversion_json: Mapped[str] = mapped_column(Text, default='{}')
+    production_batch_ref: Mapped[str] = mapped_column(String(100), default='')
+    production_date: Mapped[str] = mapped_column(String(30), default='')
+    processing_stage: Mapped[str] = mapped_column(String(80), default='')
+    expected_completion_date: Mapped[str] = mapped_column(String(30), default='')
+    damaged_quantity: Mapped[float] = mapped_column(default=0)
+    inventory_status: Mapped[str] = mapped_column(String(40), default='AVAILABLE')
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+
+class StockMovementModel(Base):
+    __tablename__ = 'stock_movements'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    sku: Mapped[str] = mapped_column(String(60), index=True)
+    movement_type: Mapped[str] = mapped_column(String(50), index=True)
+    quantity: Mapped[float] = mapped_column(default=0)
+    unit: Mapped[str] = mapped_column(String(40), default='Piece')
+    previous_balance: Mapped[float] = mapped_column(default=0)
+    new_balance: Mapped[float] = mapped_column(default=0)
+    source_reference: Mapped[str] = mapped_column(String(120), default='')
+    actor_user_id: Mapped[str] = mapped_column(String(36), index=True, default='')
+    idempotency_key: Mapped[str] = mapped_column(String(160), unique=True)
+    sync_status: Mapped[str] = mapped_column(String(30), default='PENDING')
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+
+class InventoryConfigModel(Base):
+    __tablename__ = 'inventory_configurations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    config_type: Mapped[str] = mapped_column(String(30), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    base_unit: Mapped[str] = mapped_column(String(40), default='')
+    conversion_factor: Mapped[float] = mapped_column(default=1)
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[str] = mapped_column(String(40), default='')
 
@@ -542,6 +591,27 @@ class ProductPayload(BaseModel):
     unit: str = 'Piece'
     stock: float = 0
     price: float = 0
+    inventoryClass: str = 'FINISHED_GOOD'
+    purchaseCost: float = 0
+    reorderLevel: float = 0
+    reservedStock: float = 0
+    supplier: str = ''
+    dimensions: str = ''
+    blockType: str = ''
+    unitConversion: dict[str, float] = {}
+    productionBatchRef: str = ''
+    productionDate: str = ''
+    processingStage: str = ''
+    expectedCompletionDate: str = ''
+    damagedQuantity: float = 0
+    inventoryStatus: str = 'AVAILABLE'
+
+class InventoryConfigPayload(BaseModel):
+    branchId: str
+    configType: str
+    name: str
+    baseUnit: str = ''
+    conversionFactor: float = 1
 
 class StockAdjustmentPayload(BaseModel):
     branchId: str
@@ -620,10 +690,11 @@ def backup_sqlite_before_startup_changes() -> None:
     shutil.copy2(database_path, backup_path)
 
 backup_sqlite_before_startup_changes()
-Base.metadata.create_all(engine)
+if os.getenv('YENKASA_SKIP_SCHEMA_CREATE', '').strip() != '1':
+    Base.metadata.create_all(engine)
 
 def ensure_branch_columns() -> None:
-    if not settings.local_database_url.startswith('sqlite'):
+    if not settings.local_database_url.startswith('sqlite') or 'branches' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('branches')}
     additions = {'branch_type': "VARCHAR(100) DEFAULT 'Sales & Warehouse'", 'email': "VARCHAR(320) DEFAULT ''", 'manager_contact': "VARCHAR(50) DEFAULT ''", 'manager_user_id': "VARCHAR(36) DEFAULT ''", 'permissions_json': "TEXT DEFAULT '{}'"}
@@ -633,7 +704,7 @@ def ensure_branch_columns() -> None:
                 connection.execute(text(f'ALTER TABLE branches ADD COLUMN {name} {definition}'))
 
 def ensure_device_columns() -> None:
-    if not settings.local_database_url.startswith('sqlite'):
+    if not settings.local_database_url.startswith('sqlite') or 'device_activations' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('device_activations')}
     additions = {'activation_code': "VARCHAR(40) DEFAULT ''", 'device_type': "VARCHAR(80) DEFAULT 'Desktop'", 'validity': "VARCHAR(80) DEFAULT 'Permanent'"}
@@ -643,7 +714,7 @@ def ensure_device_columns() -> None:
                 connection.execute(text(f'ALTER TABLE device_activations ADD COLUMN {name} {definition}'))
 
 def ensure_user_columns() -> None:
-    if not settings.local_database_url.startswith('sqlite'):
+    if not settings.local_database_url.startswith('sqlite') or 'user_accounts' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('user_accounts')}
     with engine.begin() as connection:
@@ -651,7 +722,7 @@ def ensure_user_columns() -> None:
             connection.execute(text("ALTER TABLE user_accounts ADD COLUMN permissions_json TEXT DEFAULT '[]'"))
 
 def ensure_owner_columns() -> None:
-    if not settings.local_database_url.startswith('sqlite'):
+    if not settings.local_database_url.startswith('sqlite') or 'owners' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('owners')}
     additions = {
@@ -669,7 +740,7 @@ def ensure_owner_columns() -> None:
                 connection.execute(text(f'ALTER TABLE owners ADD COLUMN {name} {definition}'))
 
 def ensure_company_columns() -> None:
-    if not settings.local_database_url.startswith('sqlite'):
+    if not settings.local_database_url.startswith('sqlite') or 'companies' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('companies')}
     with engine.begin() as connection:
@@ -700,12 +771,38 @@ def ensure_sales_columns() -> None:
             if name not in columns:
                 connection.execute(text(f'ALTER TABLE sales_records ADD COLUMN {name} {definition}'))
 
+def ensure_product_columns() -> None:
+    if not settings.local_database_url.startswith('sqlite') or 'product_catalog_items' not in inspect(engine).get_table_names():
+        return
+    columns = {column['name'] for column in inspect(engine).get_columns('product_catalog_items')}
+    additions = {
+        'inventory_class': "VARCHAR(30) DEFAULT 'FINISHED_GOOD'",
+        'purchase_cost': 'FLOAT DEFAULT 0',
+        'reorder_level': 'FLOAT DEFAULT 0',
+        'reserved_stock': 'FLOAT DEFAULT 0',
+        'supplier': "VARCHAR(200) DEFAULT ''",
+        'dimensions': "VARCHAR(120) DEFAULT ''",
+        'block_type': "VARCHAR(80) DEFAULT ''",
+        'unit_conversion_json': "TEXT DEFAULT '{}'",
+        'production_batch_ref': "VARCHAR(100) DEFAULT ''",
+        'production_date': "VARCHAR(30) DEFAULT ''",
+        'processing_stage': "VARCHAR(80) DEFAULT ''",
+        'expected_completion_date': "VARCHAR(30) DEFAULT ''",
+        'damaged_quantity': 'FLOAT DEFAULT 0',
+        'inventory_status': "VARCHAR(40) DEFAULT 'AVAILABLE'",
+    }
+    with engine.begin() as connection:
+        for name, definition in additions.items():
+            if name not in columns:
+                connection.execute(text(f'ALTER TABLE product_catalog_items ADD COLUMN {name} {definition}'))
+
 ensure_branch_columns()
 ensure_device_columns()
 ensure_user_columns()
 ensure_owner_columns()
 ensure_company_columns()
 ensure_sales_columns()
+ensure_product_columns()
 
 CATALOG_SEED = [
     {'sku': 'CEM-GHA-325N', 'barcode': '615110000001', 'name': 'Ghacem Super Strong 32.5N (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'General Purpose Cement', 'variant': '32.5N · 50kg bag', 'unit': 'Bag', 'stock': 480, 'selling_price': 85},
@@ -1202,11 +1299,15 @@ def logout(payload: dict) -> dict:
     return {'ok': True}
 
 @app.get('/api/products')
-def list_products(branchId: str, request: Request) -> list[dict]:
+def list_products(branchId: str, request: Request, inventoryClass: str = 'FINISHED_GOOD') -> list[dict]:
     actor = require_actor(request, BRANCH_ROLES, branchId, 'inventory_view')
     with Session(engine) as session:
         ensure_branch_catalog(session, actor.company_id, actor.branch_id)
-        rows = session.scalars(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.active == True).order_by(ProductCatalogItem.category, ProductCatalogItem.brand, ProductCatalogItem.name)).all()
+        query = select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.active == True)
+        requested_class = inventoryClass.strip().upper()
+        if requested_class not in {'', 'ALL'}:
+            query = query.where(ProductCatalogItem.inventory_class == requested_class)
+        rows = session.scalars(query.order_by(ProductCatalogItem.category, ProductCatalogItem.brand, ProductCatalogItem.name)).all()
         return [to_product_payload(row) for row in rows]
 
 @app.post('/api/products')
@@ -1221,18 +1322,85 @@ def create_product(payload: ProductPayload, request: Request) -> dict:
         'product_type': payload.productType.strip(),
         'variant': payload.variant.strip(),
         'unit': payload.unit.strip() or 'Piece',
+        'inventory_class': payload.inventoryClass.strip().upper() or 'FINISHED_GOOD',
+        'purchase_cost': payload.purchaseCost,
+        'reorder_level': payload.reorderLevel,
+        'reserved_stock': payload.reservedStock,
+        'supplier': payload.supplier.strip(),
+        'dimensions': payload.dimensions.strip(),
+        'block_type': payload.blockType.strip(),
+        'unit_conversion_json': json.dumps(payload.unitConversion or {}),
+        'production_batch_ref': payload.productionBatchRef.strip(),
+        'production_date': payload.productionDate.strip(),
+        'processing_stage': payload.processingStage.strip(),
+        'expected_completion_date': payload.expectedCompletionDate.strip(),
+        'damaged_quantity': payload.damagedQuantity,
+        'inventory_status': payload.inventoryStatus.strip().upper() or 'AVAILABLE',
     }
+    if values['inventory_class'] not in {'RAW_MATERIAL', 'WORK_IN_PROGRESS', 'FINISHED_GOOD'}:
+        raise HTTPException(422, 'Inventory class must be RAW_MATERIAL, WORK_IN_PROGRESS or FINISHED_GOOD')
     if not values['sku'] or not values['name'] or not values['category']:
         raise HTTPException(422, 'SKU, item name and category are required')
-    if payload.stock < 0 or payload.price < 0:
-        raise HTTPException(422, 'Stock and selling price cannot be negative')
+    if payload.stock < 0 or payload.price < 0 or payload.purchaseCost < 0 or payload.reorderLevel < 0 or payload.reservedStock < 0 or payload.damagedQuantity < 0:
+        raise HTTPException(422, 'Stock, prices, reorder level and quantities cannot be negative')
     with Session(engine) as session:
         duplicate = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == values['sku']))
         if duplicate is not None:
             raise HTTPException(409, 'This SKU already exists in the branch catalogue')
         product = ProductCatalogItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, stock=payload.stock, selling_price=payload.price, created_at=now_iso(), **values)
         session.add(product)
+        if product.stock:
+            record_stock_movement(session, product=product, actor_user_id=actor.id, movement_type='OPENING_STOCK', quantity=float(product.stock), source_reference=product.id)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='product_catalog_item', entity_id=product.id, operation='CREATE', payload=to_product_payload(product), idempotency_key=f'product-create:{product.id}')
         session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='inventory_item_created', target_user_id=product.id, created_at=now_iso()))
+        session.commit(); session.refresh(product)
+        return to_product_payload(product)
+
+@app.patch('/api/products/{sku}')
+def update_product(sku: str, payload: ProductPayload, request: Request) -> dict:
+    actor = require_actor(request, STOCK_ROLES, payload.branchId, 'inventory')
+    values = {
+        'sku': payload.sku.strip().upper(), 'barcode': payload.barcode.strip(), 'name': payload.name.strip(),
+        'category': payload.category.strip(), 'brand': payload.brand.strip(), 'product_type': payload.productType.strip(),
+        'variant': payload.variant.strip(), 'unit': payload.unit.strip() or 'Piece',
+        'inventory_class': payload.inventoryClass.strip().upper() or 'FINISHED_GOOD',
+        'purchase_cost': payload.purchaseCost, 'reorder_level': payload.reorderLevel, 'reserved_stock': payload.reservedStock,
+        'supplier': payload.supplier.strip(), 'dimensions': payload.dimensions.strip(), 'block_type': payload.blockType.strip(),
+        'unit_conversion_json': json.dumps(payload.unitConversion or {}), 'production_batch_ref': payload.productionBatchRef.strip(),
+        'production_date': payload.productionDate.strip(), 'processing_stage': payload.processingStage.strip(),
+        'expected_completion_date': payload.expectedCompletionDate.strip(), 'damaged_quantity': payload.damagedQuantity,
+        'inventory_status': payload.inventoryStatus.strip().upper() or 'AVAILABLE',
+    }
+    if values['inventory_class'] not in {'RAW_MATERIAL', 'WORK_IN_PROGRESS', 'FINISHED_GOOD'}:
+        raise HTTPException(422, 'Inventory class must be RAW_MATERIAL, WORK_IN_PROGRESS or FINISHED_GOOD')
+    if not values['sku'] or not values['name'] or not values['category']:
+        raise HTTPException(422, 'SKU, item name and category are required')
+    if payload.price < 0 or payload.purchaseCost < 0 or payload.reorderLevel < 0 or payload.reservedStock < 0 or payload.damagedQuantity < 0:
+        raise HTTPException(422, 'Prices and quantities cannot be negative')
+    with Session(engine) as session:
+        product = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == sku.upper()))
+        if product is None:
+            raise HTTPException(404, 'Inventory item not found in this branch catalogue')
+        duplicate = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == values['sku'], ProductCatalogItem.id != product.id))
+        if duplicate is not None:
+            raise HTTPException(409, 'This SKU already exists in the branch catalogue')
+        for key, value in values.items():
+            setattr(product, key, value)
+        product.selling_price = payload.price
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='product_catalog_item', entity_id=product.id, operation='UPDATE', payload=to_product_payload(product), idempotency_key=f'product-update:{product.id}:{now_iso()}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='inventory_item_updated', target_user_id=product.id, created_at=now_iso()))
+        session.commit(); session.refresh(product)
+        return to_product_payload(product)
+
+@app.delete('/api/products/{sku}')
+def deactivate_product(sku: str, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, STOCK_ROLES, branchId, 'inventory')
+    with Session(engine) as session:
+        product = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == sku.upper()))
+        if product is None:
+            raise HTTPException(404, 'Inventory item not found in this branch catalogue')
+        product.active = False
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='inventory_item_deactivated', target_user_id=product.id, created_at=now_iso()))
         session.commit(); session.refresh(product)
         return to_product_payload(product)
 
@@ -1249,6 +1417,7 @@ def adjust_product_stock(sku: str, payload: StockAdjustmentPayload, request: Req
         if next_stock < 0:
             raise HTTPException(422, f'Adjustment would make {product.name} stock negative')
         product.stock = next_stock
+        record_stock_movement(session, product=product, actor_user_id=actor.id, movement_type='STOCK_ADJUSTMENT', quantity=payload.quantity, source_reference=product.id)
         session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action=f'inventory_stock_adjusted:{payload.quantity:g}:{payload.reason.strip()}', target_user_id=product.id, created_at=now_iso()))
         session.commit(); session.refresh(product)
         return to_product_payload(product)
@@ -1345,9 +1514,72 @@ def create_purchase(payload: PurchasePayload, request: Request) -> dict:
         for item in items:
             product = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == item['sku'], ProductCatalogItem.active == True))
             product.stock = float(product.stock) + float(item['quantity'])
+            product.purchase_cost = float(item['unitCost'])
+            if product.inventory_class != 'RAW_MATERIAL':
+                product.inventory_class = product.inventory_class or 'FINISHED_GOOD'
+            record_stock_movement(session, product=product, actor_user_id=actor.id, movement_type='PURCHASE_RECEIVING', quantity=float(item['quantity']), source_reference=record.purchase_number)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='purchase_record', entity_id=record.id, operation='CREATE', payload=to_purchase_payload(record), idempotency_key=f'purchase-create:{record.id}')
         session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='purchase_created', target_user_id=record.id, created_at=now_iso()))
         session.commit(); session.refresh(record)
         return to_purchase_payload(record)
+
+@app.get('/api/inventory/overview')
+def inventory_overview(branchId: str, request: Request) -> dict:
+    actor = require_actor(request, BRANCH_ROLES, branchId, 'inventory_view')
+    with Session(engine) as session:
+        ensure_branch_catalog(session, actor.company_id, actor.branch_id)
+        rows = session.scalars(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.active == True)).all()
+        movements = session.scalars(select(StockMovementModel).where(StockMovementModel.company_id == actor.company_id, StockMovementModel.branch_id == actor.branch_id).order_by(StockMovementModel.created_at.desc()).limit(8)).all()
+        raw = [row for row in rows if row.inventory_class == 'RAW_MATERIAL']
+        wip = [row for row in rows if row.inventory_class == 'WORK_IN_PROGRESS']
+        finished = [row for row in rows if row.inventory_class == 'FINISHED_GOOD']
+        return {
+            'rawMaterialStockValue': round(sum(float(row.stock) * float(row.purchase_cost) for row in raw), 2),
+            'finishedGoodsStockValue': round(sum(float(row.stock) * float(row.purchase_cost or row.selling_price) for row in finished), 2),
+            'workInProgress': [{'sku': row.sku, 'name': row.name, 'quantity': row.stock, 'unit': row.unit} for row in wip],
+            'lowStockMaterials': [to_product_payload(row) for row in raw if float(row.stock) <= float(row.reorder_level)],
+            'availableFinishedGoods': sum(1 for row in finished if float(row.stock) > 0),
+            'reservedFinishedGoods': round(sum(float(row.reserved_stock) for row in finished), 3),
+            'recentMovements': [to_stock_movement_payload(row) for row in movements],
+        }
+
+@app.get('/api/inventory/movements')
+def list_stock_movements(branchId: str, request: Request, sku: str = '', movementType: str = '') -> list[dict]:
+    actor = require_actor(request, BRANCH_ROLES, branchId, 'stock_movements_view')
+    with Session(engine) as session:
+        query = select(StockMovementModel).where(StockMovementModel.company_id == actor.company_id, StockMovementModel.branch_id == actor.branch_id)
+        if sku.strip(): query = query.where(StockMovementModel.sku == sku.strip().upper())
+        if movementType.strip(): query = query.where(StockMovementModel.movement_type == movementType.strip().upper())
+        rows = session.scalars(query.order_by(StockMovementModel.created_at.desc()).limit(500)).all()
+        return [to_stock_movement_payload(row) for row in rows]
+
+@app.get('/api/inventory/configurations')
+def list_inventory_configurations(branchId: str, request: Request) -> list[dict]:
+    actor = require_actor(request, BRANCH_ROLES, branchId, 'inventory_view')
+    with Session(engine) as session:
+        rows = session.scalars(select(InventoryConfigModel).where(InventoryConfigModel.company_id == actor.company_id, InventoryConfigModel.branch_id == actor.branch_id, InventoryConfigModel.active == True).order_by(InventoryConfigModel.config_type, InventoryConfigModel.name)).all()
+        return [to_inventory_config_payload(row) for row in rows]
+
+@app.post('/api/inventory/configurations')
+def create_inventory_configuration(payload: InventoryConfigPayload, request: Request) -> dict:
+    actor = require_actor(request, STOCK_ROLES, payload.branchId, 'categories_units_manage')
+    config_type = payload.configType.strip().upper()
+    if config_type not in {'CATEGORY', 'UNIT'}:
+        raise HTTPException(422, 'Configuration type must be CATEGORY or UNIT')
+    if not payload.name.strip():
+        raise HTTPException(422, 'Configuration name is required')
+    if payload.conversionFactor <= 0:
+        raise HTTPException(422, 'Conversion factor must be greater than zero')
+    with Session(engine) as session:
+        duplicate = session.scalar(select(InventoryConfigModel).where(InventoryConfigModel.company_id == actor.company_id, InventoryConfigModel.branch_id == actor.branch_id, InventoryConfigModel.config_type == config_type, InventoryConfigModel.name == payload.name.strip(), InventoryConfigModel.active == True))
+        if duplicate is not None:
+            raise HTTPException(409, 'This inventory configuration already exists')
+        config = InventoryConfigModel(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, config_type=config_type, name=payload.name.strip(), base_unit=payload.baseUnit.strip(), conversion_factor=payload.conversionFactor, active=True, created_at=now_iso())
+        session.add(config)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='inventory_configuration', entity_id=config.id, operation='CREATE', payload=to_inventory_config_payload(config), idempotency_key=f'inventory-config-create:{config.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='inventory_configuration_created', target_user_id=config.id, created_at=now_iso()))
+        session.commit(); session.refresh(config)
+        return to_inventory_config_payload(config)
 
 @app.get('/api/sales')
 def list_sales(branchId: str, request: Request) -> list[dict]:
@@ -1374,7 +1606,7 @@ def create_sale(payload: SalePayload, request: Request) -> dict:
     undiscounted = Decimal('0')
     with Session(engine) as session:
         ensure_branch_catalog(session, actor.company_id, actor.branch_id)
-        catalog = {row.sku: row for row in session.scalars(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.active == True)).all()}
+        catalog = {row.sku: row for row in session.scalars(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.active == True, ProductCatalogItem.inventory_class == 'FINISHED_GOOD')).all()}
     for item in payload.items:
         product = catalog.get(item.sku.strip())
         if product is None:
@@ -1782,6 +2014,7 @@ def create_material_release(payload: MaterialReleasePayload, request: Request) -
                 ProductCatalogItem.company_id == actor.company_id,
                 ProductCatalogItem.branch_id == actor.branch_id,
                 ProductCatalogItem.sku == sku,
+                ProductCatalogItem.inventory_class == 'FINISHED_GOOD',
                 ProductCatalogItem.active == True,
             ))
             if product is None:
@@ -1810,6 +2043,7 @@ def create_material_release(payload: MaterialReleasePayload, request: Request) -
         for item in release_items:
             product = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == item['sku'], ProductCatalogItem.active == True))
             product.stock = float(product.stock) - item['quantity']
+            record_stock_movement(session, product=product, actor_user_id=actor.id, movement_type='STOCK_RELEASE', quantity=-float(item['quantity']), source_reference=record.release_number)
             session.add(MaterialReleaseItemModel(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, release_id=release_id, sale_id=sale.id, sku=item['sku'], name=item['name'], quantity=item['quantity'], unit=item['unit']))
         sale.fulfilment_status = status
         session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='material_released', target_user_id=sale.id, created_at=now_iso()))
@@ -2081,13 +2315,13 @@ def company_audit_log(request: Request) -> list[dict]:
 def protected_branch_action(action: str, request: Request) -> dict:
     actor = require_actor(request, BRANCH_ROLES, request.headers.get('x-branch-id', ''))
     allowed = {
-        'BRANCH_MANAGER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices'},
+        'BRANCH_MANAGER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices'},
         'SALES_OFFICER': {'sales', 'quotations', 'invoices', 'inventory_view', 'limited_reports'},
         'CASHIER': {'invoice_view', 'payments', 'receipts', 'customers', 'payment_reports'},
-        'STOCK_MANAGER': {'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'stock_reports'},
+        'STOCK_MANAGER': {'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'stock_reports'},
         # Kept for existing installations; new accounts should use separate roles.
         'SALES_CASHIER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'inventory_view'},
-        'PRODUCTION_MANAGER': {'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts'},
+        'PRODUCTION_MANAGER': {'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'raw_material_view', 'wip_view', 'finished_goods_view', 'stock_movements_view', 'stock_receipts'},
         'QUALITY_CONTROL_OFFICER': {'production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'},
         'DISPATCH_OFFICER': {'invoice_view', 'block_release', 'delivery_manage', 'production_history'},
     }
@@ -2145,7 +2379,36 @@ def to_customer_payload(customer: Customer) -> dict:
     return {'id': customer.id, 'branchId': customer.branch_id, 'name': customer.name, 'phone': customer.phone, 'email': customer.email, 'address': customer.address, 'customerType': customer.customer_type, 'creditLimit': customer.credit_limit, 'active': customer.active, 'createdAt': customer.created_at, 'updatedAt': customer.updated_at}
 
 def to_product_payload(product: ProductCatalogItem) -> dict:
-    return {'sku': product.sku, 'barcode': product.barcode, 'name': product.name, 'category': product.category, 'brand': product.brand, 'productType': product.product_type, 'variant': product.variant, 'stock': product.stock, 'unit': product.unit, 'price': product.selling_price}
+    try: unit_conversion = json.loads(product.unit_conversion_json or '{}')
+    except json.JSONDecodeError: unit_conversion = {}
+    return {
+        'id': product.id, 'sku': product.sku, 'barcode': product.barcode, 'name': product.name,
+        'category': product.category, 'brand': product.brand, 'productType': product.product_type,
+        'variant': product.variant, 'stock': product.stock, 'unit': product.unit, 'price': product.selling_price,
+        'inventoryClass': product.inventory_class or 'FINISHED_GOOD', 'purchaseCost': product.purchase_cost or 0,
+        'reorderLevel': product.reorder_level or 0, 'reservedStock': product.reserved_stock or 0,
+        'supplier': product.supplier or '', 'dimensions': product.dimensions or '', 'blockType': product.block_type or '',
+        'unitConversion': unit_conversion if isinstance(unit_conversion, dict) else {},
+        'productionBatchRef': product.production_batch_ref or '', 'productionDate': product.production_date or '',
+        'processingStage': product.processing_stage or '', 'expectedCompletionDate': product.expected_completion_date or '',
+        'damagedQuantity': product.damaged_quantity or 0, 'inventoryStatus': product.inventory_status or 'AVAILABLE',
+    }
+
+def to_stock_movement_payload(movement: StockMovementModel) -> dict:
+    return {
+        'id': movement.id, 'companyId': movement.company_id, 'branchId': movement.branch_id,
+        'sku': movement.sku, 'movementType': movement.movement_type, 'quantity': movement.quantity,
+        'unit': movement.unit, 'previousBalance': movement.previous_balance, 'newBalance': movement.new_balance,
+        'sourceReference': movement.source_reference, 'actorUserId': movement.actor_user_id,
+        'timestamp': movement.created_at, 'syncStatus': movement.sync_status,
+    }
+
+def to_inventory_config_payload(config: InventoryConfigModel) -> dict:
+    return {
+        'id': config.id, 'branchId': config.branch_id, 'configType': config.config_type,
+        'name': config.name, 'baseUnit': config.base_unit, 'conversionFactor': config.conversion_factor,
+        'active': config.active, 'createdAt': config.created_at,
+    }
 
 def to_purchase_payload(record: PurchaseRecordModel) -> dict:
     try: details = json.loads(record.payload_json or '{}')
@@ -2208,6 +2471,39 @@ def to_sync_status_payload(session: Session, status: SyncStatusModel) -> dict:
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+def enqueue_outbox(session: Session, *, company_id: int, branch_id: str, entity_type: str, entity_id: str, operation: str, payload: dict, idempotency_key: str) -> None:
+    existing = session.scalar(select(SyncOutboxModel.id).where(SyncOutboxModel.idempotency_key == idempotency_key))
+    if existing is None:
+        session.add(SyncOutboxModel(
+            id=str(uuid4()), company_id=company_id, branch_id=branch_id,
+            entity_type=entity_type, entity_id=entity_id, operation=operation,
+            payload_json=json.dumps(payload, default=str), idempotency_key=idempotency_key,
+            status='PENDING', created_at=now_iso(),
+        ))
+
+def record_stock_movement(session: Session, *, product: ProductCatalogItem, actor_user_id: str, movement_type: str, quantity: float, source_reference: str = '') -> StockMovementModel:
+    previous = float(product.stock) - float(quantity)
+    movement_id = str(uuid4())
+    idempotency_key = f'stock-movement:{movement_id}'
+    movement = StockMovementModel(
+        id=movement_id, company_id=product.company_id, branch_id=product.branch_id,
+        sku=product.sku, movement_type=movement_type, quantity=float(quantity), unit=product.unit,
+        previous_balance=previous, new_balance=float(product.stock), source_reference=source_reference,
+        actor_user_id=actor_user_id, idempotency_key=idempotency_key, sync_status='PENDING', created_at=now_iso(),
+    )
+    session.add(movement)
+    enqueue_outbox(
+        session, company_id=product.company_id, branch_id=product.branch_id,
+        entity_type='stock_movement', entity_id=movement.id, operation='CREATE',
+        payload={
+            'id': movement.id, 'sku': product.sku, 'movementType': movement_type,
+            'quantity': float(quantity), 'unit': product.unit, 'previousBalance': previous,
+            'newBalance': float(product.stock), 'sourceReference': source_reference,
+            'actorUserId': actor_user_id, 'createdAt': movement.created_at,
+        }, idempotency_key=idempotency_key,
+    )
+    return movement
 
 def hash_password(password: str) -> str:
     salt = os.urandom(16)
