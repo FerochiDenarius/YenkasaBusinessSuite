@@ -247,6 +247,71 @@ export interface InventoryConfiguration {
   active: boolean;
   createdAt: string;
 }
+export interface ProductionFormulaItem {
+  materialSku: string;
+  materialName: string;
+  quantity: number;
+  unit: string;
+  conversionFactor: number;
+  unitCostSnapshot: number;
+}
+export interface ProductionFormula {
+  id: string;
+  branchId: string;
+  formulaRef: string;
+  name: string;
+  outputSku: string;
+  version: number;
+  expectedOutput: number;
+  outputUnit: string;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  items: ProductionFormulaItem[];
+}
+export interface ProductionMaterialUsage {
+  materialSku: string;
+  quantity: number;
+  unit: string;
+  appliedConversion: number;
+  stockQuantity: number;
+  unitCost: number;
+  totalCost: number;
+}
+export interface ProductionBatch {
+  id: string;
+  branchId: string;
+  batchNumber: string;
+  productionDate: string;
+  outputSku: string;
+  formulaId: string;
+  formulaVersion: number;
+  expectedOutput: number;
+  actualOutput: number;
+  rejectedOutput: number;
+  wipOutput: number;
+  responsibleUserId: string;
+  responsibleUserName: string;
+  status: string;
+  plannedItems: Array<Record<string, unknown>>;
+  actualItems: Array<Record<string, unknown>>;
+  materialUsage: ProductionMaterialUsage[];
+  outputs: Array<{ outputSku: string; quantity: number; unit: string; outputStatus: string }>;
+  wastage: Array<{ outputSku: string; quantity: number; unit: string; reason: string; responsibleUserId: string; createdAt: string }>;
+  createdAt: string;
+  confirmedAt: string;
+  reversedAt: string;
+}
+export interface ProductionSummary {
+  todayProduction: number;
+  activeBatches: number;
+  draftBatches: number;
+  completedBatches: number;
+  totalRejected: number;
+  outputByProduct: Array<{ sku: string; quantity: number }>;
+  recentActivity: ProductionBatch[];
+}
 export interface PurchaseItem {
   sku: string;
   name: string;

@@ -1,0 +1,116 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2877 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Phase 3  Shared Manufacturing Engine Consolidated Validation) Tj
+/F1 8 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Phase 3 Shared Manufacturing Engine | Validation: 27 November 2026) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Validation summary) Tj
+0 -11 Td
+(--------------------) Tj
+0 -11 Td
+(Phase 2 was preflighted from accepted commit 8e689eb. The BusinessSuite repository was clean and) Tj
+0 -11 Td
+(synchronized before Phase 3 changes; the original YenkasaBuildersStock repository was not) Tj
+0 -11 Td
+(modified.) Tj
+0 -11 Td
+(The engine reuses product_catalog_items, inventory classifications, stock_movements,) Tj
+0 -11 Td
+(inventory_configurations and the existing sync_outbox boundary. No parallel catalogue or stock) Tj
+0 -11 Td
+(ledger was introduced.) Tj
+0 -11 Td
+(Local SQLite migration 0007 was executed successfully against an isolated database. Cloud) Tj
+0 -11 Td
+(migration 0005 was syntax-checked only; execution against Supabase and live cloud delivery) Tj
+0 -11 Td
+(remain outstanding.) Tj
+0 -11 Td
+(31/31 Python backend tests passed, including the full 30-test regression suite plus the Phase 3) Tj
+0 -11 Td
+(manufacturing fixture. Renderer build, standalone lint, renderer test and Python compilation) Tj
+0 -11 Td
+(passed.) Tj
+0 -11 Td
+(The Phase 3 fixture validates atomic material consumption and WIP output, idempotent) Tj
+0 -11 Td
+(confirmation, non-sellable WIP, historical formula protection, reversal and unauthorized access.) Tj
+0 -11 Td
+(No cloud synchronization success is claimed. Outbox records are created with idempotency keys) Tj
+0 -11 Td
+(and dependency references for the future synchronization worker.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Files and database changes) Tj
+0 -11 Td
+(--------------------------) Tj
+0 -11 Td
+(Backend: services/local-api/app/main.py. Frontend: apps/desktop/src/renderer/ProductionPage.tsx,) Tj
+0 -11 Td
+(Dashboard.tsx, api.ts and styles.css. Contracts: packages/contracts/src/index.ts.) Tj
+0 -11 Td
+(Migrations: services/local-api/alembic/versions/0007_manufacturing_engine.py and) Tj
+0 -11 Td
+(services/cloud-api/alembic/versions/0005_manufacturing_engine.py.) Tj
+0 -11 Td
+(Tables: production_formulas, production_formula_items, production_batches,) Tj
+0 -11 Td
+(production_material_usage, production_outputs and production_wastage.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Outstanding items and next gate) Tj
+0 -11 Td
+(-------------------------------) Tj
+0 -11 Td
+(Windows packaged validation, Supabase migration execution, real cloud synchronization and live) Tj
+0 -11 Td
+(Electron visual smoke evidence remain outstanding.) Tj
+0 -11 Td
+(Phase 4 curing and quality control, Phase 5 manufacturing costing and Phase 6 distribution are) Tj
+0 -11 Td
+(not started.) Tj
+0 -11 Td
+(This is the Phase 3 stopping checkpoint. Do not proceed to Phase 4 until this implementation is) Tj
+0 -11 Td
+(reviewed.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000003047 00000 n 
+0000003134 00000 n 
+0000003191 00000 n 
+trailer
+<< /Size 6 /Root 4 0 R >>
+startxref
+3240
+%%EOF

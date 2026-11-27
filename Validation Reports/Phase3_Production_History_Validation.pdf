@@ -1,0 +1,82 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1665 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Phase 3  Production History and Preview Validation) Tj
+/F1 8 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Phase 3 Shared Manufacturing Engine | Validation: 27 November 2026) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Implementation and evidence) Tj
+0 -11 Td
+(---------------------------) Tj
+0 -11 Td
+(Phase 2 was preflighted from accepted commit 8e689eb. The BusinessSuite repository was clean and) Tj
+0 -11 Td
+(synchronized before Phase 3 changes; the original YenkasaBuildersStock repository was not) Tj
+0 -11 Td
+(modified.) Tj
+0 -11 Td
+(The engine reuses product_catalog_items, inventory classifications, stock_movements,) Tj
+0 -11 Td
+(inventory_configurations and the existing sync_outbox boundary. No parallel catalogue or stock) Tj
+0 -11 Td
+(ledger was introduced.) Tj
+0 -11 Td
+(Local SQLite migration 0007 was executed successfully against an isolated database. Cloud) Tj
+0 -11 Td
+(migration 0005 was syntax-checked only; execution against Supabase and live cloud delivery) Tj
+0 -11 Td
+(remain outstanding.) Tj
+0 -11 Td
+(Implemented searchable batch history with status, output and date filters plus a read-only) Tj
+0 -11 Td
+(preview containing formula, planned/actual consumption, cost snapshots, output, wastage, WIP and) Tj
+0 -11 Td
+(timestamps.) Tj
+0 -11 Td
+(Authorized reversal restores material balances, compensates WIP movements, preserves the) Tj
+0 -11 Td
+(original batch and records reason/audit/outbox metadata. Dependent WIP quantities block unsafe) Tj
+0 -11 Td
+(reversal.) Tj
+0 -11 Td
+(The later curing, quality approval and manufacturing-cost modules remain intentionally deferred) Tj
+0 -11 Td
+(to Phases 4 and 5.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001835 00000 n 
+0000001922 00000 n 
+0000001979 00000 n 
+trailer
+<< /Size 6 /Root 4 0 R >>
+startxref
+2028
+%%EOF

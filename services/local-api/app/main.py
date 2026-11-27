@@ -53,7 +53,7 @@ BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'inventory_reports', 'purchase_receiving',
 }
 ROLE_DEFAULTS = {
-    'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving'],
+    'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving', 'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs'],
     'SALES_OFFICER': ['sales', 'quotations', 'invoices', 'inventory_view', 'limited_reports'],
     'CASHIER': ['invoice_view', 'payments', 'receipts', 'customers', 'payment_reports'],
     'STOCK_MANAGER': ['inventory_view', 'inventory', 'stock_receipts', 'purchases', 'suppliers', 'stock_adjustments', 'material_release', 'stock_reports', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving'],
@@ -358,6 +358,98 @@ class InventoryConfigModel(Base):
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[str] = mapped_column(String(40), default='')
 
+class ProductionFormula(Base):
+    __tablename__ = 'production_formulas'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    formula_ref: Mapped[str] = mapped_column(String(80), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    output_sku: Mapped[str] = mapped_column(String(60), index=True)
+    version: Mapped[int] = mapped_column(default=1)
+    expected_output: Mapped[float] = mapped_column(default=0)
+    output_unit: Mapped[str] = mapped_column(String(40), default='Piece')
+    active: Mapped[bool] = mapped_column(default=True)
+    created_by: Mapped[str] = mapped_column(String(36), default='')
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    updated_at: Mapped[str] = mapped_column(String(40), default='')
+
+class ProductionFormulaItem(Base):
+    __tablename__ = 'production_formula_items'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    formula_id: Mapped[str] = mapped_column(String(36), index=True)
+    material_sku: Mapped[str] = mapped_column(String(60), index=True)
+    material_name: Mapped[str] = mapped_column(String(200))
+    quantity: Mapped[float] = mapped_column(default=0)
+    unit: Mapped[str] = mapped_column(String(40), default='')
+    conversion_factor: Mapped[float] = mapped_column(default=1)
+    unit_cost_snapshot: Mapped[float] = mapped_column(default=0)
+
+class ProductionBatch(Base):
+    __tablename__ = 'production_batches'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    batch_number: Mapped[str] = mapped_column(String(100), index=True)
+    production_date: Mapped[str] = mapped_column(String(30))
+    output_sku: Mapped[str] = mapped_column(String(60), index=True)
+    formula_id: Mapped[str] = mapped_column(String(36), index=True)
+    formula_version: Mapped[int] = mapped_column(default=1)
+    expected_output: Mapped[float] = mapped_column(default=0)
+    actual_output: Mapped[float] = mapped_column(default=0)
+    rejected_output: Mapped[float] = mapped_column(default=0)
+    wip_output: Mapped[float] = mapped_column(default=0)
+    responsible_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(40), default='DRAFT', index=True)
+    planned_items_json: Mapped[str] = mapped_column(Text, default='[]')
+    actual_items_json: Mapped[str] = mapped_column(Text, default='[]')
+    idempotency_key: Mapped[str] = mapped_column(String(160), unique=True)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    confirmed_at: Mapped[str] = mapped_column(String(40), default='')
+    reversed_at: Mapped[str] = mapped_column(String(40), default='')
+
+class ProductionMaterialUsage(Base):
+    __tablename__ = 'production_material_usage'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    material_sku: Mapped[str] = mapped_column(String(60), index=True)
+    quantity: Mapped[float] = mapped_column(default=0)
+    unit: Mapped[str] = mapped_column(String(40), default='')
+    applied_conversion: Mapped[float] = mapped_column(default=1)
+    stock_quantity: Mapped[float] = mapped_column(default=0)
+    unit_cost: Mapped[float] = mapped_column(default=0)
+    total_cost: Mapped[float] = mapped_column(default=0)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+
+class ProductionOutput(Base):
+    __tablename__ = 'production_outputs'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    output_sku: Mapped[str] = mapped_column(String(60), index=True)
+    quantity: Mapped[float] = mapped_column(default=0)
+    unit: Mapped[str] = mapped_column(String(40), default='Piece')
+    output_status: Mapped[str] = mapped_column(String(30), default='WORK_IN_PROGRESS')
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+
+class ProductionWastage(Base):
+    __tablename__ = 'production_wastage'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    output_sku: Mapped[str] = mapped_column(String(60), index=True)
+    quantity: Mapped[float] = mapped_column(default=0)
+    unit: Mapped[str] = mapped_column(String(40), default='Piece')
+    reason: Mapped[str] = mapped_column(String(300), default='')
+    responsible_user_id: Mapped[str] = mapped_column(String(36), default='')
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+
 class PurchaseRecordModel(Base):
     __tablename__ = 'purchase_records'
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -612,6 +704,49 @@ class InventoryConfigPayload(BaseModel):
     name: str
     baseUnit: str = ''
     conversionFactor: float = 1
+
+class ProductionFormulaItemPayload(BaseModel):
+    materialSku: str
+    quantity: float
+    unit: str
+
+class ProductionFormulaPayload(BaseModel):
+    branchId: str
+    formulaRef: str = ''
+    name: str
+    outputSku: str
+    version: int = 1
+    expectedOutput: float
+    outputUnit: str
+    items: list[ProductionFormulaItemPayload]
+    active: bool = True
+
+class ProductionBatchMaterialPayload(BaseModel):
+    materialSku: str
+    quantity: float
+    unit: str
+
+class ProductionBatchPayload(BaseModel):
+    branchId: str
+    productionDate: str
+    outputSku: str
+    formulaId: str
+    expectedOutput: float
+    actualOutput: float = 0
+    rejectedOutput: float = 0
+    actualItems: list[ProductionBatchMaterialPayload] = []
+    wastageReason: str = ''
+
+class ProductionBatchUpdatePayload(BaseModel):
+    productionDate: Optional[str] = None
+    expectedOutput: Optional[float] = None
+    actualOutput: Optional[float] = None
+    rejectedOutput: Optional[float] = None
+    actualItems: Optional[list[ProductionBatchMaterialPayload]] = None
+    wastageReason: Optional[str] = None
+
+class ProductionReversalPayload(BaseModel):
+    reason: str
 
 class StockAdjustmentPayload(BaseModel):
     branchId: str
@@ -1581,6 +1716,259 @@ def create_inventory_configuration(payload: InventoryConfigPayload, request: Req
         session.commit(); session.refresh(config)
         return to_inventory_config_payload(config)
 
+PRODUCTION_ROLES = {'BRANCH_MANAGER', 'PRODUCTION_MANAGER'}
+
+@app.get('/api/production/formulas')
+def list_production_formulas(branchId: str, request: Request, search: str = '', activeOnly: bool = False) -> list[dict]:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'formula_view')
+    with Session(engine) as session:
+        query = select(ProductionFormula).where(ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id)
+        if activeOnly:
+            query = query.where(ProductionFormula.active == True)
+        rows = session.scalars(query.order_by(ProductionFormula.created_at.desc())).all()
+        needle = search.strip().lower()
+        if needle:
+            rows = [row for row in rows if needle in row.name.lower() or needle in row.formula_ref.lower() or needle in row.output_sku.lower()]
+        return [to_formula_payload(session, row) for row in rows]
+
+@app.get('/api/production/formulas/{formula_id}')
+def get_production_formula(formula_id: str, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'formula_view')
+    with Session(engine) as session:
+        formula = session.scalar(select(ProductionFormula).where(ProductionFormula.id == formula_id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id))
+        if formula is None:
+            raise HTTPException(404, 'Production formula not found')
+        return to_formula_payload(session, formula)
+
+@app.post('/api/production/formulas')
+def create_production_formula(payload: ProductionFormulaPayload, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, payload.branchId, 'formula_manage')
+    with Session(engine) as session:
+        output, items = formula_item_snapshot(session, actor, payload)
+        formula_ref = payload.formulaRef.strip().upper() or f'FORM-{uuid4().hex[:8].upper()}'
+        duplicate = session.scalar(select(ProductionFormula).where(ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id, ProductionFormula.formula_ref == formula_ref, ProductionFormula.version == payload.version))
+        if duplicate is not None:
+            raise HTTPException(409, 'This formula reference and version already exists')
+        formula = ProductionFormula(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, formula_ref=formula_ref, name=payload.name.strip(), output_sku=output.sku, version=payload.version, expected_output=payload.expectedOutput, output_unit=payload.outputUnit.strip() or output.unit, active=payload.active, created_by=actor.id, created_at=now_iso(), updated_at=now_iso())
+        session.add(formula)
+        session.flush()
+        for item in items:
+            session.add(ProductionFormulaItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, formula_id=formula.id, material_sku=item['materialSku'], material_name=item['materialName'], quantity=item['quantity'], unit=item['unit'], conversion_factor=item['conversionFactor'], unit_cost_snapshot=item['unitCostSnapshot']))
+        payload_out = to_formula_payload(session, formula)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_formula', entity_id=formula.id, operation='CREATE', payload=payload_out, idempotency_key=f'production-formula-create:{formula.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='production_formula_created', target_user_id=formula.id, created_at=now_iso()))
+        session.commit()
+        return payload_out
+
+@app.patch('/api/production/formulas/{formula_id}')
+def update_production_formula(formula_id: str, payload: ProductionFormulaPayload, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, payload.branchId, 'formula_manage')
+    with Session(engine) as session:
+        formula = session.scalar(select(ProductionFormula).where(ProductionFormula.id == formula_id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id))
+        if formula is None:
+            raise HTTPException(404, 'Production formula not found')
+        referenced = session.scalar(select(ProductionBatch.id).where(ProductionBatch.formula_id == formula.id, ProductionBatch.status != 'DRAFT'))
+        if referenced is not None:
+            raise HTTPException(409, 'This formula version is historical and cannot be edited; create a new version')
+        output, items = formula_item_snapshot(session, actor, payload)
+        duplicate = session.scalar(select(ProductionFormula).where(ProductionFormula.id != formula.id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id, ProductionFormula.formula_ref == (payload.formulaRef.strip().upper() or formula.formula_ref), ProductionFormula.version == payload.version))
+        if duplicate is not None:
+            raise HTTPException(409, 'This formula reference and version already exists')
+        formula.formula_ref = payload.formulaRef.strip().upper() or formula.formula_ref
+        formula.name = payload.name.strip(); formula.output_sku = output.sku; formula.version = payload.version; formula.expected_output = payload.expectedOutput; formula.output_unit = payload.outputUnit.strip() or output.unit; formula.active = payload.active; formula.updated_at = now_iso()
+        session.execute(delete(ProductionFormulaItem).where(ProductionFormulaItem.formula_id == formula.id))
+        for item in items:
+            session.add(ProductionFormulaItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, formula_id=formula.id, material_sku=item['materialSku'], material_name=item['materialName'], quantity=item['quantity'], unit=item['unit'], conversion_factor=item['conversionFactor'], unit_cost_snapshot=item['unitCostSnapshot']))
+        result = to_formula_payload(session, formula)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_formula', entity_id=formula.id, operation='UPDATE', payload=result, idempotency_key=f'production-formula-update:{formula.id}:{formula.updated_at}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='production_formula_updated', target_user_id=formula.id, created_at=now_iso()))
+        session.commit()
+        return result
+
+@app.post('/api/production/formulas/{formula_id}/version')
+def create_production_formula_version(formula_id: str, payload: ProductionFormulaPayload, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, payload.branchId, 'formula_manage')
+    with Session(engine) as session:
+        source = session.scalar(select(ProductionFormula).where(ProductionFormula.id == formula_id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id))
+        if source is None:
+            raise HTTPException(404, 'Source production formula not found')
+    return create_production_formula(payload, request)
+
+@app.post('/api/production/formulas/{formula_id}/duplicate')
+def duplicate_production_formula(formula_id: str, payload: ProductionFormulaPayload, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, payload.branchId, 'formula_manage')
+    with Session(engine) as session:
+        source = session.scalar(select(ProductionFormula).where(ProductionFormula.id == formula_id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id))
+        if source is None:
+            raise HTTPException(404, 'Source production formula not found')
+    return create_production_formula(payload, request)
+
+@app.get('/api/production/summary')
+def production_summary(branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_view')
+    with Session(engine) as session:
+        batches = session.scalars(select(ProductionBatch).where(ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id)).all()
+        today = datetime.now(timezone.utc).date().isoformat()
+        today_rows = [row for row in batches if row.production_date == today]
+        grouped: dict[str, float] = {}
+        for row in batches:
+            grouped[row.output_sku] = grouped.get(row.output_sku, 0) + float(row.wip_output or 0)
+        recent = sorted(batches, key=lambda row: row.created_at, reverse=True)[:8]
+        return {'todayProduction': round(sum(float(row.wip_output or 0) for row in today_rows), 3), 'activeBatches': sum(row.status == 'IN_PRODUCTION' for row in batches), 'draftBatches': sum(row.status == 'DRAFT' for row in batches), 'completedBatches': sum(row.status == 'WORK_IN_PROGRESS' for row in batches), 'totalRejected': round(sum(float(row.rejected_output or 0) for row in batches), 3), 'outputByProduct': [{'sku': sku, 'quantity': quantity} for sku, quantity in sorted(grouped.items())], 'recentActivity': [to_production_batch_payload(session, row) for row in recent]}
+
+@app.get('/api/production/batches')
+def list_production_batches(branchId: str, request: Request, search: str = '', status: str = '', outputSku: str = '', productionDate: str = '') -> list[dict]:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_history' if (search or status or outputSku or productionDate) else 'production_view')
+    with Session(engine) as session:
+        query = select(ProductionBatch).where(ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id)
+        if status.strip(): query = query.where(ProductionBatch.status == status.strip().upper())
+        if outputSku.strip(): query = query.where(ProductionBatch.output_sku == outputSku.strip().upper())
+        if productionDate.strip(): query = query.where(ProductionBatch.production_date == productionDate.strip())
+        rows = session.scalars(query.order_by(ProductionBatch.created_at.desc())).all()
+        needle = search.strip().lower()
+        if needle: rows = [row for row in rows if needle in row.batch_number.lower() or needle in row.output_sku.lower()]
+        return [to_production_batch_payload(session, row) for row in rows]
+
+@app.get('/api/production/batches/{batch_id}')
+def get_production_batch(batch_id: str, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_history')
+    with Session(engine) as session:
+        batch = session.scalar(select(ProductionBatch).where(ProductionBatch.id == batch_id, ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id))
+        if batch is None: raise HTTPException(404, 'Production batch not found')
+        return to_production_batch_payload(session, batch)
+
+@app.post('/api/production/batches')
+def create_production_batch(payload: ProductionBatchPayload, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, payload.branchId, 'production_create')
+    if payload.expectedOutput <= 0 or payload.actualOutput < 0 or payload.rejectedOutput < 0 or payload.rejectedOutput > payload.actualOutput:
+        raise HTTPException(422, 'Production quantities are invalid')
+    with Session(engine) as session:
+        formula = session.scalar(select(ProductionFormula).where(ProductionFormula.id == payload.formulaId, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id, ProductionFormula.active == True))
+        if formula is None: raise HTTPException(422, 'Select an active formula from this branch')
+        output = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == payload.outputSku.strip().upper(), ProductCatalogItem.inventory_class == 'FINISHED_GOOD', ProductCatalogItem.active == True))
+        if output is None or output.sku != formula.output_sku: raise HTTPException(422, 'Batch output must match the selected formula')
+        planned = [{'materialSku': item.material_sku, 'materialName': item.material_name, 'quantity': item.quantity, 'unit': item.unit, 'conversionFactor': item.conversion_factor, 'unitCostSnapshot': item.unit_cost_snapshot} for item in production_formula_items(session, formula.id)]
+        batch_id = str(uuid4())
+        batch_number = f'{(session.scalar(select(Branch.code).where(Branch.id == actor.branch_id)) or "BR").upper()}-PB-{datetime.now(timezone.utc).strftime("%Y%m%d")}-{uuid4().hex[:6].upper()}'
+        batch = ProductionBatch(id=batch_id, company_id=actor.company_id, branch_id=actor.branch_id, batch_number=batch_number, production_date=payload.productionDate.strip(), output_sku=output.sku, formula_id=formula.id, formula_version=formula.version, expected_output=payload.expectedOutput, actual_output=payload.actualOutput, rejected_output=payload.rejectedOutput, wip_output=0, responsible_user_id=actor.id, status='DRAFT', planned_items_json=json.dumps(planned), actual_items_json=json.dumps([item.model_dump() for item in payload.actualItems]), idempotency_key=f'production-batch:{batch_id}', created_at=now_iso())
+        session.add(batch)
+        result = to_production_batch_payload(session, batch)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_batch', entity_id=batch.id, operation='CREATE', payload=result, idempotency_key=f'production-batch-create:{batch.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='production_batch_created', target_user_id=batch.id, created_at=now_iso()))
+        session.commit()
+        return result
+
+@app.patch('/api/production/batches/{batch_id}')
+def update_production_batch(batch_id: str, payload: ProductionBatchUpdatePayload, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_edit')
+    with Session(engine) as session:
+        batch = session.scalar(select(ProductionBatch).where(ProductionBatch.id == batch_id, ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id))
+        if batch is None: raise HTTPException(404, 'Production batch not found')
+        if batch.status != 'DRAFT': raise HTTPException(409, 'Only draft production batches can be edited')
+        if payload.expectedOutput is not None: batch.expected_output = payload.expectedOutput
+        if payload.actualOutput is not None: batch.actual_output = payload.actualOutput
+        if payload.rejectedOutput is not None: batch.rejected_output = payload.rejectedOutput
+        if batch.expected_output <= 0 or batch.actual_output < 0 or batch.rejected_output < 0 or batch.rejected_output > batch.actual_output: raise HTTPException(422, 'Production quantities are invalid')
+        if payload.productionDate is not None: batch.production_date = payload.productionDate.strip()
+        if payload.actualItems is not None: batch.actual_items_json = json.dumps([item.model_dump() for item in payload.actualItems])
+        result = to_production_batch_payload(session, batch)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_batch', entity_id=batch.id, operation='UPDATE', payload=result, idempotency_key=f'production-batch-update:{batch.id}:{batch.created_at}:{batch.actual_output}:{batch.rejected_output}')
+        session.commit()
+        return result
+
+@app.post('/api/production/batches/{batch_id}/start')
+def start_production_batch(batch_id: str, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_edit')
+    with Session(engine) as session:
+        batch = session.scalar(select(ProductionBatch).where(ProductionBatch.id == batch_id, ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id))
+        if batch is None: raise HTTPException(404, 'Production batch not found')
+        if batch.status == 'IN_PRODUCTION': return to_production_batch_payload(session, batch)
+        if batch.status != 'DRAFT': raise HTTPException(409, 'Only draft production batches can be started')
+        batch.status = 'IN_PRODUCTION'
+        result = to_production_batch_payload(session, batch)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_batch', entity_id=batch.id, operation='START', payload=result, idempotency_key=f'production-batch-start:{batch.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='production_batch_started', target_user_id=batch.id, created_at=now_iso()))
+        session.commit()
+        return result
+
+@app.post('/api/production/batches/{batch_id}/confirm')
+def confirm_production_batch(batch_id: str, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_confirm')
+    with Session(engine) as session:
+        batch = session.scalar(select(ProductionBatch).where(ProductionBatch.id == batch_id, ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id))
+        if batch is None: raise HTTPException(404, 'Production batch not found')
+        if batch.status in {'WORK_IN_PROGRESS', 'PRODUCTION_CONFIRMED'}: return to_production_batch_payload(session, batch)
+        if batch.status not in {'DRAFT', 'IN_PRODUCTION'}: raise HTTPException(409, 'This production batch cannot be confirmed')
+        formula = session.scalar(select(ProductionFormula).where(ProductionFormula.id == batch.formula_id, ProductionFormula.company_id == actor.company_id, ProductionFormula.branch_id == actor.branch_id))
+        if formula is None: raise HTTPException(422, 'The formula version for this batch no longer exists')
+        if batch.actual_output <= 0 or batch.rejected_output < 0 or batch.rejected_output > batch.actual_output: raise HTTPException(422, 'Actual and rejected production quantities are invalid')
+        try: actual_items = json.loads(batch.actual_items_json or '[]')
+        except json.JSONDecodeError: actual_items = []
+        if not actual_items: actual_items = [{'materialSku': item.material_sku, 'quantity': item.quantity, 'unit': item.unit} for item in production_formula_items(session, formula.id)]
+        formula_items = {item.material_sku: item for item in production_formula_items(session, formula.id)}
+        if {str(item.get('materialSku', '')).strip().upper() for item in actual_items} != set(formula_items): raise HTTPException(422, 'Actual material consumption must match the selected formula materials')
+        usages: list[dict] = []
+        for item in actual_items:
+            sku = str(item.get('materialSku', '')).strip().upper(); quantity = float(item.get('quantity', 0) or 0); unit = str(item.get('unit', '')).strip()
+            if quantity <= 0: raise HTTPException(422, f'Material {sku} consumption must be greater than zero')
+            formula_item = formula_items[sku]
+            material = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == sku, ProductCatalogItem.active == True, ProductCatalogItem.inventory_class == 'RAW_MATERIAL'))
+            if material is None: raise HTTPException(422, f'Material {sku} is no longer an active raw material in this branch')
+            conversion = float(formula_item.conversion_factor) if unit.lower() == formula_item.unit.lower() else production_unit_conversion(session, actor.company_id, actor.branch_id, unit, material.unit)
+            stock_quantity = quantity * conversion
+            if stock_quantity > float(material.stock): raise HTTPException(409, f'Insufficient {material.name}: required {stock_quantity:g} {material.unit}, available {material.stock:g}')
+            usages.append({'sku': sku, 'quantity': quantity, 'unit': unit, 'conversion': conversion, 'stockQuantity': stock_quantity, 'unitCost': float(material.purchase_cost or 0), 'totalCost': round(stock_quantity * float(material.purchase_cost or 0), 2), 'product': material})
+        output = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == batch.output_sku, ProductCatalogItem.inventory_class == 'FINISHED_GOOD', ProductCatalogItem.active == True))
+        if output is None: raise HTTPException(422, 'Batch output product is no longer available')
+        wip_quantity = float(batch.actual_output) - float(batch.rejected_output)
+        wip_sku = f'WIP-{batch.batch_number}-{output.sku}'[:60]
+        wip = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == wip_sku))
+        if wip is None:
+            wip = ProductCatalogItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, sku=wip_sku, barcode='', name=f'{output.name} — WIP {batch.batch_number}', category=output.category, brand=output.brand, product_type=output.product_type, variant=output.variant, unit=output.unit, stock=0, selling_price=0, inventory_class='WORK_IN_PROGRESS', purchase_cost=round(sum(item['totalCost'] for item in usages) / wip_quantity, 4) if wip_quantity else 0, reorder_level=0, reserved_stock=0, supplier=output.supplier, dimensions=output.dimensions, block_type=output.block_type, production_batch_ref=batch.batch_number, production_date=batch.production_date, processing_stage='Awaiting Curing', expected_completion_date='', damaged_quantity=batch.rejected_output, inventory_status='WIP', active=True, created_at=now_iso())
+            session.add(wip); session.flush()
+        for item in usages:
+            material = item['product']; material.stock = float(material.stock) - item['stockQuantity']; record_stock_movement(session, product=material, actor_user_id=actor.id, movement_type='PRODUCTION_MATERIAL_CONSUMPTION', quantity=-item['stockQuantity'], source_reference=batch.batch_number)
+            session.add(ProductionMaterialUsage(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, batch_id=batch.id, material_sku=item['sku'], quantity=item['quantity'], unit=item['unit'], applied_conversion=item['conversion'], stock_quantity=item['stockQuantity'], unit_cost=item['unitCost'], total_cost=item['totalCost'], created_at=now_iso()))
+        wip.stock = float(wip.stock) + wip_quantity; wip.damaged_quantity = float(batch.rejected_output); wip.processing_stage = 'Awaiting Curing'; wip.inventory_status = 'WIP'
+        if wip_quantity > 0: record_stock_movement(session, product=wip, actor_user_id=actor.id, movement_type='PRODUCTION_OUTPUT_WIP', quantity=wip_quantity, source_reference=batch.batch_number)
+        session.add(ProductionOutput(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, batch_id=batch.id, output_sku=wip.sku, quantity=wip_quantity, unit=wip.unit, output_status='WORK_IN_PROGRESS', created_at=now_iso()))
+        if batch.rejected_output > 0:
+            session.add(ProductionWastage(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, batch_id=batch.id, output_sku=output.sku, quantity=batch.rejected_output, unit=output.unit, reason='Production rejection', responsible_user_id=actor.id, created_at=now_iso()))
+        batch.wip_output = wip_quantity; batch.status = 'WORK_IN_PROGRESS'; batch.confirmed_at = now_iso(); batch.responsible_user_id = actor.id
+        result = to_production_batch_payload(session, batch)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_batch', entity_id=batch.id, operation='CONFIRM', payload=result, idempotency_key=f'production-batch-confirm:{batch.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action='production_batch_confirmed', target_user_id=batch.id, created_at=now_iso()))
+        session.commit()
+        return result
+
+@app.post('/api/production/batches/{batch_id}/reverse')
+def reverse_production_batch(batch_id: str, payload: ProductionReversalPayload, branchId: str, request: Request) -> dict:
+    actor = require_actor(request, PRODUCTION_ROLES, branchId, 'production_confirm')
+    if not payload.reason.strip(): raise HTTPException(422, 'A reversal reason is required')
+    with Session(engine) as session:
+        batch = session.scalar(select(ProductionBatch).where(ProductionBatch.id == batch_id, ProductionBatch.company_id == actor.company_id, ProductionBatch.branch_id == actor.branch_id))
+        if batch is None: raise HTTPException(404, 'Production batch not found')
+        if batch.status == 'REVERSED': return to_production_batch_payload(session, batch)
+        if batch.status != 'WORK_IN_PROGRESS': raise HTTPException(409, 'Only a confirmed work-in-progress batch can be reversed')
+        outputs = session.scalars(select(ProductionOutput).where(ProductionOutput.batch_id == batch.id, ProductionOutput.output_status == 'WORK_IN_PROGRESS')).all()
+        for output_row in outputs:
+            wip = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == output_row.output_sku))
+            if wip is None or float(wip.stock) < float(output_row.quantity): raise HTTPException(409, 'This batch has dependent WIP movements and cannot be safely reversed')
+        usages = session.scalars(select(ProductionMaterialUsage).where(ProductionMaterialUsage.batch_id == batch.id)).all()
+        for usage in usages:
+            material = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == usage.material_sku, ProductCatalogItem.inventory_class == 'RAW_MATERIAL'))
+            if material is None: raise HTTPException(409, f'Raw material {usage.material_sku} no longer exists in this branch')
+            material.stock = float(material.stock) + float(usage.stock_quantity); record_stock_movement(session, product=material, actor_user_id=actor.id, movement_type='PRODUCTION_REVERSAL_INPUT', quantity=float(usage.stock_quantity), source_reference=batch.batch_number)
+        for output_row in outputs:
+            wip = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == output_row.output_sku))
+            wip.stock = float(wip.stock) - float(output_row.quantity); record_stock_movement(session, product=wip, actor_user_id=actor.id, movement_type='PRODUCTION_REVERSAL_OUTPUT', quantity=-float(output_row.quantity), source_reference=batch.batch_number); output_row.output_status = 'REVERSED'
+        batch.status = 'REVERSED'; batch.reversed_at = now_iso()
+        result = to_production_batch_payload(session, batch)
+        enqueue_outbox(session, company_id=actor.company_id, branch_id=actor.branch_id, entity_type='production_batch', entity_id=batch.id, operation='REVERSE', payload={**result, 'reason': payload.reason.strip()}, idempotency_key=f'production-batch-reverse:{batch.id}')
+        session.add(AuditLog(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, actor_user_id=actor.id, action=f'production_batch_reversed:{payload.reason.strip()}', target_user_id=batch.id, created_at=now_iso()))
+        session.commit()
+        return result
+
 @app.get('/api/sales')
 def list_sales(branchId: str, request: Request) -> list[dict]:
     actor = require_any_permission(request, BRANCH_ROLES, branchId, {'sales', 'quotations', 'invoices'})
@@ -2315,7 +2703,7 @@ def company_audit_log(request: Request) -> list[dict]:
 def protected_branch_action(action: str, request: Request) -> dict:
     actor = require_actor(request, BRANCH_ROLES, request.headers.get('x-branch-id', ''))
     allowed = {
-        'BRANCH_MANAGER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices'},
+        'BRANCH_MANAGER': {'sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs'},
         'SALES_OFFICER': {'sales', 'quotations', 'invoices', 'inventory_view', 'limited_reports'},
         'CASHIER': {'invoice_view', 'payments', 'receipts', 'customers', 'payment_reports'},
         'STOCK_MANAGER': {'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'stock_reports'},
@@ -2409,6 +2797,86 @@ def to_inventory_config_payload(config: InventoryConfigModel) -> dict:
         'name': config.name, 'baseUnit': config.base_unit, 'conversionFactor': config.conversion_factor,
         'active': config.active, 'createdAt': config.created_at,
     }
+
+def production_formula_items(session: Session, formula_id: str) -> list[ProductionFormulaItem]:
+    return session.scalars(select(ProductionFormulaItem).where(ProductionFormulaItem.formula_id == formula_id).order_by(ProductionFormulaItem.material_sku)).all()
+
+def to_formula_payload(session: Session, formula: ProductionFormula) -> dict:
+    items = production_formula_items(session, formula.id)
+    return {
+        'id': formula.id, 'branchId': formula.branch_id, 'formulaRef': formula.formula_ref,
+        'name': formula.name, 'outputSku': formula.output_sku, 'version': formula.version,
+        'expectedOutput': formula.expected_output, 'outputUnit': formula.output_unit,
+        'active': formula.active, 'createdBy': formula.created_by, 'createdAt': formula.created_at,
+        'updatedAt': formula.updated_at,
+        'items': [{'materialSku': item.material_sku, 'materialName': item.material_name, 'quantity': item.quantity, 'unit': item.unit, 'conversionFactor': item.conversion_factor, 'unitCostSnapshot': item.unit_cost_snapshot} for item in items],
+    }
+
+def production_wastage_for_batch(session: Session, batch_id: str) -> list[ProductionWastage]:
+    return session.scalars(select(ProductionWastage).where(ProductionWastage.batch_id == batch_id).order_by(ProductionWastage.created_at)).all()
+
+def to_production_batch_payload(session: Session, batch: ProductionBatch) -> dict:
+    try: planned = json.loads(batch.planned_items_json or '[]')
+    except json.JSONDecodeError: planned = []
+    try: actual = json.loads(batch.actual_items_json or '[]')
+    except json.JSONDecodeError: actual = []
+    employee = session.scalar(select(UserAccount).where(UserAccount.id == batch.responsible_user_id, UserAccount.company_id == batch.company_id))
+    usages = session.scalars(select(ProductionMaterialUsage).where(ProductionMaterialUsage.batch_id == batch.id).order_by(ProductionMaterialUsage.material_sku)).all()
+    outputs = session.scalars(select(ProductionOutput).where(ProductionOutput.batch_id == batch.id).order_by(ProductionOutput.created_at)).all()
+    wastage = production_wastage_for_batch(session, batch.id)
+    return {
+        'id': batch.id, 'branchId': batch.branch_id, 'batchNumber': batch.batch_number,
+        'productionDate': batch.production_date, 'outputSku': batch.output_sku,
+        'formulaId': batch.formula_id, 'formulaVersion': batch.formula_version,
+        'expectedOutput': batch.expected_output, 'actualOutput': batch.actual_output,
+        'rejectedOutput': batch.rejected_output, 'wipOutput': batch.wip_output,
+        'responsibleUserId': batch.responsible_user_id,
+        'responsibleUserName': employee.full_name if employee else batch.responsible_user_id,
+        'status': batch.status, 'plannedItems': planned, 'actualItems': actual,
+        'materialUsage': [{'materialSku': item.material_sku, 'quantity': item.quantity, 'unit': item.unit, 'appliedConversion': item.applied_conversion, 'stockQuantity': item.stock_quantity, 'unitCost': item.unit_cost, 'totalCost': item.total_cost} for item in usages],
+        'outputs': [{'outputSku': item.output_sku, 'quantity': item.quantity, 'unit': item.unit, 'outputStatus': item.output_status} for item in outputs],
+        'wastage': [{'outputSku': item.output_sku, 'quantity': item.quantity, 'unit': item.unit, 'reason': item.reason, 'responsibleUserId': item.responsible_user_id, 'createdAt': item.created_at} for item in wastage],
+        'createdAt': batch.created_at, 'confirmedAt': batch.confirmed_at, 'reversedAt': batch.reversed_at,
+    }
+
+def production_unit_conversion(session: Session, company_id: int, branch_id: str, source_unit: str, target_unit: str) -> float:
+    source = source_unit.strip().lower()
+    target = target_unit.strip().lower()
+    if not source or not target or source == target:
+        return 1.0
+    config = session.scalar(select(InventoryConfigModel).where(
+        InventoryConfigModel.company_id == company_id,
+        InventoryConfigModel.branch_id == branch_id,
+        InventoryConfigModel.config_type == 'UNIT',
+        InventoryConfigModel.name.ilike(source_unit.strip()),
+        InventoryConfigModel.base_unit.ilike(target_unit.strip()),
+        InventoryConfigModel.active == True,
+    ))
+    if config is None or float(config.conversion_factor) <= 0:
+        raise HTTPException(422, f'No explicit unit conversion is configured from {source_unit} to {target_unit}')
+    return float(config.conversion_factor)
+
+def formula_item_snapshot(session: Session, actor: UserAccount, payload: ProductionFormulaPayload) -> tuple[ProductCatalogItem, list[dict]]:
+    if not payload.name.strip() or not payload.items:
+        raise HTTPException(422, 'Formula name and at least one raw material are required')
+    if payload.expectedOutput <= 0 or payload.version <= 0:
+        raise HTTPException(422, 'Formula version and expected output must be greater than zero')
+    output = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == payload.outputSku.strip(), ProductCatalogItem.active == True, ProductCatalogItem.inventory_class == 'FINISHED_GOOD'))
+    if output is None:
+        raise HTTPException(422, 'Formula output must be an active FINISHED_GOOD in this branch catalogue')
+    seen: set[str] = set()
+    snapshot: list[dict] = []
+    for item in payload.items:
+        sku = item.materialSku.strip().upper()
+        if sku in seen or item.quantity <= 0:
+            raise HTTPException(422, 'Formula materials must be unique and have positive quantities')
+        seen.add(sku)
+        material = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == sku, ProductCatalogItem.active == True, ProductCatalogItem.inventory_class == 'RAW_MATERIAL'))
+        if material is None:
+            raise HTTPException(422, f'Formula material {sku} must be an active RAW_MATERIAL in this branch catalogue')
+        conversion = production_unit_conversion(session, actor.company_id, actor.branch_id, item.unit, material.unit)
+        snapshot.append({'materialSku': material.sku, 'materialName': material.name, 'quantity': float(item.quantity), 'unit': item.unit.strip(), 'conversionFactor': conversion, 'unitCostSnapshot': float(material.purchase_cost or 0)})
+    return output, snapshot
 
 def to_purchase_payload(record: PurchaseRecordModel) -> dict:
     try: details = json.loads(record.payload_json or '{}')

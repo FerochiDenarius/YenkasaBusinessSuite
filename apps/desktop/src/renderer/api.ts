@@ -16,6 +16,9 @@ import type {
   InventoryOverview,
   InventoryConfiguration,
   StockMovement,
+  ProductionFormula,
+  ProductionBatch,
+  ProductionSummary,
   StaffAccount,
   SyncStatus,
 } from '@yenkasa/contracts';
@@ -549,6 +552,34 @@ export const inventoryApi = {
       headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
       body: JSON.stringify({ branchId, quantity, reason }),
     }),
+};
+
+export const productionApi = {
+  formulas: (branchId: string, userId: string, search = '', activeOnly = false) =>
+    request<ProductionFormula[]>(`/api/production/formulas?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}&activeOnly=${activeOnly}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
+  createFormula: (branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
+    request<ProductionFormula>('/api/production/formulas', { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  updateFormula: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
+    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}`, { method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  duplicateFormula: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
+    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}/duplicate`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  createVersion: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
+    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}/version`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  summary: (branchId: string, userId: string) => request<ProductionSummary>(`/api/production/summary?branchId=${encodeURIComponent(branchId)}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
+  batches: (branchId: string, userId: string, filters: { search?: string; status?: string; outputSku?: string; productionDate?: string } = {}) => {
+    const params = new URLSearchParams({ branchId, ...filters });
+    return request<ProductionBatch[]>(`/api/production/batches?${params.toString()}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } });
+  },
+  createBatch: (branchId: string, userId: string, payload: { productionDate: string; outputSku: string; formulaId: string; expectedOutput: number; actualOutput: number; rejectedOutput: number; actualItems: Array<{ materialSku: string; quantity: number; unit: string }> }) =>
+    request<ProductionBatch>('/api/production/batches', { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  updateBatch: (batchId: string, branchId: string, userId: string, payload: Record<string, unknown>) =>
+    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}?branchId=${encodeURIComponent(branchId)}`, { method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify(payload) }),
+  startBatch: (batchId: string, branchId: string, userId: string) =>
+    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/start?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
+  confirmBatch: (batchId: string, branchId: string, userId: string) =>
+    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/confirm?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
+  reverseBatch: (batchId: string, branchId: string, userId: string, reason: string) =>
+    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/reverse?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ reason }) }),
 };
 
 export const purchasingApi = {

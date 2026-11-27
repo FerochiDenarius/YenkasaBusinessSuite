@@ -1,0 +1,80 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1623 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 16 Tf
+36 806 Td
+(Phase 3  Production Formulas Validation) Tj
+/F1 8 Tf
+0 -18 Td
+(YenkasaBusinessSuite | Phase 3 Shared Manufacturing Engine | Validation: 27 November 2026) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+(Implementation and evidence) Tj
+0 -11 Td
+(---------------------------) Tj
+0 -11 Td
+(Phase 2 was preflighted from accepted commit 8e689eb. The BusinessSuite repository was clean and) Tj
+0 -11 Td
+(synchronized before Phase 3 changes; the original YenkasaBuildersStock repository was not) Tj
+0 -11 Td
+(modified.) Tj
+0 -11 Td
+(The engine reuses product_catalog_items, inventory classifications, stock_movements,) Tj
+0 -11 Td
+(inventory_configurations and the existing sync_outbox boundary. No parallel catalogue or stock) Tj
+0 -11 Td
+(ledger was introduced.) Tj
+0 -11 Td
+(Local SQLite migration 0007 was executed successfully against an isolated database. Cloud) Tj
+0 -11 Td
+(migration 0005 was syntax-checked only; execution against Supabase and live cloud delivery) Tj
+0 -11 Td
+(remain outstanding.) Tj
+0 -11 Td
+(Implemented generic, versioned formulas with active/inactive status, formula references,) Tj
+0 -11 Td
+(finished-good output links, raw-material items, units, explicit conversions and unit-cost) Tj
+0 -11 Td
+(snapshots.) Tj
+0 -11 Td
+(Create, edit, duplicate and new-version endpoints are permission protected. Referenced) Tj
+0 -11 Td
+(historical versions cannot be edited; a new version is required.) Tj
+0 -11 Td
+(Executed evidence: Phase 3 integration test created a formula using two raw materials and) Tj
+0 -11 Td
+(rejected unauthorized Sales Officer formula creation. PASS.) Tj
+0 -11 Td
+() Tj
+0 -11 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000001793 00000 n 
+0000001880 00000 n 
+0000001937 00000 n 
+trailer
+<< /Size 6 /Root 4 0 R >>
+startxref
+1986
+%%EOF

@@ -8358,6 +8358,23 @@ const inventoryApi = {
     body: JSON.stringify({ branchId, quantity, reason })
   })
 };
+const productionApi = {
+  formulas: (branchId, userId, search = "", activeOnly = false) => request(`/api/production/formulas?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}&activeOnly=${activeOnly}`, { headers: { "X-User-Id": userId, "X-Branch-Id": branchId } }),
+  createFormula: (branchId, userId, payload) => request("/api/production/formulas", { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  updateFormula: (formulaId, branchId, userId, payload) => request(`/api/production/formulas/${encodeURIComponent(formulaId)}`, { method: "PATCH", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  duplicateFormula: (formulaId, branchId, userId, payload) => request(`/api/production/formulas/${encodeURIComponent(formulaId)}/duplicate`, { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  createVersion: (formulaId, branchId, userId, payload) => request(`/api/production/formulas/${encodeURIComponent(formulaId)}/version`, { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  summary: (branchId, userId) => request(`/api/production/summary?branchId=${encodeURIComponent(branchId)}`, { headers: { "X-User-Id": userId, "X-Branch-Id": branchId } }),
+  batches: (branchId, userId, filters = {}) => {
+    const params = new URLSearchParams({ branchId, ...filters });
+    return request(`/api/production/batches?${params.toString()}`, { headers: { "X-User-Id": userId, "X-Branch-Id": branchId } });
+  },
+  createBatch: (branchId, userId, payload) => request("/api/production/batches", { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ branchId, ...payload }) }),
+  updateBatch: (batchId, branchId, userId, payload) => request(`/api/production/batches/${encodeURIComponent(batchId)}?branchId=${encodeURIComponent(branchId)}`, { method: "PATCH", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify(payload) }),
+  startBatch: (batchId, branchId, userId) => request(`/api/production/batches/${encodeURIComponent(batchId)}/start?branchId=${encodeURIComponent(branchId)}`, { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId } }),
+  confirmBatch: (batchId, branchId, userId) => request(`/api/production/batches/${encodeURIComponent(batchId)}/confirm?branchId=${encodeURIComponent(branchId)}`, { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId } }),
+  reverseBatch: (batchId, branchId, userId, reason) => request(`/api/production/batches/${encodeURIComponent(batchId)}/reverse?branchId=${encodeURIComponent(branchId)}`, { method: "POST", headers: { "X-User-Id": userId, "X-Branch-Id": branchId }, body: JSON.stringify({ reason }) })
+};
 const purchasingApi = {
   list: (branchId, userId) => request(`/api/purchases?branchId=${encodeURIComponent(branchId)}`, {
     headers: { "X-User-Id": userId, "X-Branch-Id": branchId }
@@ -12430,7 +12447,7 @@ const permissionOptions = [
 ];
 const defaultPermissions = (role) => {
   const defaults = {
-    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "stock_adjustments", "material_release", "financial_reports", "system_settings", "staff_management", "edit_selling_prices"],
+    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "stock_adjustments", "material_release", "financial_reports", "system_settings", "staff_management", "edit_selling_prices", "production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs"],
     STOCK_MANAGER: ["inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "suppliers", "stock_adjustments", "material_release", "stock_reports"],
     SALES_OFFICER: ["sales", "quotations", "invoices", "inventory_view", "customers", "limited_reports"],
     CASHIER: ["invoice_view", "payments", "receipts", "payment_reports"],
@@ -16629,7 +16646,7 @@ function formatSyncDate(value) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 const money$1 = (value) => `GHS ${value.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const today = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+const today$1 = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 const previousMonth = () => {
   const value = /* @__PURE__ */ new Date();
   value.setDate(value.getDate() - 30);
@@ -16639,7 +16656,7 @@ const labelDate = (value) => (/* @__PURE__ */ new Date(`${value}T12:00:00`)).toL
 function ReportsPage({ session }) {
   const [tab, setTab] = reactExports.useState(() => session.permissions.includes("payment_reports") || session.permissions.includes("financial_reports") ? "cashier" : session.permissions.includes("sales") || session.permissions.includes("limited_reports") ? "sales" : "inventory");
   const [startDate, setStartDate] = reactExports.useState(previousMonth());
-  const [endDate, setEndDate] = reactExports.useState(today());
+  const [endDate, setEndDate] = reactExports.useState(today$1());
   const [cashierId, setCashierId] = reactExports.useState("");
   const [paymentMethod, setPaymentMethod] = reactExports.useState("");
   const [cashiers, setCashiers] = reactExports.useState([]);
@@ -17371,6 +17388,504 @@ function CloudDatabaseSetupPage({ onSaved }) {
     ] })
   ] });
 }
+const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+const emptyFormula = { formulaRef: "", name: "", outputSku: "", version: "1", expectedOutput: "", outputUnit: "Piece", items: [{ materialSku: "", quantity: "", unit: "" }], active: true };
+const emptyBatch = { productionDate: today, outputSku: "", formulaId: "", expectedOutput: "", actualOutput: "", rejectedOutput: "0", actualItems: [] };
+function ProductionPage({ session, mode }) {
+  const [tab, setTab] = reactExports.useState(mode);
+  const [summary, setSummary] = reactExports.useState(null);
+  const [formulas, setFormulas] = reactExports.useState([]);
+  const [batches, setBatches] = reactExports.useState([]);
+  const [products, setProducts] = reactExports.useState([]);
+  const [formulaDraft, setFormulaDraft] = reactExports.useState(emptyFormula);
+  const [editingFormulaId, setEditingFormulaId] = reactExports.useState(null);
+  const [batchDraft, setBatchDraft] = reactExports.useState(emptyBatch);
+  const [formulaModal, setFormulaModal] = reactExports.useState(false);
+  const [batchModal, setBatchModal] = reactExports.useState(false);
+  const [selectedBatch, setSelectedBatch] = reactExports.useState(null);
+  const [search, setSearch] = reactExports.useState("");
+  const [status, setStatus] = reactExports.useState("");
+  const [notice, setNotice] = reactExports.useState("");
+  const [error, setError] = reactExports.useState("");
+  const canFormula = session.role === "BRANCH_MANAGER" || session.permissions.includes("formula_manage");
+  const canCreate = session.role === "BRANCH_MANAGER" || session.permissions.includes("production_create");
+  const canEdit = session.role === "BRANCH_MANAGER" || session.permissions.includes("production_edit");
+  const canConfirm = session.role === "BRANCH_MANAGER" || session.permissions.includes("production_confirm");
+  const canReverse = canConfirm;
+  const rawMaterials = reactExports.useMemo(() => products.filter((item) => item.inventoryClass === "RAW_MATERIAL"), [products]);
+  const finishedGoods = reactExports.useMemo(() => products.filter((item) => item.inventoryClass === "FINISHED_GOOD"), [products]);
+  const load = async () => {
+    setError("");
+    try {
+      const [catalogue, formulaRows, batchRows] = await Promise.all([
+        inventoryApi.list(session.branchId, session.userId, "ALL"),
+        productionApi.formulas(session.branchId, session.userId, search),
+        productionApi.batches(session.branchId, session.userId, { search, status })
+      ]);
+      setProducts(catalogue);
+      setFormulas(formulaRows);
+      setBatches(batchRows);
+      if (tab === "dashboard") setSummary(await productionApi.summary(session.branchId, session.userId));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to load production data.");
+    }
+  };
+  reactExports.useEffect(() => {
+    void load();
+  }, [tab, search, status]);
+  const changeFormula = (field, value) => setFormulaDraft((current) => ({ ...current, [field]: value }));
+  const updateFormulaItem = (index, field, value) => setFormulaDraft((current) => ({ ...current, items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value, ...field === "materialSku" ? { unit: rawMaterials.find((product) => product.sku === value)?.unit ?? "" } : {} } : item) }));
+  const formulaPayload = () => ({ ...formulaDraft, version: Number(formulaDraft.version), expectedOutput: Number(formulaDraft.expectedOutput), items: formulaDraft.items.map((item) => ({ materialSku: item.materialSku, quantity: Number(item.quantity), unit: item.unit })) });
+  const saveFormula = async (event) => {
+    event.preventDefault();
+    setError("");
+    try {
+      if (editingFormulaId) await productionApi.updateFormula(editingFormulaId, session.branchId, session.userId, formulaPayload());
+      else await productionApi.createFormula(session.branchId, session.userId, formulaPayload());
+      setFormulaModal(false);
+      setFormulaDraft(emptyFormula);
+      setEditingFormulaId(null);
+      setNotice("Formula saved and queued for synchronization.");
+      void load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save formula.");
+    }
+  };
+  const openFormula = (formula) => {
+    if (!formula) {
+      setEditingFormulaId(null);
+      setFormulaDraft(emptyFormula);
+      setFormulaModal(true);
+      return;
+    }
+    setEditingFormulaId(formula.id);
+    setFormulaDraft({ formulaRef: formula.formulaRef, name: formula.name, outputSku: formula.outputSku, version: String(formula.version), expectedOutput: String(formula.expectedOutput), outputUnit: formula.outputUnit, items: formula.items.map((item) => ({ materialSku: item.materialSku, quantity: String(item.quantity), unit: item.unit })), active: formula.active });
+    setFormulaModal(true);
+  };
+  const duplicateFormula = async (formula, version) => {
+    const ref = window.prompt("Formula reference", version ? formula.formulaRef : `${formula.formulaRef}-COPY`);
+    if (!ref?.trim()) return;
+    try {
+      const payload = { formulaRef: ref.trim(), name: version ? formula.name : `${formula.name} Copy`, outputSku: formula.outputSku, version: version ? formula.version + 1 : 1, expectedOutput: formula.expectedOutput, outputUnit: formula.outputUnit, items: formula.items.map((item) => ({ materialSku: item.materialSku, quantity: item.quantity, unit: item.unit })), active: true };
+      if (version) await productionApi.createVersion(formula.id, session.branchId, session.userId, payload);
+      else await productionApi.duplicateFormula(formula.id, session.branchId, session.userId, payload);
+      setNotice(version ? "New formula version created." : "Formula duplicated.");
+      void load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to create formula version.");
+    }
+  };
+  const openBatch = () => setBatchModal(true);
+  const selectFormula = (formulaId) => {
+    const formula = formulas.find((item) => item.id === formulaId);
+    setBatchDraft((current) => ({ ...current, formulaId, outputSku: formula?.outputSku ?? "", expectedOutput: formula ? String(formula.expectedOutput) : "", actualItems: formula?.items.map((item) => ({ materialSku: item.materialSku, quantity: String(item.quantity), unit: item.unit })) ?? [] }));
+  };
+  const saveBatch = async (event) => {
+    event.preventDefault();
+    setError("");
+    try {
+      await productionApi.createBatch(session.branchId, session.userId, { productionDate: batchDraft.productionDate, outputSku: batchDraft.outputSku, formulaId: batchDraft.formulaId, expectedOutput: Number(batchDraft.expectedOutput), actualOutput: Number(batchDraft.actualOutput || 0), rejectedOutput: Number(batchDraft.rejectedOutput || 0), actualItems: batchDraft.actualItems.map((item) => ({ materialSku: item.materialSku, quantity: Number(item.quantity), unit: item.unit })) });
+      setBatchModal(false);
+      setBatchDraft(emptyBatch);
+      setNotice("Draft production batch saved.");
+      void load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save production batch.");
+    }
+  };
+  const confirm = async (batch) => {
+    try {
+      await productionApi.confirmBatch(batch.id, session.branchId, session.userId);
+      setNotice(`${batch.batchNumber} confirmed; usable output is now in WIP.`);
+      void load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to confirm batch.");
+    }
+  };
+  const start = async (batch) => {
+    try {
+      await productionApi.startBatch(batch.id, session.branchId, session.userId);
+      setNotice(`${batch.batchNumber} is now in production.`);
+      void load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to start batch.");
+    }
+  };
+  const reverse = async (batch) => {
+    const reason = window.prompt("Reason for reversing this production batch:");
+    if (!reason?.trim()) return;
+    try {
+      await productionApi.reverseBatch(batch.id, session.branchId, session.userId, reason);
+      setNotice(`${batch.batchNumber} was reversed with compensating stock movements.`);
+      setSelectedBatch(null);
+      void load();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : "Unable to reverse batch.");
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "production-workspace", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "eyebrow", children: "MANUFACTURING" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Factory, { size: 22 }),
+          " Production"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Reusable production formulas, controlled batches and traceable work-in-progress output." })
+      ] }),
+      tab === "formulas" && canFormula ? /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button compact-button", type: "button", onClick: () => openFormula(), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Plus, { size: 15 }),
+        " New Formula"
+      ] }) : tab !== "formulas" && canCreate ? /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button compact-button", type: "button", onClick: openBatch, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Plus, { size: 15 }),
+        " New Production Batch"
+      ] }) : null
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-tabs", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tab === "dashboard" ? "active" : "", type: "button", onClick: () => setTab("dashboard"), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Factory, { size: 15 }),
+        " Overview"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tab === "formulas" ? "active" : "", type: "button", onClick: () => setTab("formulas"), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(FlaskConical, { size: 15 }),
+        " Production Formulas"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: tab === "history" ? "active" : "", type: "button", onClick: () => setTab("history"), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(History, { size: 15 }),
+        " Production History"
+      ] })
+    ] }),
+    notice && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "success-banner", children: notice }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "error-banner", children: error }),
+    tab === "dashboard" ? /* @__PURE__ */ jsxRuntimeExports.jsx(DashboardSummary, { summary, batches, onView: setSelectedBatch }) : tab === "formulas" ? /* @__PURE__ */ jsxRuntimeExports.jsx(FormulaList, { formulas, search, setSearch, onEdit: openFormula, onDuplicate: (formula) => void duplicateFormula(formula, false), onVersion: (formula) => void duplicateFormula(formula, true) }) : /* @__PURE__ */ jsxRuntimeExports.jsx(BatchList, { batches, search, setSearch, status, setStatus, onView: setSelectedBatch, onStart: start, onConfirm: confirm, onReverse: reverse, canConfirm, canReverse, canEdit }),
+    formulaModal && /* @__PURE__ */ jsxRuntimeExports.jsx(FormulaModal, { draft: formulaDraft, setDraft: setFormulaDraft, materials: rawMaterials, finishedGoods, onChange: changeFormula, onItemChange: updateFormulaItem, onClose: () => setFormulaModal(false), onSave: saveFormula }),
+    batchModal && /* @__PURE__ */ jsxRuntimeExports.jsx(BatchModal, { draft: batchDraft, setDraft: setBatchDraft, formulas: formulas.filter((formula) => formula.active), onFormula: selectFormula, onClose: () => setBatchModal(false), onSave: saveBatch }),
+    selectedBatch && /* @__PURE__ */ jsxRuntimeExports.jsx(BatchPreview, { batch: selectedBatch, onClose: () => setSelectedBatch(null), onReverse: canReverse ? () => void reverse(selectedBatch) : void 0 })
+  ] });
+}
+function DashboardSummary({ summary, batches, onView }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-metrics", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(Metric, { label: "Today's production", value: summary?.todayProduction ?? 0 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(Metric, { label: "Active batches", value: summary?.activeBatches ?? 0 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(Metric, { label: "Draft batches", value: summary?.draftBatches ?? 0 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(Metric, { label: "Completed / WIP", value: summary?.completedBatches ?? 0 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(Metric, { label: "Rejected output", value: summary?.totalRejected ?? 0 })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "panel-heading", children: /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Recent production activity" }) }),
+        (summary?.recentActivity ?? batches.slice(0, 6)).map((batch) => /* @__PURE__ */ jsxRuntimeExports.jsx(BatchRow, { batch, onView: () => onView(batch) }, batch.id)),
+        !summary?.recentActivity?.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: "No production batches have been created." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "panel-heading", children: /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Output by product" }) }),
+        summary?.outputByProduct?.map((row) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-output-row", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: row.sku }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: row.quantity })
+        ] }, row.sku)),
+        !summary?.outputByProduct?.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: "Confirmed WIP output will appear here." })
+      ] })
+    ] })
+  ] });
+}
+function Metric({ label, value }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-metric", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: value.toLocaleString() })
+  ] });
+}
+function FormulaList({ formulas, search, setSearch, onEdit, onDuplicate, onVersion }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel production-list", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-toolbar", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "production-search", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 16 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: search, onChange: (event) => setSearch(event.target.value), placeholder: "Search formula, reference or output..." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        formulas.length,
+        " formula version",
+        formulas.length === 1 ? "" : "s"
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-table-head", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Reference" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Formula" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Output" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Version" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Inputs" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Status" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", {})
+    ] }),
+    formulas.map((formula) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-table-row", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: formula.formulaRef }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formula.name }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formula.outputSku }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        "v",
+        formula.version
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        formula.items.length,
+        " materials"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `status ${formula.active ? "in-stock" : "out-of-stock"}`, children: formula.active ? "Active" : "Inactive" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "row-actions", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onEdit(formula), children: "Edit" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onDuplicate(formula), children: "Duplicate" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onVersion(formula), children: "New version" })
+      ] })
+    ] }, formula.id)),
+    !formulas.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: "No formulas yet. Create one using active raw materials and a finished-good output." })
+  ] });
+}
+function BatchList({ batches, search, setSearch, status, setStatus, onView, onStart, onConfirm, onReverse, canConfirm, canReverse, canEdit }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "panel production-list", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-toolbar", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "production-search", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 16 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: search, onChange: (event) => setSearch(event.target.value), placeholder: "Search batch or output SKU..." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: status, onChange: (event) => setStatus(event.target.value), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All statuses" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DRAFT", children: "Draft" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "IN_PRODUCTION", children: "In Production" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "WORK_IN_PROGRESS", children: "Work in Progress" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "REVERSED", children: "Reversed" })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-table-head batch-head", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Batch" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Date" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Output" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Expected" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "WIP" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Status" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Actions" })
+    ] }),
+    batches.map((batch) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-table-row batch-row", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.batchNumber }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: batch.productionDate }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: batch.outputSku }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: batch.expectedOutput }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: batch.wipOutput }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: `status ${batch.status === "WORK_IN_PROGRESS" ? "in-stock" : batch.status === "REVERSED" ? "out-of-stock" : "pending"}`, children: batch.status.replaceAll("_", " ") }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "row-actions", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onView(batch), children: "View" }),
+        batch.status === "DRAFT" && canEdit && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onStart(batch), children: "Start" }),
+        (batch.status === "DRAFT" || batch.status === "IN_PRODUCTION") && canConfirm && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button small-button", type: "button", onClick: () => onConfirm(batch), children: "Confirm" }),
+        batch.status === "WORK_IN_PROGRESS" && canReverse && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: () => onReverse(batch), children: canEdit ? "Reverse" : "View" })
+      ] })
+    ] }, batch.id)),
+    !batches.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: "No production batches match the current filters." })
+  ] });
+}
+function BatchRow({ batch, onView }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-activity-row", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.batchNumber }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+        batch.outputSku,
+        " · ",
+        batch.productionDate
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: batch.status.replaceAll("_", " ") }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline small-button", type: "button", onClick: onView, children: "View" })
+  ] });
+}
+function FormulaModal({ draft, setDraft, materials, finishedGoods, onChange, onItemChange, onClose, onSave }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal production-modal", onSubmit: onSave, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "New Production Formula" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Formula inputs are limited to RAW_MATERIAL records." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-form-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Formula reference",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: draft.formulaRef, onChange: (event) => onChange("formulaRef", event.target.value), placeholder: "Auto-generated if blank" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Formula name",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, value: draft.name, onChange: (event) => onChange("name", event.target.value) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Finished-good output",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { required: true, value: draft.outputSku, onChange: (event) => onChange("outputSku", event.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select product" }),
+          finishedGoods.map((product) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: product.sku, children: [
+            product.sku,
+            " · ",
+            product.name
+          ] }, product.sku))
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Version",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "1", value: draft.version, onChange: (event) => onChange("version", event.target.value) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Expected output",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.001", step: "any", value: draft.expectedOutput, onChange: (event) => onChange("expectedOutput", event.target.value) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Output unit",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, value: draft.outputUnit, onChange: (event) => onChange("outputUnit", event.target.value) })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "formula-items-editor", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "panel-heading", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Raw material inputs" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "outline compact-button", type: "button", onClick: () => setDraft({ ...draft, items: [...draft.items, { materialSku: "", quantity: "", unit: "" }] }), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Plus, { size: 14 }),
+          " Add material"
+        ] })
+      ] }),
+      draft.items.map((item, index) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "formula-item-row", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { required: true, value: item.materialSku, onChange: (event) => onItemChange(index, "materialSku", event.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select raw material" }),
+          materials.map((material) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: material.sku, children: [
+            material.sku,
+            " · ",
+            material.name
+          ] }, material.sku))
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.001", step: "any", value: item.quantity, placeholder: "Quantity", onChange: (event) => onItemChange(index, "quantity", event.target.value) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, value: item.unit, placeholder: "Unit", onChange: (event) => onItemChange(index, "unit", event.target.value) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "icon-button", type: "button", onClick: () => setDraft({ ...draft, items: draft.items.filter((_, itemIndex) => itemIndex !== index) }), children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 15 }) })
+      ] }, `${index}-${item.materialSku}`))
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Cancel" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Save Formula" })
+    ] })
+  ] }) });
+}
+function BatchModal({ draft, setDraft, formulas, onFormula, onClose, onSave }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "inventory-modal production-modal", onSubmit: onSave, children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "New Production Batch" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Save as draft first; confirmation posts the atomic stock transaction." })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-form-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Production date",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "date", value: draft.productionDate, onChange: (event) => setDraft({ ...draft, productionDate: event.target.value }) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Formula",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { required: true, value: draft.formulaId, onChange: (event) => onFormula(event.target.value), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select formula" }),
+          formulas.map((formula) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: formula.id, children: [
+            formula.formulaRef,
+            " · ",
+            formula.name,
+            " v",
+            formula.version
+          ] }, formula.id))
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Expected output",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.001", step: "any", value: draft.expectedOutput, onChange: (event) => setDraft({ ...draft, expectedOutput: event.target.value }) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Actual output",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "0", step: "any", value: draft.actualOutput, onChange: (event) => setDraft({ ...draft, actualOutput: event.target.value }) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+        "Rejected output",
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "0", step: "any", value: draft.rejectedOutput, onChange: (event) => setDraft({ ...draft, rejectedOutput: event.target.value }) })
+      ] })
+    ] }),
+    draft.actualItems.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "formula-items-editor", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Actual material consumption" }),
+      draft.actualItems.map((item, index) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "formula-item-row", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.materialSku }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.001", step: "any", value: item.quantity, onChange: (event) => setDraft({ ...draft, actualItems: draft.actualItems.map((current, itemIndex) => itemIndex === index ? { ...current, quantity: event.target.value } : current) }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: item.unit })
+      ] }, `${item.materialSku}-${index}`))
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Cancel" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button compact-button", type: "submit", children: "Save Draft" })
+    ] })
+  ] }) });
+}
+function BatchPreview({ batch, onClose, onReverse }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "inventory-modal-backdrop", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "inventory-modal production-modal", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: batch.batchNumber }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+          batch.outputSku,
+          " · Formula v",
+          batch.formulaVersion,
+          " · ",
+          batch.status.replaceAll("_", " ")
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 18 }) })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-preview-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Production date" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.productionDate })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Responsible employee" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.responsibleUserName })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Expected output" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.expectedOutput })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Actual output" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.actualOutput })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Rejected output" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.rejectedOutput })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Usable WIP output" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: batch.wipOutput })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Material consumption" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "production-detail-list", children: (batch.materialUsage.length ? batch.materialUsage : batch.plannedItems).map((item, index) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: String(item.materialSku) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+        String(item.quantity),
+        " ",
+        String(item.unit)
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "totalCost" in item ? `GHS ${Number(item.totalCost).toFixed(2)}` : "Planned" })
+    ] }, `${String(item.materialSku)}-${index}`)) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Wastage" }),
+    batch.wastage.length ? batch.wastage.map((item, index) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "production-wastage", children: [
+      item.quantity,
+      " ",
+      item.unit,
+      " · ",
+      item.reason
+    ] }, `${item.outputSku}-${index}`)) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "muted", children: "No rejected output recorded." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "inventory-modal-actions", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "outline compact-button", type: "button", onClick: onClose, children: "Close" }),
+      onReverse && /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "outline compact-button danger-button", type: "button", onClick: onReverse, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCcw, { size: 14 }),
+        " Reverse Batch"
+      ] })
+    ] })
+  ] }) });
+}
 function InstallationWelcomePage({
   status,
   onOwnerLogin,
@@ -18004,7 +18519,7 @@ function Dashboard() {
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Access restricted" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Your Branch Manager has not assigned this module to your account." })
-          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryRestructuredPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
+          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryRestructuredPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : active === "Production" && branchSession && hasBranchAccess("Production") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "dashboard" }) : active === "Production Formulas" && branchSession && hasBranchAccess("Production Formulas") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "formulas" }) : active === "Production History" && branchSession && hasBranchAccess("Production History") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "history" }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Branch login required" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sign in to an authorized branch account before opening branch operations." }),

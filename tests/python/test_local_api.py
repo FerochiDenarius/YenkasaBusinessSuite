@@ -910,3 +910,66 @@ def test_phase2_inventory_classes_movements_permissions_and_non_sellable_stock()
     config = client.post('/api/inventory/configurations', headers=headers, json={'branchId': branch_id, 'configType': 'UNIT', 'name': 'Truckload P2', 'baseUnit': 'Bag', 'conversionFactor': 50})
     assert config.status_code == 200
     assert any(row['name'] == 'Truckload P2' for row in client.get(f'/api/inventory/configurations?branchId={branch_id}', headers=headers).json())
+
+def test_phase3_manufacturing_formula_batch_confirmation_wip_and_reversal_are_atomic():
+    client = TestClient(app)
+    branch = client.post('/api/branches', headers=owner_headers(client), json={
+        'name': 'Phase Three Factory Branch', 'code': 'P3FACT', 'location': 'Accra',
+        'manager': 'Phase Three Manager', 'managerUsername': 'phase3.manager',
+        'managerPassword': 'PhaseThreeManager123', 'managerRole': 'BRANCH_MANAGER',
+    }).json()
+    branch_id = branch['id']
+    manager = client.post('/api/auth/login', json={
+        'branchId': branch_id, 'username': 'phase3.manager', 'password': 'PhaseThreeManager123', 'loginRole': 'BRANCH_MANAGER',
+    }).json()
+    headers = {'X-User-Id': manager['userId'], 'X-Branch-Id': branch_id}
+    catalogue = client.get(f'/api/products?branchId={branch_id}', headers=headers).json()
+    output = next(item for item in catalogue if item['sku'] == 'BLO-HOL-006')
+    for material in [
+        {'sku': 'P3-CEM', 'name': 'Phase 3 Cement', 'unit': 'Bag', 'stock': 100, 'purchaseCost': 10},
+        {'sku': 'P3-SAND', 'name': 'Phase 3 Sand', 'unit': 'Cubic metre', 'stock': 20, 'purchaseCost': 25},
+    ]:
+        created = client.post('/api/products', headers=headers, json={
+            'branchId': branch_id, 'sku': material['sku'], 'name': material['name'], 'category': 'Raw Materials',
+            'unit': material['unit'], 'stock': material['stock'], 'price': 0, 'purchaseCost': material['purchaseCost'], 'inventoryClass': 'RAW_MATERIAL',
+        })
+        assert created.status_code == 200
+    formula = client.post('/api/production/formulas', headers=headers, json={
+        'branchId': branch_id, 'formulaRef': 'P3-FORM-001', 'name': 'Standard 6-inch block mix', 'outputSku': output['sku'],
+        'version': 1, 'expectedOutput': 400, 'outputUnit': 'Piece', 'items': [
+            {'materialSku': 'P3-CEM', 'quantity': 10, 'unit': 'Bag'}, {'materialSku': 'P3-SAND', 'quantity': 2, 'unit': 'Cubic metre'},
+        ], 'active': True,
+    })
+    assert formula.status_code == 200
+    batch = client.post('/api/production/batches', headers=headers, json={
+        'branchId': branch_id, 'productionDate': '2026-11-27', 'outputSku': output['sku'], 'formulaId': formula.json()['id'],
+        'expectedOutput': 400, 'actualOutput': 390, 'rejectedOutput': 10, 'actualItems': [
+            {'materialSku': 'P3-CEM', 'quantity': 10, 'unit': 'Bag'}, {'materialSku': 'P3-SAND', 'quantity': 2, 'unit': 'Cubic metre'},
+        ],
+    })
+    assert batch.status_code == 200 and batch.json()['status'] == 'DRAFT'
+    confirmed = client.post(f"/api/production/batches/{batch.json()['id']}/confirm?branchId={branch_id}", headers=headers)
+    assert confirmed.status_code == 200 and confirmed.json()['status'] == 'WORK_IN_PROGRESS'
+    assert confirmed.json()['wipOutput'] == 380
+    raw = client.get(f'/api/products?branchId={branch_id}&inventoryClass=RAW_MATERIAL', headers=headers).json()
+    assert next(item for item in raw if item['sku'] == 'P3-CEM')['stock'] == 90
+    assert next(item for item in raw if item['sku'] == 'P3-SAND')['stock'] == 18
+    wip = client.get(f'/api/products?branchId={branch_id}&inventoryClass=WORK_IN_PROGRESS', headers=headers).json()
+    assert next(item for item in wip if item['productionBatchRef'] == confirmed.json()['batchNumber'])['stock'] == 380
+    repeated = client.post(f"/api/production/batches/{batch.json()['id']}/confirm?branchId={branch_id}", headers=headers)
+    assert repeated.status_code == 200 and repeated.json()['wipOutput'] == 380
+    historical_edit = client.patch(f"/api/production/formulas/{formula.json()['id']}", headers=headers, json={
+        'branchId': branch_id, 'formulaRef': 'P3-FORM-001', 'name': 'Changed historical formula', 'outputSku': output['sku'], 'version': 1,
+        'expectedOutput': 400, 'outputUnit': 'Piece', 'items': [{'materialSku': 'P3-CEM', 'quantity': 9, 'unit': 'Bag'}, {'materialSku': 'P3-SAND', 'quantity': 2, 'unit': 'Cubic metre'}], 'active': True,
+    })
+    assert historical_edit.status_code == 409
+    wip_sale = client.post('/api/sales', headers=headers, json={'branchId': branch_id, 'documentType': 'INVOICE', 'customerName': 'WIP Buyer', 'items': [{'sku': confirmed.json()['outputs'][0]['outputSku'], 'name': 'tamper', 'quantity': 1, 'unit': 'Piece', 'unitPrice': 1, 'discountPercent': 0}]})
+    assert wip_sale.status_code == 422
+    reversed_batch = client.post(f"/api/production/batches/{batch.json()['id']}/reverse?branchId={branch_id}", headers=headers, json={'reason': 'Correction test'})
+    assert reversed_batch.status_code == 200 and reversed_batch.json()['status'] == 'REVERSED'
+    raw_after = client.get(f'/api/products?branchId={branch_id}&inventoryClass=RAW_MATERIAL', headers=headers).json()
+    assert next(item for item in raw_after if item['sku'] == 'P3-CEM')['stock'] == 100
+    assert next(item for item in raw_after if item['sku'] == 'P3-SAND')['stock'] == 20
+    sales_user = client.post('/api/staff', headers=headers, json={'branchId': branch_id, 'username': 'phase3.sales', 'fullName': 'Phase 3 Sales', 'role': 'SALES_OFFICER', 'password': 'PhaseThreeSales123'}).json()
+    forbidden = client.post('/api/production/formulas', headers={'X-User-Id': sales_user['id'], 'X-Branch-Id': branch_id}, json={'branchId': branch_id, 'name': 'Forbidden', 'outputSku': output['sku'], 'version': 1, 'expectedOutput': 1, 'outputUnit': 'Piece', 'items': [{'materialSku': 'P3-CEM', 'quantity': 1, 'unit': 'Bag'}]})
+    assert forbidden.status_code == 403

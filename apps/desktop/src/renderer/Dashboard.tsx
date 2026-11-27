@@ -49,6 +49,7 @@ import { SyncSettingsPage } from './SyncSettingsPage';
 import { ReportsPage } from './ReportsPage';
 import { CustomersPage } from './CustomersPage';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
+import { ProductionPage } from './ProductionPage';
 import { companyApi, installationApi, salesApi, type InstallationStatus } from './api';
 import { InstallationWelcomePage } from './InstallationWelcomePage';
 import type { AuthSession, OwnerSession, SaleRecord, SalesProduct } from '@yenkasa/contracts';
@@ -660,6 +661,12 @@ export function Dashboard() {
           <CustomersPage session={branchSession} />
         ) : active === 'Reports' && branchSession && hasBranchAccess('Reports') ? (
           <ReportsPage session={branchSession} />
+        ) : active === 'Production' && branchSession && hasBranchAccess('Production') ? (
+          <ProductionPage session={branchSession} mode="dashboard" />
+        ) : active === 'Production Formulas' && branchSession && hasBranchAccess('Production Formulas') ? (
+          <ProductionPage session={branchSession} mode="formulas" />
+        ) : active === 'Production History' && branchSession && hasBranchAccess('Production History') ? (
+          <ProductionPage session={branchSession} mode="history" />
         ) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? (
           <ManufacturingComingSoonPage label={active} />
         ) : active === 'Sync Settings' && branchSession && branchSession.role === 'BRANCH_MANAGER' ? (
