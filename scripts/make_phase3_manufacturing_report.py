@@ -60,6 +60,7 @@ def make_pdf(path: Path, title: str, sections: list[tuple[str, list[str]]]):
 
 common = [
     'Phase 2 was preflighted from accepted commit 8e689eb. The BusinessSuite repository was clean and synchronized before Phase 3 changes; the original YenkasaBuildersStock repository was not modified.',
+    'Phase 3 implementation commit: 0672f75. The implementation was pushed to the YenkasaBusinessSuite main branch before this report update.',
     'The engine reuses product_catalog_items, inventory classifications, stock_movements, inventory_configurations and the existing sync_outbox boundary. No parallel catalogue or stock ledger was introduced.',
     'Local SQLite migration 0007 was executed successfully against an isolated database. Cloud migration 0005 was syntax-checked only; execution against Supabase and live cloud delivery remain outstanding.',
 ]
