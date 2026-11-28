@@ -1903,7 +1903,7 @@ def reply_to_feedback(payload: FeedbackReplyPayload, request: Request) -> dict:
 @app.post('/api/feedback')
 def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
     actor = require_actor(request, BRANCH_ROLES, payload.branchId)
-    if payload.category not in {'GENERAL_FEEDBACK', 'BUG', 'FEATURE_REQUEST', 'PERFORMANCE'}:
+    if payload.category not in {'GENERAL_FEEDBACK', 'BUG', 'FEATURE_REQUEST', 'PERFORMANCE', 'SYSTEM_ERROR'}:
         raise HTTPException(422, 'Choose a supported feedback category')
     if not payload.subject.strip() or not payload.description.strip():
         raise HTTPException(422, 'Enter a subject and describe what happened')
