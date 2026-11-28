@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Blocks, Check, ChevronRight, Cloud, Factory, GraduationCap, Layers3, Sprout, Wine } from 'lucide-react';
-import type { IndustryPackageManifest } from '@yenkasa/industry-registry';
+import type { IndustryPackageManifest, IndustryReleaseManifest } from '@yenkasa/industry-registry';
 import { industryPackageCatalog, resolveIndustryPackage } from '@yenkasa/industry-registry';
 import type { IndustryProfile } from './api';
+import { IndustryDownloadProgressPage, type IndustryDownloadSnapshot } from './IndustryDownloadProgressPage';
+import { IndustryInstallProgressPage, type IndustryInstallSnapshot } from './IndustryInstallProgressPage';
+import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 
 type IndustryOption = { id: IndustryProfile; name: string; description: string; icon: typeof Factory };
 const options: IndustryOption[] = [
@@ -27,20 +30,92 @@ export function IndustryLauncherPage({
 }) {
   const [selected, setSelected] = useState<IndustryProfile>(selectedIndustry || 'SCHOOL_MANAGEMENT');
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<'welcome' | 'download' | 'install'>('welcome');
+  const [releases, setReleases] = useState<IndustryReleaseManifest[]>([]);
+  const [installed, setInstalled] = useState<Array<{ industryId: IndustryProfile; version: string; entryPoint: string }>>([]);
+  const [releaseError, setReleaseError] = useState('');
+  const [downloadSnapshot, setDownloadSnapshot] = useState<IndustryDownloadSnapshot | null>(null);
+  const [installSnapshot, setInstallSnapshot] = useState<IndustryInstallSnapshot | null>(null);
   const localDevelopment = import.meta.env.DEV;
   const manifest = useMemo(() => industryPackageCatalog.find((item) => item.industryId === selected), [selected]);
   const resolution = manifest ? resolveIndustryPackage(manifest, localDevelopment ? 'development' : 'production') : { status: 'NOT_PUBLISHED' as const, sourcePath: null };
   const locallyAvailable = resolution.status === 'AVAILABLE_LOCALLY';
-  const canContinue = locallyAvailable;
+  const releaseManifest = releases.find((item) => item.industryId === selected);
+  const installedPackage = installed.find((item) => item.industryId === selected);
+  const platformName = window.desktopBridge?.platform === 'win32' ? 'windows' : 'macos';
+  const architecture = window.desktopBridge?.architecture === 'arm64' ? 'arm64' : 'x64';
+  const releaseAsset = releaseManifest?.assets.find((asset) => (asset.operatingSystem === platformName || asset.operatingSystem === 'all') && (asset.architecture === architecture || asset.architecture === 'all'));
+  const canContinue = localDevelopment ? locallyAvailable : Boolean(installedPackage || releaseAsset);
+  useEffect(() => {
+    if (localDevelopment || !window.desktopBridge?.industry) return;
+    let alive = true;
+    void Promise.all([window.desktopBridge.industry.available(), window.desktopBridge.industry.installed()]).then(([available, existing]) => {
+      if (!alive) return;
+      setReleases(available);
+      setInstalled(existing as typeof installed);
+    }).catch((reason) => {
+      if (alive) setReleaseError(reason instanceof Error ? reason.message : 'Unable to load the signed package registry.');
+    });
+    return window.desktopBridge.industry.onDownloadProgress((snapshot: PackageTransferSnapshot) => {
+      if (!alive || snapshot.industryId !== selected) return;
+      setDownloadSnapshot({ state: snapshot.state === 'cancelled' ? 'failed' : snapshot.state, percent: snapshot.percent, transferredBytes: snapshot.transferredBytes, totalBytes: snapshot.totalBytes, bytesPerSecond: snapshot.bytesPerSecond, secondsRemaining: snapshot.secondsRemaining, error: snapshot.error ?? (snapshot.state === 'cancelled' ? 'Download cancelled.' : undefined) });
+    });
+  }, [localDevelopment, selected]);
   const continueSetup = async () => {
     if (!canContinue) return;
+    if (!localDevelopment && !installedPackage) {
+      if (!window.desktopBridge?.industry) { setReleaseError('The secure desktop package service is unavailable.'); return; }
+      if (!releaseAsset || !releaseManifest) { setReleaseError(`No signed ${platformName} ${architecture} package is published for this industry.`); return; }
+      setDownloadSnapshot({ state: 'downloading', percent: 0, transferredBytes: 0, totalBytes: releaseAsset.packageSizeBytes, bytesPerSecond: null, secondsRemaining: null });
+      setPage('download');
+      try { await window.desktopBridge.industry.download(selected); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : 'Package download failed.';
+        setReleaseError(message);
+        setDownloadSnapshot((current) => current ? { ...current, state: 'failed', error: message } : current);
+      }
+      return;
+    }
     setBusy(true);
     try { await onContinue(selected); } finally { setBusy(false); }
+  };
+  const startInstall = async () => {
+    const bridge = window.desktopBridge?.industry;
+    if (!bridge) return;
+    let details: { installLocation: string; requiredBytes: number; availableBytes: number };
+    try { details = await bridge.installationDetails(selected); }
+    catch (reason) {
+      const message = reason instanceof Error ? reason.message : 'Unable to inspect installation disk space.';
+      setInstallSnapshot({ percent: 0, currentTask: message, installLocation: 'Unavailable', requiredBytes: null, availableBytes: null, error: message, steps: [] });
+      setPage('install');
+      return;
+    }
+    const stageNames = ['Checking downloaded package checksum', 'Verifying release signature and compatibility', 'Checking archive paths and file types', 'Extracting verified package into staging', 'Validating industry package entry point', 'Registering installed industry package'];
+    setInstallSnapshot({ percent: 0, currentTask: 'Starting verified installation…', installLocation: details.installLocation, requiredBytes: details.requiredBytes, availableBytes: details.availableBytes, steps: stageNames.map((label, index) => ({ id: String(index), label, status: 'pending' })) });
+    setPage('install');
+    const unsubscribe = bridge.onInstallProgress((message) => {
+      if (message.industryId !== selected) return;
+      setInstallSnapshot((current) => {
+        if (!current) return current;
+        const activeIndex = Math.max(0, stageNames.findIndex((name) => message.step.toLowerCase().includes(name.toLowerCase().slice(0, 12))));
+        return { ...current, currentTask: message.step, percent: message.percent, steps: current.steps.map((step, index) => ({ ...step, status: index < activeIndex ? 'complete' : index === activeIndex ? (message.percent >= 100 ? 'complete' : 'running') : 'pending', progress: index === activeIndex ? message.percent : undefined })) };
+      });
+    });
+    try {
+      const result = await bridge.install(selected);
+      setInstalled((current) => [...current.filter((item) => item.industryId !== selected), { industryId: selected, version: result.version, entryPoint: result.entryPoint }]);
+      setInstallSnapshot((current) => current ? { ...current, percent: 100, steps: current.steps.map((step) => ({ ...step, status: 'complete' })) } : current);
+    } catch (reason) {
+      setInstallSnapshot((current) => current ? { ...current, error: reason instanceof Error ? reason.message : 'Package installation failed.' } : current);
+    } finally { unsubscribe(); }
   };
   const packageStatus = (id: IndustryProfile) => {
     const item = industryPackageCatalog.find((entry) => entry.industryId === id);
     return item ? resolveIndustryPackage(item, localDevelopment ? 'development' : 'production').status : 'NOT_PUBLISHED';
   };
+
+  if (page === 'download' && downloadSnapshot && releaseManifest) return <IndustryDownloadProgressPage industry={selected} version={releaseManifest.version} platforms={releaseManifest.assets.map((asset) => asset.operatingSystem === 'all' ? 'All operating systems' : `${asset.operatingSystem === 'macos' ? 'macOS' : 'Windows'} ${asset.architecture === 'all' ? '' : asset.architecture}`.trim())} snapshot={downloadSnapshot} onBack={() => { void window.desktopBridge?.industry.cancelDownload(); setPage('welcome'); }} onPause={() => { void window.desktopBridge?.industry.pauseDownload(); }} onResume={() => { void window.desktopBridge?.industry.resumeDownload(); }} onRetry={() => { void window.desktopBridge?.industry.retryDownload(); }} onContinue={() => void startInstall()} />;
+  if (page === 'install' && installSnapshot && releaseManifest) return <IndustryInstallProgressPage industry={selected} version={releaseManifest.version} snapshot={installSnapshot} onBack={() => setPage('download')} onRetry={() => void startInstall()} onContinue={() => { setPage('welcome'); void onContinue(selected); }} />;
 
   return <main className="suite-welcome">
     <header className="suite-welcome-banner"><div className="suite-welcome-logo"><Blocks size={45} /></div><div><h1>YenkasaBusinessSuite</h1><p>One Platform. Multiple Business Applications.</p></div></header>
@@ -57,13 +132,15 @@ export function IndustryLauncherPage({
         <div className="suite-welcome-options" role="radiogroup" aria-label="Available business applications">
           {options.map(({ id, name, description, icon: Icon }) => {
             const status = packageStatus(id);
-            const available = status === 'AVAILABLE_LOCALLY';
-            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available ? 'available' : ''}>{available && <Check size={13} />}{available ? 'Available Locally' : status === 'DOWNLOAD_REQUIRED' ? 'Download Available' : 'Not Published'}</i><b>{selected === id && <Check size={14} />}</b></button>;
+            const releaseExists = releases.some((item) => item.industryId === id);
+            const installedExists = installed.some((item) => item.industryId === id);
+            const available = localDevelopment ? status === 'AVAILABLE_LOCALLY' : releaseExists;
+            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : available ? 'Download Available' : 'Not Published'}</i><b>{selected === id && <Check size={14} />}</b></button>;
           })}
           {comingSoon.map(({ name, description, icon: Icon }) => <div key={name} className="suite-welcome-option coming-soon" aria-disabled="true"><Icon size={43} /><span><strong>{name}</strong><small>{description}</small></span><i>Coming Soon</i><b /></div>)}
         </div>
-        {!localDevelopment && !locallyAvailable && <div className="suite-welcome-release-note" role="status">{manifestBlockReason(manifest)}{online ? '' : ' Connect to the internet when a package release is available.'}</div>}
-        <button type="button" className="suite-welcome-continue" disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Opening…' : 'Continue'} <ChevronRight size={22} /></button>
+        {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status">{releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</div>}
+        <button type="button" className="suite-welcome-continue" disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Opening…' : !localDevelopment && !installedPackage ? 'Download & Install' : 'Continue'} <ChevronRight size={22} /></button>
         <div className="suite-welcome-footer-note">{localDevelopment ? 'Local development: industry source is loaded directly; package download and installation are skipped.' : online ? 'An internet connection is needed for the initial industry package download.' : 'Offline mode: installed industry applications remain available locally.'}</div>
       </section>
     </section>

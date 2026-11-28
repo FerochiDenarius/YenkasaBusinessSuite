@@ -22,6 +22,45 @@ export type IndustryPackageManifest = {
   releaseStatus: 'LOCAL_SOURCE' | 'COMING_SOON' | 'NOT_PUBLISHED';
 };
 
+export type IndustryReleaseAsset = {
+  operatingSystem: 'windows' | 'macos' | 'all';
+  architecture: 'x64' | 'arm64' | 'all';
+  downloadUrl: string;
+  packageSizeBytes: number;
+  sha256: string;
+  archiveFormat: 'tar.gz';
+};
+
+/** Signed release descriptor published beside the package archives. The
+ * signature covers every field except `signature`, including all asset hashes.
+ */
+export type IndustryReleaseManifest = {
+  schemaVersion: 1;
+  industryId: 'SCHOOL_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING';
+  industryName: string;
+  description: string;
+  packageName: string;
+  version: string;
+  minimumCoreVersion: string;
+  releaseDate: string;
+  releaseChannel: 'preview' | 'stable';
+  availability: 'available';
+  migrationVersion: string;
+  entryPoint: 'index.html';
+  backendEntryPoint: string;
+  assets: IndustryReleaseAsset[];
+  signature: { algorithm: 'Ed25519'; keyId: string; value: string };
+};
+
+export const industryRegistryReleaseApi =
+  'https://api.github.com/repos/FerochiDenarius/YenkasaBusinessSuite/releases?per_page=30';
+
+export const trustedIndustrySigningKeys: Record<string, string> = {
+  // The matching private key is held outside the repository and must be
+  // configured as the INDUSTRY_SIGNING_PRIVATE_KEY GitHub Actions secret.
+  'yenkasa-industry-2026-01': `-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAnj1cc6tc89f0hRj8HV7gw5Yj24dezgBzWCmjknDUclE=\n-----END PUBLIC KEY-----\n`,
+};
+
 /**
  * Registry metadata shared by the launcher and release tooling. Release URLs,
  * checksums and signatures remain null until a trusted release is published;

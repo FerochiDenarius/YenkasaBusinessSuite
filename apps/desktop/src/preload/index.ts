@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
+import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   platform: process.platform,
+  architecture: process.arch,
   version: '0.1.0',
   apiBaseUrl: `http://127.0.0.1:${process.env.LOCAL_API_PORT ?? '8765'}`,
   print: () => ipcRenderer.invoke('desktop:print'),
@@ -34,5 +37,28 @@ contextBridge.exposeInMainWorld('desktopBridge', {
       databaseUser: string;
       databasePassword?: string;
     }) => ipcRenderer.invoke('cloud:save-config', payload),
+  },
+  industry: {
+    available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryReleaseManifest[]>,
+    installed: () => ipcRenderer.invoke('industry:installed') as Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>,
+    installationDetails: (industryId: IndustryId) => ipcRenderer.invoke('industry:installation-details', industryId) as Promise<{ installLocation: string; requiredBytes: number; availableBytes: number }>,
+    download: (industryId: IndustryId) => ipcRenderer.invoke('industry:download', industryId) as Promise<void>,
+    pauseDownload: () => ipcRenderer.invoke('industry:pause-download') as Promise<void>,
+    resumeDownload: () => ipcRenderer.invoke('industry:resume-download') as Promise<void>,
+    retryDownload: () => ipcRenderer.invoke('industry:retry-download') as Promise<void>,
+    cancelDownload: () => ipcRenderer.invoke('industry:cancel-download') as Promise<void>,
+    install: (industryId: IndustryId) => ipcRenderer.invoke('industry:install', industryId) as Promise<{ version: string; entryPoint: string }>,
+    launchInstalled: (industryId: IndustryId) => ipcRenderer.invoke('industry:launch-installed', industryId) as Promise<boolean>,
+    rollback: (industryId: IndustryId) => ipcRenderer.invoke('industry:rollback', industryId) as Promise<{ version: string; entryPoint: string }>,
+    onDownloadProgress: (callback: (snapshot: PackageTransferSnapshot) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: PackageTransferSnapshot) => callback(snapshot);
+      ipcRenderer.on('industry:download-progress', listener);
+      return () => ipcRenderer.removeListener('industry:download-progress', listener);
+    },
+    onInstallProgress: (callback: (progress: { industryId: IndustryId; step: string; percent: number }) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, progress: { industryId: IndustryId; step: string; percent: number }) => callback(progress);
+      ipcRenderer.on('industry:install-progress', listener);
+      return () => ipcRenderer.removeListener('industry:install-progress', listener);
+    },
   },
 });

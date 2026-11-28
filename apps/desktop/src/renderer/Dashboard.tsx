@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
   Boxes,
@@ -50,7 +50,6 @@ import { PurchasingPage } from './PurchasingPage';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { ReportsPage } from './ReportsPage';
 import { FeedbackPage } from './FeedbackPage';
-import { SchoolManagementApp } from '../industries/school-management';
 import { CustomersPage } from './CustomersPage';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
 import { ProductionPage } from './ProductionPage';
@@ -58,6 +57,8 @@ import { companyApi, industryApi, installationApi, salesApi, type IndustryProfil
 import { IndustryLauncherPage } from './IndustryLauncherPage';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import type { AuthSession, OwnerSession, SaleRecord, SalesProduct } from '@yenkasa/contracts';
+
+const DevelopmentSchoolManagementApp = lazy(() => import('../industries/school-management').then((module) => ({ default: module.SchoolManagementApp })));
 
 const inventory = [
   {
@@ -456,15 +457,32 @@ export function Dashboard() {
       setIndustryProfile(selected.industryProfile);
       setInitialSetupMode(!selected.organizationConfigured);
       setInstallationStatus((current) => ({ ...current, companyFound: selected.organizationConfigured }));
+      if (selected.organizationConfigured && !import.meta.env.DEV && window.desktopBridge?.industry) {
+        const packages = await window.desktopBridge.industry.installed();
+        if (packages.some((item) => item.industryId === profile)) {
+          await window.desktopBridge.industry.launchInstalled(profile);
+          return;
+        }
+      }
       if (selected.organizationConfigured) setActive(profile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Owner Login');
       else setDatabaseStage(true);
     } catch (reason) {
       window.alert(reason instanceof Error ? reason.message : 'Unable to select this industry.');
     }
   };
-  if (databaseStage && industryProfile) return <IndustryDatabaseConfigurationPage industry={industryProfile as IndustryProfile} cloudConfigured={cloudConfigured} onContinue={() => { setDatabaseStage(false); setActive(industryProfile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Business Information'); }} />;
-  if (industryProfile === 'SCHOOL_MANAGEMENT') {
-    return <SchoolManagementApp
+  if (databaseStage && industryProfile) return <IndustryDatabaseConfigurationPage industry={industryProfile as IndustryProfile} cloudConfigured={cloudConfigured} onContinue={async () => {
+    if (!import.meta.env.DEV && window.desktopBridge?.industry) {
+      const packages = await window.desktopBridge.industry.installed();
+      if (packages.some((item) => item.industryId === industryProfile)) {
+        await window.desktopBridge.industry.launchInstalled(industryProfile as IndustryProfile);
+        return;
+      }
+    }
+    setDatabaseStage(false);
+    setActive(industryProfile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Business Information');
+  }} />;
+  if (industryProfile === 'SCHOOL_MANAGEMENT' && import.meta.env.DEV) {
+    return <Suspense fallback={<div className="industry-loading">Opening School Management…</div>}><DevelopmentSchoolManagementApp
       ownerSession={ownerSession}
       onAuthenticated={(session) => setOwnerSession(session)}
       onLogout={() => {
@@ -473,7 +491,7 @@ export function Dashboard() {
         sessionStorage.removeItem('yenkasa-owner-session-data');
         setOwnerSession(null);
       }}
-    />;
+    /></Suspense>;
   }
   if (!industryProfile && active === 'Installation Welcome' && !branchSession && !ownerSession) {
     return <IndustryLauncherPage selectedIndustry={''} online={launcherOnline} onContinue={(profile) => selectIndustry(profile)} onHelp={() => window.alert('Select an industry package to begin. School Management opens its dedicated setup experience; Block Factory opens its manufacturing workspace.')} />;

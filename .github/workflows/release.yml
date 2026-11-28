@@ -1,25 +1,71 @@
-name: Build Installers
+name: Build and Publish Yenkasa Installers and Industry Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag for the pre-release bundle
+        required: true
+        default: industry-packages-v0.1.0-preview.1
+        type: string
   push:
-    tags: ['v*.*.*']
+    tags:
+      - 'v*.*.*'
+      - 'industry-packages-v*'
+
+permissions:
+  contents: read
 
 jobs:
-  installer:
+  validate-desktop:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm --workspace apps/desktop run lint
+      - run: npm --workspace apps/desktop run test -- src/main/industry-package-manager.test.ts
+      - run: npm --workspace apps/desktop run build
+
+  industry-packages:
+    needs: validate-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build independent industry applications
+        run: |
+          mkdir -p release-assets
+          node scripts/build_industry_package.mjs SCHOOL_MANAGEMENT release-assets
+          node scripts/build_industry_package.mjs BLOCK_FACTORY_MANUFACTURING release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-industry-packages
+          path: release-assets/*.tar.gz
+          if-no-files-found: error
+
+  core-installers:
+    needs: [validate-desktop, industry-packages]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-13
-            command: dist:mac
-            artifact: macos-intel
-          - os: macos-14
-            command: dist:mac
-            artifact: macos-arm64
-          - os: [self-hosted, Windows, X64]
+          - id: windows-x64
+            os: [self-hosted, Windows, X64]
             command: dist:win
-            artifact: windows-x64
+          - id: macos-intel-x64
+            os: macos-15-intel
+            command: dist:mac
+          - id: macos-arm64
+            os: macos-15
+            command: dist:mac
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -27,15 +73,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
-        if: runner.os != 'Windows'
-        with:
-          python-version: '3.12'
       - run: npm ci
         if: runner.os != 'Windows'
       - run: npm.cmd ci
         if: runner.os == 'Windows'
         shell: cmd
+      - uses: actions/setup-python@v5
+        if: runner.os != 'Windows'
+        with:
+          python-version: '3.12'
       - run: python -m venv services/local-api/.venv
         if: runner.os != 'Windows'
       - name: Create Windows Python environment
@@ -49,10 +95,56 @@ jobs:
         shell: cmd
       - run: npm --workspace apps/desktop run ${{ matrix.command }}
         if: runner.os != 'Windows'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - run: set "PATH=%CD%\services\local-api\.venv\Scripts;%PATH%" && npm.cmd --workspace apps/desktop run ${{ matrix.command }}
         if: runner.os == 'Windows'
         shell: cmd
       - uses: actions/upload-artifact@v4
         with:
-          name: YenkasaBusinessSuite-${{ matrix.artifact }}
+          name: release-installer-${{ matrix.id }}
           path: apps/desktop/release/**
+          if-no-files-found: error
+
+  publish-preview:
+    needs: [industry-packages, core-installers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Select release tag
+        id: release-tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"; else echo "tag=$REF_NAME" >> "$GITHUB_OUTPUT"; fi
+      - name: Create signed industry registry
+        env:
+          INDUSTRY_SIGNING_PRIVATE_KEY: ${{ secrets.INDUSTRY_SIGNING_PRIVATE_KEY }}
+          INDUSTRY_SIGNING_KEY_ID: yenkasa-industry-2026-01
+        run: node scripts/create_signed_industry_registry.mjs release-assets "${{ steps.release-tag.outputs.tag }}"
+      - name: Create checksums for all release assets
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release-tag.outputs.tag }}
+          name: YenkasaBusinessSuite ${{ steps.release-tag.outputs.tag }}
+          prerelease: true
+          generate_release_notes: true
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

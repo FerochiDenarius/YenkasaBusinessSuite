@@ -1,9 +1,13 @@
 export {};
 
+import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
+import type { PackageTransferSnapshot } from '../main/industry-package-manager';
+
 declare global {
   interface Window {
     desktopBridge?: {
       platform: string;
+      architecture: string;
       version: string;
       apiBaseUrl: string;
       print: () => Promise<boolean>;
@@ -46,6 +50,21 @@ declare global {
           databaseUser: string;
           databasePassword?: string;
         }) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
+      };
+      industry: {
+        available: () => Promise<IndustryReleaseManifest[]>;
+        installed: () => Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>;
+        installationDetails: (industryId: IndustryId) => Promise<{ installLocation: string; requiredBytes: number; availableBytes: number }>;
+        download: (industryId: IndustryId) => Promise<void>;
+        pauseDownload: () => Promise<void>;
+        resumeDownload: () => Promise<void>;
+        retryDownload: () => Promise<void>;
+        cancelDownload: () => Promise<void>;
+        install: (industryId: IndustryId) => Promise<{ version: string; entryPoint: string }>;
+        launchInstalled: (industryId: IndustryId) => Promise<boolean>;
+        rollback: (industryId: IndustryId) => Promise<{ version: string; entryPoint: string }>;
+        onDownloadProgress: (callback: (snapshot: PackageTransferSnapshot) => void) => () => void;
+        onInstallProgress: (callback: (progress: { industryId: IndustryId; step: string; percent: number }) => void) => () => void;
       };
     };
   }

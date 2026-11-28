@@ -4,9 +4,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
+import type { IndustryId } from '@yenkasa/industry-registry';
 
 let localApi: ChildProcess | undefined;
 let localApiPort = 8765;
+let industryPackages: IndustryPackageManager | undefined;
 
 type CloudConfigInput = {
   projectUrl: string;
@@ -186,7 +189,8 @@ ipcMain.handle(
 
 ipcMain.handle('school:pick-logo', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  const result = await dialog.showOpenDialog(window ?? undefined, {
+  if (!window) return null;
+  const result = await dialog.showOpenDialog(window, {
     title: 'Choose school logo',
     properties: ['openFile'],
     filters: [{ name: 'School logo', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
@@ -198,6 +202,49 @@ ipcMain.handle('school:pick-logo', async (event) => {
   const extension = filePath.split('.').pop()?.toLowerCase();
   const mime = extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/jpeg';
   return { fileName: filePath.split(/[\\/]/).pop() ?? 'school-logo', size: file.byteLength, dataUrl: `data:${mime};base64,${file.toString('base64')}` };
+});
+
+ipcMain.handle('industry:available', async () => {
+  if (!industryPackages) throw new Error('Industry package service is not ready.');
+  return industryPackages.availablePackages();
+});
+ipcMain.handle('industry:installed', async () => industryPackages?.installedPackages() ?? []);
+ipcMain.handle('industry:installation-details', async (_event, industryId: IndustryId) => {
+  if (!industryPackages) throw new Error('Industry package service is not ready.');
+  return industryPackages.installationDetails(industryId);
+});
+ipcMain.handle('industry:download', async (_event, industryId: IndustryId) => {
+  if (!industryPackages) throw new Error('Industry package service is not ready.');
+  return industryPackages.beginDownload(industryId);
+});
+ipcMain.handle('industry:pause-download', async () => industryPackages?.pauseDownload());
+ipcMain.handle('industry:resume-download', async () => industryPackages?.resumeDownload());
+ipcMain.handle('industry:retry-download', async () => industryPackages?.retryDownload());
+ipcMain.handle('industry:cancel-download', async () => industryPackages?.cancelDownload());
+ipcMain.handle('industry:install', async (event, industryId: IndustryId) => {
+  if (!industryPackages) throw new Error('Industry package service is not ready.');
+  return industryPackages.installDownloadedPackage(industryId, (step, percent) => {
+    event.sender.send('industry:install-progress', { industryId, step, percent });
+  });
+});
+ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId) => {
+  const installed = await industryPackages?.installedPackages();
+  const entry = installed?.find((item) => item.industryId === industryId);
+  if (!entry) throw new Error(`No installed package is registered for ${industryId}.`);
+  await writeFile(join(app.getPath('userData'), 'active-industry.json'), JSON.stringify({ industryId, version: entry.version }, null, 2), { mode: 0o600 });
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) throw new Error('The application window is unavailable.');
+  await window.loadFile(entry.entryPoint);
+  return true;
+});
+ipcMain.handle('industry:rollback', async (event, industryId: IndustryId) => {
+  if (!industryPackages) throw new Error('Industry package service is not ready.');
+  const previous = await industryPackages.rollbackInstalledPackage(industryId);
+  await writeFile(join(app.getPath('userData'), 'active-industry.json'), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 0o600 });
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) throw new Error('The application window is unavailable.');
+  await window.loadFile(previous.entryPoint);
+  return previous;
 });
 
 async function findAvailableLocalApiPort(): Promise<number> {
@@ -362,14 +409,36 @@ async function createWindow(): Promise<void> {
       preload: join(__dirname, '../preload/index.mjs'),
     },
   });
-  if (process.env.ELECTRON_RENDERER_URL) {
+  const activePackage = app.isPackaged ? await getActiveIndustryEntry() : null;
+  if (activePackage) {
+    await window.loadFile(activePackage);
+  } else if (process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     await window.loadFile(join(__dirname, '../renderer/index.html'));
   }
 }
 
+async function getActiveIndustryEntry(): Promise<string | null> {
+  try {
+    const active = JSON.parse(await readFile(join(app.getPath('userData'), 'active-industry.json'), 'utf8')) as { industryId: IndustryId };
+    const installed = await industryPackages?.installedPackages();
+    return installed?.find((item) => item.industryId === active.industryId)?.entryPoint ?? null;
+  } catch { return null; }
+}
+
+if (process.argv.includes('--clean-install-test')) {
+  app.setPath('userData', join(app.getPath('temp'), 'YenkasaBusinessSuite-clean-install-test'));
+  console.info('[installer-test] isolated profile:', app.getPath('userData'));
+}
+
 app.whenReady().then(async () => {
+  industryPackages = new IndustryPackageManager({
+    rootPath: app.getPath('userData'), platform: process.platform, architecture: process.arch, coreVersion: app.getVersion(),
+    onProgress: (snapshot: PackageTransferSnapshot) => {
+      for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
+    },
+  });
   await startLocalApi();
   await waitForLocalApiReady();
   process.env.LOCAL_API_PORT = String(localApiPort);

@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node", "vitest/globals"] },
+  "compilerOptions": { "jsx": "react-jsx", "types": ["node", "vitest/globals", "vite/client"] },
   "include": ["src", "electron.vite.config.ts"]
 }

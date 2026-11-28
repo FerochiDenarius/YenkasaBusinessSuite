@@ -1,6 +1,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Dashboard } from './Dashboard';
 import './styles.css';
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><Dashboard /></React.StrictMode>);
+const root = createRoot(document.getElementById('root')!);
+if (import.meta.env.DEV) {
+  void import('./Dashboard').then(({ Dashboard }) => root.render(<React.StrictMode><Dashboard /></React.StrictMode>));
+} else {
+  void import('./CoreLauncherApp').then(({ CoreLauncherApp }) => root.render(<React.StrictMode><CoreLauncherApp /></React.StrictMode>));
+}

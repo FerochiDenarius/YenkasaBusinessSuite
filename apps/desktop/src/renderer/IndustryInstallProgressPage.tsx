@@ -29,6 +29,7 @@ export function IndustryInstallProgressPage({
   snapshot,
   onBack,
   onChooseLocation,
+  onRetry,
   onContinue,
 }: {
   industry: IndustryProfile;
@@ -36,6 +37,7 @@ export function IndustryInstallProgressPage({
   snapshot: IndustryInstallSnapshot;
   onBack: () => void;
   onChooseLocation?: () => void;
+  onRetry?: () => void;
   onContinue: () => void;
 }) {
   const failed = Boolean(snapshot.error) || snapshot.steps.some((step) => step.status === 'failed');
@@ -57,7 +59,7 @@ export function IndustryInstallProgressPage({
           <section className="suite-installer-card suite-install-includes"><header><Check size={21} /><h2>Included</h2></header>{['Industry application', 'Local database services', 'Offline operation', 'Cloud synchronization support'].map((item) => <span key={item}><Check size={15} />{item}</span>)}</section>
         </aside>
       </div>
-      <footer className="suite-installer-actions"><button className="suite-secondary-action" type="button" onClick={onBack}><ChevronLeft size={17} /> Back</button><button className="suite-primary-action" type="button" disabled={!canContinue} onClick={onContinue}>{failed ? 'Retry Installation' : 'Next: Configure System'} <ChevronRight size={19} /></button></footer>
+      <footer className="suite-installer-actions"><button className="suite-secondary-action" type="button" onClick={onBack}><ChevronLeft size={17} /> Back</button>{failed ? <button className="suite-primary-action" type="button" onClick={onRetry}>{'Retry Installation'} <ChevronRight size={19} /></button> : <button className="suite-primary-action" type="button" disabled={!canContinue} onClick={onContinue}>Next: Configure System <ChevronRight size={19} /></button>}</footer>
     </section>
   </main>;
 }

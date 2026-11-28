@@ -12,6 +12,7 @@ extraResources:
     filter:
       - local-api*
 mac:
+  artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
   target:
     - dmg
     - zip

@@ -25,14 +25,19 @@ def main() -> None:
         shutil.rmtree(OUTPUT)
     OUTPUT.mkdir(parents=True)
     work = Path(tempfile.gettempdir()) / 'ykbuildstock-pyinstaller'
+    config = Path(tempfile.gettempdir()) / 'ykbuildstock-pyinstaller-config'
+    config.mkdir(parents=True, exist_ok=True)
+    environment = os.environ.copy()
+    environment.setdefault('PYINSTALLER_CONFIG_DIR', str(config))
     command = [
         str(pyinstaller), '--noconfirm', '--clean', '--onefile', '--name', 'local-api',
         '--distpath', str(OUTPUT), '--workpath', str(work), '--specpath', str(work),
         '--collect-submodules', 'uvicorn', '--collect-submodules', 'fastapi',
         '--collect-submodules', 'sqlalchemy', '--collect-submodules', 'pydantic',
+        '--collect-submodules', 'yenkasa_telemetry',
         str(SERVICE / 'entrypoint.py'),
     ]
-    subprocess.run(command, cwd=SERVICE, check=True)
+    subprocess.run(command, cwd=SERVICE, check=True, env=environment)
     print(OUTPUT / 'local-api')
 
 
