@@ -7,6 +7,13 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   print: () => ipcRenderer.invoke('desktop:print'),
   exportPdf: (requestedPath?: string, pageSize?: string) =>
     ipcRenderer.invoke('desktop:export-pdf', requestedPath, pageSize),
+  school: {
+    pickLogo: () => ipcRenderer.invoke('school:pick-logo') as Promise<{
+      fileName: string;
+      size: number;
+      dataUrl: string;
+    } | null>,
+  },
   cloud: {
     getConfig: () => ipcRenderer.invoke('cloud:get-config'),
     testConfig: (payload: {

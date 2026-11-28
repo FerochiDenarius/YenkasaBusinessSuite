@@ -19,6 +19,8 @@ import type {
   ProductionFormula,
   ProductionBatch,
   ProductionSummary,
+  SchoolProfile,
+  SchoolSetupState,
   StaffAccount,
   SyncStatus,
 } from '@yenkasa/contracts';
@@ -187,6 +189,27 @@ export const deviceApi = {
       method: 'PATCH',
       headers: ownerHeaders(),
       body: JSON.stringify({ active }),
+    }),
+};
+
+export const feedbackApi = {
+  submit: (payload: { branchId: string; category: string; subject: string; description: string; severity: string; module: string }, session: AuthSession) =>
+    request<{ queued: boolean; sent: boolean; eventId: string; message: string }>('/api/feedback', {
+      method: 'POST', headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }, body: JSON.stringify(payload),
+    }),
+};
+
+function schoolSetupHeaders(session?: AuthSession): HeadersInit {
+  return session
+    ? { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }
+    : ownerHeaders();
+}
+
+export const schoolSetupApi = {
+  get: (session?: AuthSession) => request<SchoolSetupState>('/api/school/setup', { headers: schoolSetupHeaders(session) }),
+  saveProfile: (payload: Omit<SchoolProfile, 'id' | 'companyId' | 'setupStatus' | 'createdAt' | 'updatedAt'>, session?: AuthSession) =>
+    request<SchoolSetupState & { profile: SchoolProfile }>('/api/school/profile', {
+      method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
     }),
 };
 

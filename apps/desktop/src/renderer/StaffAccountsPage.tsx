@@ -63,10 +63,24 @@ const permissionOptions = [
   ['manufacturing_costs', 'Manufacturing costs'],
   ['block_release', 'Block release'],
   ['delivery_manage', 'Manage deliveries'],
+  ['school_setup_view', 'View school setup'],
+  ['school_setup_manage', 'Manage school setup'],
+  ['students_view', 'View students'],
+  ['students_manage', 'Manage students'],
+  ['admissions_view', 'View admissions'],
+  ['admissions_manage', 'Manage admissions'],
+  ['school_fees_view', 'View school fees'],
+  ['school_fees_manage', 'Manage school fees'],
+  ['attendance_view', 'View attendance'],
+  ['attendance_manage', 'Manage attendance'],
+  ['examinations_view', 'View examinations'],
+  ['examinations_manage', 'Manage examinations'],
+  ['timetable_view', 'View timetable'],
+  ['timetable_manage', 'Manage timetable'],
 ] as const;
 const defaultPermissions = (role: string) => {
   const defaults: Record<string, string[]> = {
-    BRANCH_MANAGER: ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs'],
+    BRANCH_MANAGER: ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'limited_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'school_setup_view', 'school_setup_manage'],
     STOCK_MANAGER: ['inventory_view', 'inventory', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'stock_receipts', 'purchase_receiving', 'purchases', 'suppliers', 'stock_adjustments', 'material_release', 'stock_reports'],
     SALES_OFFICER: ['sales', 'quotations', 'invoices', 'inventory_view', 'customers', 'limited_reports'],
     CASHIER: ['invoice_view', 'payments', 'receipts', 'payment_reports'],
@@ -74,6 +88,13 @@ const defaultPermissions = (role: string) => {
     PRODUCTION_MANAGER: ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'raw_material_view', 'wip_view', 'finished_goods_view', 'stock_movements_view', 'stock_receipts'],
     QUALITY_CONTROL_OFFICER: ['production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'],
     DISPATCH_OFFICER: ['invoice_view', 'block_release', 'delivery_manage', 'production_history'],
+    SCHOOL_OWNER: ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'school_fees_manage', 'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage'],
+    HEADMASTER: ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage'],
+    SCHOOL_ADMINISTRATOR: ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'timetable_view'],
+    TEACHER: ['students_view', 'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage', 'timetable_view'],
+    ACCOUNTANT: ['students_view', 'school_fees_view', 'school_fees_manage'],
+    ADMISSIONS_OFFICER: ['students_view', 'students_manage', 'admissions_view', 'admissions_manage'],
+    EXAMINATION_OFFICER: ['students_view', 'examinations_view', 'examinations_manage', 'timetable_view'],
   };
   return defaults[role] ?? [];
 };
@@ -106,6 +127,12 @@ const permissionMatrix = [
   { module: 'Staff Accounts', view: 'staff_management', manage: 'staff_management', approve: undefined, print: undefined },
   { module: 'Branch Management', view: 'branch_management', manage: 'branch_management', approve: undefined, print: undefined },
   { module: 'Company Setup', view: 'company_setup', manage: 'company_setup', approve: undefined, print: undefined },
+  { module: 'School Setup', view: 'school_setup_view', manage: 'school_setup_manage', approve: undefined, print: undefined },
+  { module: 'Students & Admissions', view: 'students_view', manage: 'students_manage', approve: undefined, print: 'limited_reports' },
+  { module: 'School Fees', view: 'school_fees_view', manage: 'school_fees_manage', approve: undefined, print: 'payment_reports' },
+  { module: 'Attendance', view: 'attendance_view', manage: 'attendance_manage', approve: undefined, print: undefined },
+  { module: 'Examinations', view: 'examinations_view', manage: 'examinations_manage', approve: 'examinations_manage', print: 'limited_reports' },
+  { module: 'Timetable', view: 'timetable_view', manage: 'timetable_manage', approve: undefined, print: undefined },
   { module: 'System Settings', view: 'system_settings', manage: 'system_settings', approve: undefined, print: undefined },
 ] as const;
 
@@ -385,6 +412,13 @@ export function StaffAccountsPage() {
               <option value="PRODUCTION_MANAGER">Production Manager</option>
               <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
               <option value="DISPATCH_OFFICER">Dispatch Officer</option>
+              <option value="SCHOOL_OWNER">School Owner</option>
+              <option value="HEADMASTER">Headmaster</option>
+              <option value="SCHOOL_ADMINISTRATOR">Administrator</option>
+              <option value="TEACHER">Teacher</option>
+              <option value="ACCOUNTANT">Accountant</option>
+              <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+              <option value="EXAMINATION_OFFICER">Examination Officer</option>
             </select>
             <select
               data-testid="staff-status-filter"
@@ -503,7 +537,7 @@ function StaffRow({
   onToggle: () => void;
   onReset: () => void;
 }) {
-  const roleLabel = account.role === 'OWNER' ? 'Owner' : account.role === 'SALES_CASHIER' ? 'Sales + Cashier' : account.role === 'SALES_OFFICER' ? 'Sales Officer' : account.role === 'CASHIER' ? 'Cashier' : account.role === 'STOCK_MANAGER' ? 'Stock Manager' : account.role === 'BRANCH_MANAGER' ? 'Branch Manager' : account.role === 'PRODUCTION_MANAGER' ? 'Production Manager' : account.role === 'QUALITY_CONTROL_OFFICER' ? 'Quality Control Officer' : account.role === 'DISPATCH_OFFICER' ? 'Dispatch Officer' : account.role;
+  const roleLabel = account.role === 'OWNER' ? 'Owner' : account.role === 'SALES_CASHIER' ? 'Sales + Cashier' : account.role === 'SALES_OFFICER' ? 'Sales Officer' : account.role === 'CASHIER' ? 'Cashier' : account.role === 'STOCK_MANAGER' ? 'Stock Manager' : account.role === 'BRANCH_MANAGER' ? 'Branch Manager' : account.role === 'PRODUCTION_MANAGER' ? 'Production Manager' : account.role === 'QUALITY_CONTROL_OFFICER' ? 'Quality Control Officer' : account.role === 'DISPATCH_OFFICER' ? 'Dispatch Officer' : account.role === 'SCHOOL_OWNER' ? 'School Owner' : account.role === 'HEADMASTER' ? 'Headmaster' : account.role === 'SCHOOL_ADMINISTRATOR' ? 'Administrator' : account.role === 'ADMISSIONS_OFFICER' ? 'Admissions Officer' : account.role === 'EXAMINATION_OFFICER' ? 'Examination Officer' : account.role;
   const protectedOwner = account.role === 'OWNER';
   return <div className="staff-row"><span className="staff-index">{index}</span><div className="staff-identity"><span className="staff-avatar">{account.fullName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</span><strong>{account.fullName}</strong></div><span className="staff-username">{account.username}</span><span className="staff-role-pill">{roleLabel}</span><span className={`status ${account.active ? 'in-stock' : 'out-of-stock'}`}>{account.active ? 'Active' : 'Inactive'}</span>{!protectedOwner ? <div className="staff-actions"><button className="outline small-button" type="button" data-testid={`staff-edit-${account.id}`} onClick={onEdit}><Edit3 size={13} /> Edit</button><button className="outline small-button" type="button" data-testid={`staff-reset-${account.id}`} onClick={onReset}><KeyRound size={13} /> Reset Password</button><button className="outline small-button danger-button" type="button" onClick={onToggle}>{account.active ? 'Deactivate' : 'Reactivate'}</button></div> : <span className="staff-protected">Protected</span>}</div>;
 }
@@ -600,6 +634,13 @@ function CreateModal({
             <option value="PRODUCTION_MANAGER">Production Manager</option>
             <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
             <option value="DISPATCH_OFFICER">Dispatch Officer</option>
+            <option value="SCHOOL_OWNER">School Owner</option>
+            <option value="HEADMASTER">Headmaster</option>
+            <option value="SCHOOL_ADMINISTRATOR">Administrator</option>
+            <option value="TEACHER">Teacher</option>
+            <option value="ACCOUNTANT">Accountant</option>
+            <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+            <option value="EXAMINATION_OFFICER">Examination Officer</option>
           </select>
         </label>
         {ownerMode && <label>Branch<select value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })}><option value="">Select branch</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}</select></label>}
@@ -694,6 +735,13 @@ function EditModal({
             <option value="PRODUCTION_MANAGER">Production Manager</option>
             <option value="QUALITY_CONTROL_OFFICER">Quality Control Officer</option>
             <option value="DISPATCH_OFFICER">Dispatch Officer</option>
+            <option value="SCHOOL_OWNER">School Owner</option>
+            <option value="HEADMASTER">Headmaster</option>
+            <option value="SCHOOL_ADMINISTRATOR">Administrator</option>
+            <option value="TEACHER">Teacher</option>
+            <option value="ACCOUNTANT">Accountant</option>
+            <option value="ADMISSIONS_OFFICER">Admissions Officer</option>
+            <option value="EXAMINATION_OFFICER">Examination Officer</option>
           </select>
         </label>
         {ownerMode && <label>Branch<select value={form.branchId} onChange={(event) => setForm({ ...form, branchId: event.target.value })}><option value="">Select branch</option>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>)}</select></label>}

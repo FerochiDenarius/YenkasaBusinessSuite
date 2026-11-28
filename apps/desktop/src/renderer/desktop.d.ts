@@ -11,6 +11,13 @@ declare global {
         requestedPath?: string,
         pageSize?: string,
       ) => Promise<string | null>;
+      school: {
+        pickLogo: () => Promise<{
+          fileName: string;
+          size: number;
+          dataUrl: string;
+        } | null>;
+      };
       cloud: {
         getConfig: () => Promise<{
           projectUrl: string;

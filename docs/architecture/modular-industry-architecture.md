@@ -1,6 +1,6 @@
 # YenkasaBusinessSuite Modular Industry Architecture
 
-Status: architecture proposal only. Block Factory Manufacturing is the first implementation priority; no industry-specific UI has been started in this initialization phase.
+Status: Block Factory Manufacturing remains supported. School Management Phase 1A now has its first persisted setup screen; the remaining school setup steps and operational modules are planned follow-on work.
 
 ## Product model
 
@@ -12,6 +12,7 @@ The initial supported profiles are:
 2. `AGRICULTURE_FARMING_STOCK` — planned.
 3. `WELDING_METAL_FABRICATION` — planned.
 4. `BEVERAGE_WATER_MANUFACTURING` — planned after the manufacturing core.
+5. `SCHOOL_MANAGEMENT` — School Profile setup is the first vertical slice; academic configuration and school operations follow in approved phases.
 
 ## Reusable platform modules
 

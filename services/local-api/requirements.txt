@@ -7,4 +7,6 @@ pytest==8.3.4
 httpx==0.28.1
 email-validator==2.2.0
 psycopg[binary]==3.2.3
--e ../../YenkasaTelemetrySDK
+# The telemetry SDK is maintained as the sibling repository used by the
+# desktop workspace. Keep it out of this application repository's tree.
+-e ../../../YenkasaTelemetrySDK

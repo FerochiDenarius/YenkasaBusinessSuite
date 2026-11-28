@@ -84,7 +84,49 @@ export type IndustryProfile =
   | 'BLOCK_FACTORY_MANUFACTURING'
   | 'AGRICULTURE_FARMING_STOCK'
   | 'WELDING_METAL_FABRICATION'
-  | 'BEVERAGE_WATER_MANUFACTURING';
+  | 'BEVERAGE_WATER_MANUFACTURING'
+  | 'SCHOOL_MANAGEMENT';
+
+export type SchoolSetupStepKey =
+  | 'SCHOOL_PROFILE'
+  | 'ACADEMIC_YEAR_TERMS'
+  | 'CLASSES_STREAMS'
+  | 'SUBJECTS'
+  | 'GRADING_ASSESSMENTS'
+  | 'FINISH';
+
+export interface SchoolProfile {
+  id: string;
+  companyId: number;
+  schoolName: string;
+  schoolType: string;
+  schoolLevels: string[];
+  registrationNumber: string;
+  motto: string;
+  country: string;
+  region: string;
+  district: string;
+  address: string;
+  telephone: string;
+  email: string;
+  logoRef: string;
+  setupStatus: 'IN_PROGRESS' | 'COMPLETED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SchoolSetupProgressItem {
+  key: SchoolSetupStepKey;
+  label: string;
+  status: 'NOT_STARTED' | 'COMPLETED';
+  completedAt: string;
+}
+
+export interface SchoolSetupState {
+  profile: SchoolProfile | null;
+  progress: SchoolSetupProgressItem[];
+  canCompleteProfile: boolean;
+}
 export interface OwnerAccount {
   fullName: string;
   role: string;
@@ -159,7 +201,14 @@ export type BranchRole =
   | 'SALES_CASHIER'
   | 'PRODUCTION_MANAGER'
   | 'QUALITY_CONTROL_OFFICER'
-  | 'DISPATCH_OFFICER';
+  | 'DISPATCH_OFFICER'
+  | 'SCHOOL_OWNER'
+  | 'HEADMASTER'
+  | 'SCHOOL_ADMINISTRATOR'
+  | 'TEACHER'
+  | 'ACCOUNTANT'
+  | 'ADMISSIONS_OFFICER'
+  | 'EXAMINATION_OFFICER';
 export interface AuthSession {
   userId: string;
   companyId: number;

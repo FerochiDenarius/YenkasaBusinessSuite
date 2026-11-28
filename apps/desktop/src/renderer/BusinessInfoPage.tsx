@@ -26,6 +26,7 @@ const initial: CompanyRegistration = {
 const categories = [
   'Building Materials',
   'Construction',
+  'Education',
   'Retail',
   'Hardware',
   'Other',
@@ -46,6 +47,7 @@ const industries: Array<{ value: IndustryProfile; label: string; available: bool
   { value: 'AGRICULTURE_FARMING_STOCK', label: 'Agricultural and Farming Stock Management', available: false },
   { value: 'WELDING_METAL_FABRICATION', label: 'Welding and Metal Fabrication', available: false },
   { value: 'BEVERAGE_WATER_MANUFACTURING', label: 'Beverage and Water Manufacturing', available: false },
+  { value: 'SCHOOL_MANAGEMENT', label: 'School Management', available: true },
 ];
 type FieldErrors = Partial<
   Record<
@@ -447,7 +449,7 @@ function IndustryField({ value, onChange, error }: { value: IndustryProfile; onC
           </option>
         ))}
       </select>
-      <small className="field-hint">Block Factory Manufacturing is available now. Other industry profiles are reserved for later phases.</small>
+      <small className="field-hint">Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases.</small>
       {error && <small id={describedBy} className="field-error">{error}</small>}
     </label>
   );

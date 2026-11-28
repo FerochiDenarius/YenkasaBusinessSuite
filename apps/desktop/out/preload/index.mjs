@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   apiBaseUrl: `http://127.0.0.1:${process.env.LOCAL_API_PORT ?? "8765"}`,
   print: () => ipcRenderer.invoke("desktop:print"),
   exportPdf: (requestedPath, pageSize) => ipcRenderer.invoke("desktop:export-pdf", requestedPath, pageSize),
+  school: {
+    pickLogo: () => ipcRenderer.invoke("school:pick-logo")
+  },
   cloud: {
     getConfig: () => ipcRenderer.invoke("cloud:get-config"),
     testConfig: (payload) => ipcRenderer.invoke("cloud:test-config", payload),

@@ -7522,6 +7522,23 @@ const FlaskConical = createLucideIcon("FlaskConical", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const GraduationCap = createLucideIcon("GraduationCap", [
+  [
+    "path",
+    {
+      d: "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z",
+      key: "j76jl0"
+    }
+  ],
+  ["path", { d: "M22 10v6", key: "1lu8f3" }],
+  ["path", { d: "M6 12.5V16a6 3 0 0 0 12 0v-3.5", key: "1r8lef" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const History = createLucideIcon("History", [
   ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
   ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
@@ -7542,6 +7559,19 @@ const House = createLucideIcon("House", [
       key: "1d0kgt"
     }
   ]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const ImagePlus = createLucideIcon("ImagePlus", [
+  ["path", { d: "M16 5h6", key: "1vod17" }],
+  ["path", { d: "M19 2v6", key: "4bpg5p" }],
+  ["path", { d: "M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5", key: "1ue2ih" }],
+  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }],
+  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -7677,6 +7707,15 @@ const Menu = createLucideIcon("Menu", [
   ["line", { x1: "4", x2: "20", y1: "12", y2: "12", key: "1e0a9i" }],
   ["line", { x1: "4", x2: "20", y1: "6", y2: "6", key: "1owob3" }],
   ["line", { x1: "4", x2: "20", y1: "18", y2: "18", key: "yk5zj1" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const MessageSquare = createLucideIcon("MessageSquare", [
+  ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -7893,6 +7932,22 @@ const Save = createLucideIcon("Save", [
 const Search = createLucideIcon("Search", [
   ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
   ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Send = createLucideIcon("Send", [
+  [
+    "path",
+    {
+      d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
+      key: "1ffxy3"
+    }
+  ],
+  ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -8195,6 +8250,24 @@ const deviceApi = {
     method: "PATCH",
     headers: ownerHeaders(),
     body: JSON.stringify({ active })
+  })
+};
+const feedbackApi = {
+  submit: (payload, session) => request("/api/feedback", {
+    method: "POST",
+    headers: { "X-User-Id": session.userId, "X-Branch-Id": session.branchId },
+    body: JSON.stringify(payload)
+  })
+};
+function schoolSetupHeaders(session) {
+  return session ? { "X-User-Id": session.userId, "X-Branch-Id": session.branchId } : ownerHeaders();
+}
+const schoolSetupApi = {
+  get: (session) => request("/api/school/setup", { headers: schoolSetupHeaders(session) }),
+  saveProfile: (payload, session) => request("/api/school/profile", {
+    method: "PUT",
+    headers: schoolSetupHeaders(session),
+    body: JSON.stringify(payload)
   })
 };
 const authApi = {
@@ -9971,6 +10044,7 @@ const initial = {
 const categories = [
   "Building Materials",
   "Construction",
+  "Education",
   "Retail",
   "Hardware",
   "Other"
@@ -9990,7 +10064,8 @@ const industries = [
   { value: "BLOCK_FACTORY_MANUFACTURING", label: "Block Factory Manufacturing", available: true },
   { value: "AGRICULTURE_FARMING_STOCK", label: "Agricultural and Farming Stock Management", available: false },
   { value: "WELDING_METAL_FABRICATION", label: "Welding and Metal Fabrication", available: false },
-  { value: "BEVERAGE_WATER_MANUFACTURING", label: "Beverage and Water Manufacturing", available: false }
+  { value: "BEVERAGE_WATER_MANUFACTURING", label: "Beverage and Water Manufacturing", available: false },
+  { value: "SCHOOL_MANAGEMENT", label: "School Management", available: true }
 ];
 function BusinessInfoPage$1() {
   const [value, setValue] = reactExports.useState(initial);
@@ -10357,7 +10432,7 @@ function IndustryField({ value, onChange, error }) {
         ] }, industry.value))
       }
     ),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "field-hint", children: "Block Factory Manufacturing is available now. Other industry profiles are reserved for later phases." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "field-hint", children: "Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases." }),
     error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { id: describedBy, className: "field-error", children: error })
   ] });
 }
@@ -12461,18 +12536,39 @@ const permissionOptions = [
   ["production_history", "Production history"],
   ["manufacturing_costs", "Manufacturing costs"],
   ["block_release", "Block release"],
-  ["delivery_manage", "Manage deliveries"]
+  ["delivery_manage", "Manage deliveries"],
+  ["school_setup_view", "View school setup"],
+  ["school_setup_manage", "Manage school setup"],
+  ["students_view", "View students"],
+  ["students_manage", "Manage students"],
+  ["admissions_view", "View admissions"],
+  ["admissions_manage", "Manage admissions"],
+  ["school_fees_view", "View school fees"],
+  ["school_fees_manage", "Manage school fees"],
+  ["attendance_view", "View attendance"],
+  ["attendance_manage", "Manage attendance"],
+  ["examinations_view", "View examinations"],
+  ["examinations_manage", "Manage examinations"],
+  ["timetable_view", "View timetable"],
+  ["timetable_manage", "Manage timetable"]
 ];
 const defaultPermissions = (role) => {
   const defaults = {
-    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "stock_adjustments", "material_release", "financial_reports", "system_settings", "staff_management", "edit_selling_prices", "production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs"],
+    BRANCH_MANAGER: ["sales", "quotations", "invoices", "payments", "receipts", "customers", "suppliers", "inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "stock_adjustments", "material_release", "financial_reports", "limited_reports", "system_settings", "staff_management", "edit_selling_prices", "production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs", "school_setup_view", "school_setup_manage"],
     STOCK_MANAGER: ["inventory_view", "inventory", "raw_material_view", "raw_material_manage", "wip_view", "finished_goods_view", "finished_goods_manage", "stock_movements_view", "categories_units_manage", "inventory_reports", "stock_receipts", "purchase_receiving", "purchases", "suppliers", "stock_adjustments", "material_release", "stock_reports"],
     SALES_OFFICER: ["sales", "quotations", "invoices", "inventory_view", "customers", "limited_reports"],
     CASHIER: ["invoice_view", "payments", "receipts", "payment_reports"],
     SALES_CASHIER: ["sales", "quotations", "invoices", "invoice_view", "payments", "receipts", "inventory_view"],
     PRODUCTION_MANAGER: ["production_view", "production_create", "production_edit", "production_confirm", "formula_view", "formula_manage", "production_history", "manufacturing_costs", "inventory_view", "raw_material_view", "wip_view", "finished_goods_view", "stock_movements_view", "stock_receipts"],
     QUALITY_CONTROL_OFFICER: ["production_view", "quality_view", "quality_inspect", "quality_approve", "production_history"],
-    DISPATCH_OFFICER: ["invoice_view", "block_release", "delivery_manage", "production_history"]
+    DISPATCH_OFFICER: ["invoice_view", "block_release", "delivery_manage", "production_history"],
+    SCHOOL_OWNER: ["school_setup_view", "school_setup_manage", "students_view", "students_manage", "admissions_view", "admissions_manage", "school_fees_view", "school_fees_manage", "attendance_view", "attendance_manage", "examinations_view", "examinations_manage", "timetable_view", "timetable_manage"],
+    HEADMASTER: ["school_setup_view", "school_setup_manage", "students_view", "students_manage", "admissions_view", "admissions_manage", "school_fees_view", "attendance_view", "examinations_view", "examinations_manage", "timetable_view", "timetable_manage"],
+    SCHOOL_ADMINISTRATOR: ["school_setup_view", "school_setup_manage", "students_view", "students_manage", "admissions_view", "admissions_manage", "school_fees_view", "attendance_view", "examinations_view", "timetable_view"],
+    TEACHER: ["students_view", "attendance_view", "attendance_manage", "examinations_view", "examinations_manage", "timetable_view"],
+    ACCOUNTANT: ["students_view", "school_fees_view", "school_fees_manage"],
+    ADMISSIONS_OFFICER: ["students_view", "students_manage", "admissions_view", "admissions_manage"],
+    EXAMINATION_OFFICER: ["students_view", "examinations_view", "examinations_manage", "timetable_view"]
   };
   return defaults[role] ?? [];
 };
@@ -12504,6 +12600,12 @@ const permissionMatrix = [
   { module: "Staff Accounts", view: "staff_management", manage: "staff_management", approve: void 0, print: void 0 },
   { module: "Branch Management", view: "branch_management", manage: "branch_management", approve: void 0, print: void 0 },
   { module: "Company Setup", view: "company_setup", manage: "company_setup", approve: void 0, print: void 0 },
+  { module: "School Setup", view: "school_setup_view", manage: "school_setup_manage", approve: void 0, print: void 0 },
+  { module: "Students & Admissions", view: "students_view", manage: "students_manage", approve: void 0, print: "limited_reports" },
+  { module: "School Fees", view: "school_fees_view", manage: "school_fees_manage", approve: void 0, print: "payment_reports" },
+  { module: "Attendance", view: "attendance_view", manage: "attendance_manage", approve: void 0, print: void 0 },
+  { module: "Examinations", view: "examinations_view", manage: "examinations_manage", approve: "examinations_manage", print: "limited_reports" },
+  { module: "Timetable", view: "timetable_view", manage: "timetable_manage", approve: void 0, print: void 0 },
   { module: "System Settings", view: "system_settings", manage: "system_settings", approve: void 0, print: void 0 }
 ];
 function StaffAccountsPage() {
@@ -12803,7 +12905,14 @@ function StaffAccountsPage() {
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_OWNER", children: "School Owner" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "HEADMASTER", children: "Headmaster" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_ADMINISTRATOR", children: "Administrator" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "TEACHER", children: "Teacher" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ACCOUNTANT", children: "Accountant" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ADMISSIONS_OFFICER", children: "Admissions Officer" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "EXAMINATION_OFFICER", children: "Examination Officer" })
               ]
             }
           ),
@@ -12905,7 +13014,7 @@ function StaffRow({
   onToggle,
   onReset
 }) {
-  const roleLabel = account.role === "OWNER" ? "Owner" : account.role === "SALES_CASHIER" ? "Sales + Cashier" : account.role === "SALES_OFFICER" ? "Sales Officer" : account.role === "CASHIER" ? "Cashier" : account.role === "STOCK_MANAGER" ? "Stock Manager" : account.role === "BRANCH_MANAGER" ? "Branch Manager" : account.role === "PRODUCTION_MANAGER" ? "Production Manager" : account.role === "QUALITY_CONTROL_OFFICER" ? "Quality Control Officer" : account.role === "DISPATCH_OFFICER" ? "Dispatch Officer" : account.role;
+  const roleLabel = account.role === "OWNER" ? "Owner" : account.role === "SALES_CASHIER" ? "Sales + Cashier" : account.role === "SALES_OFFICER" ? "Sales Officer" : account.role === "CASHIER" ? "Cashier" : account.role === "STOCK_MANAGER" ? "Stock Manager" : account.role === "BRANCH_MANAGER" ? "Branch Manager" : account.role === "PRODUCTION_MANAGER" ? "Production Manager" : account.role === "QUALITY_CONTROL_OFFICER" ? "Quality Control Officer" : account.role === "DISPATCH_OFFICER" ? "Dispatch Officer" : account.role === "SCHOOL_OWNER" ? "School Owner" : account.role === "HEADMASTER" ? "Headmaster" : account.role === "SCHOOL_ADMINISTRATOR" ? "Administrator" : account.role === "ADMISSIONS_OFFICER" ? "Admissions Officer" : account.role === "EXAMINATION_OFFICER" ? "Examination Officer" : account.role;
   const protectedOwner = account.role === "OWNER";
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "staff-row", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "staff-index", children: index }),
@@ -13046,7 +13155,14 @@ function CreateModal({
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_OWNER", children: "School Owner" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "HEADMASTER", children: "Headmaster" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_ADMINISTRATOR", children: "Administrator" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "TEACHER", children: "Teacher" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ACCOUNTANT", children: "Accountant" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ADMISSIONS_OFFICER", children: "Admissions Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "EXAMINATION_OFFICER", children: "Examination Officer" })
             ]
           }
         )
@@ -13154,7 +13270,14 @@ function EditModal({
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SALES_CASHIER", children: "Sales + Cashier (Combined)" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PRODUCTION_MANAGER", children: "Production Manager" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "QUALITY_CONTROL_OFFICER", children: "Quality Control Officer" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "DISPATCH_OFFICER", children: "Dispatch Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_OWNER", children: "School Owner" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "HEADMASTER", children: "Headmaster" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "SCHOOL_ADMINISTRATOR", children: "Administrator" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "TEACHER", children: "Teacher" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ACCOUNTANT", children: "Accountant" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ADMISSIONS_OFFICER", children: "Admissions Officer" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "EXAMINATION_OFFICER", children: "Examination Officer" })
             ]
           }
         )
@@ -17050,6 +17173,422 @@ function TransactionDetailsModal({ details, onClose, onPrint, onExport }) {
     ] })
   ] }) });
 }
+function FeedbackPage({ session }) {
+  const [form, setForm] = reactExports.useState({ category: "GENERAL_FEEDBACK", subject: "", description: "", severity: "LOW", module: "" });
+  const [message, setMessage] = reactExports.useState("");
+  const [error, setError] = reactExports.useState("");
+  const [saving, setSaving] = reactExports.useState(false);
+  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const submit = async () => {
+    setError("");
+    setMessage("");
+    if (!form.subject.trim() || !form.description.trim()) {
+      setError("Enter a subject and describe what happened before sending.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await feedbackApi.submit({ ...form, branchId: session.branchId }, session);
+      setMessage(result.message);
+      setForm((current) => ({ ...current, subject: "", description: "" }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "We could not save your feedback.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-content feedback-page", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "page-title", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "eyebrow", children: "Help & Support" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Feedback & Support" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Report a problem, request a feature or send feedback to the Yenkasa development team." })
+    ] }) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "content-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "card", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(MessageSquare, { size: 20 }),
+          " Submit Feedback"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hint", children: "Your company, branch, account role, application version and device identity are attached automatically. Do not include passwords or payment information." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "form-grid", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Category",
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: form.category, onChange: (e) => update("category", e.target.value), children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "BUG", children: "Bug report" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "FEATURE_REQUEST", children: "Feature request" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "GENERAL_FEEDBACK", children: "General feedback" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "PERFORMANCE", children: "Performance issue" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Priority",
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: form.severity, onChange: (e) => update("severity", e.target.value), children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "LOW", children: "Low" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "MEDIUM", children: "Medium" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "HIGH", children: "High" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "CRITICAL", children: "Critical" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Current module",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: form.module, onChange: (e) => update("module", e.target.value), placeholder: "e.g. Production" })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Subject",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { value: form.subject, onChange: (e) => update("subject", e.target.value), placeholder: "What do you need help with?" })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "wide", children: [
+            "Description",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { value: form.description, onChange: (e) => update("description", e.target.value), placeholder: "Tell us what happened, what you expected and how we can reproduce it." })
+          ] })
+        ] }),
+        error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "form-error", children: error }),
+        message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "saved", children: message }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button", type: "button", disabled: saving, onClick: () => void submit(), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Send, { size: 16 }),
+          saving ? "Sending…" : "Send Feedback"
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "card", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "My Feedback" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "hint", children: "Pending submissions remain in the durable offline telemetry queue until they are synchronized." })
+      ] })
+    ] })
+  ] });
+}
+const schoolCountries = ["Ghana", "Nigeria", "Togo", "Côte d’Ivoire"];
+const schoolLocations = {
+  Ghana: {
+    "Greater Accra": ["Accra Metropolitan", "Ga East", "Ga North", "Ga South", "Ga West", "La Nkwantanang Madina"],
+    Ashanti: ["Kumasi Metropolitan", "Asokwa", "Ejisu", "Kwadaso"],
+    "Eastern Region": ["New Juaben South", "Akuapem North", "Kwahu East"],
+    "Western Region": ["Sekondi-Takoradi Metropolitan", "Ahanta West", "Tarkwa-Nsuaem"]
+  },
+  Nigeria: {
+    "Federal Capital Territory": ["Abuja Municipal", "Bwari", "Gwagwalada"],
+    Lagos: ["Ikeja", "Lagos Island", "Alimosho"],
+    Rivers: ["Port Harcourt", "Obio-Akpor", "Ikwerre"]
+  },
+  Togo: {
+    Maritime: ["Golfe", "Agoè-Nyivé", "Lacs"],
+    Plateaux: ["Kloto", "Ogou", "Atakpamé"]
+  },
+  "Côte d’Ivoire": {
+    Abidjan: ["Cocody", "Yopougon", "Marcory"],
+    Lagunes: ["Dabou", "Grand-Bassam", "Sikensi"]
+  }
+};
+const schoolTypes = [
+  ["CRECHE_AND_NURSERY", "Creche and Nursery"],
+  ["PRIMARY_SCHOOL", "Primary School"],
+  ["JUNIOR_HIGH_SCHOOL", "Junior High School"],
+  ["SENIOR_HIGH_SCHOOL", "Senior High School"],
+  ["BASIC_SCHOOL", "Basic School"],
+  ["MIXED_SCHOOL", "Mixed School"]
+];
+const schoolLevels = [
+  ["CRECHE", "Creche"],
+  ["NURSERY", "Nursery"],
+  ["KINDERGARTEN", "Kindergarten"],
+  ["PRIMARY", "Primary"],
+  ["JUNIOR_HIGH", "Junior High School"],
+  ["SENIOR_HIGH", "Senior High School"]
+];
+const schoolSetupSteps = [
+  ["SCHOOL_PROFILE", "School Profile", "Basic school information and branding."],
+  ["ACADEMIC_YEAR_TERMS", "Academic Year & Terms", "Create academic years and period dates."],
+  ["CLASSES_STREAMS", "Classes & Streams", "Set up class levels and streams."],
+  ["SUBJECTS", "Subjects", "Add and manage school subjects."],
+  ["GRADING_ASSESSMENTS", "Grading & Assessments", "Configure assessment types, weights and grading scale."],
+  ["FINISH", "Finish", "Review and save your school setup."]
+];
+const emptyDraft = {
+  schoolName: "",
+  schoolType: "",
+  schoolLevels: [],
+  registrationNumber: "",
+  motto: "",
+  country: "Ghana",
+  region: "",
+  district: "",
+  address: "",
+  telephone: "",
+  email: "",
+  logoRef: ""
+};
+function SchoolSetupPage({ session, onCancel }) {
+  const [draft, setDraft] = reactExports.useState(emptyDraft);
+  const [savedDraft, setSavedDraft] = reactExports.useState(emptyDraft);
+  const [progress, setProgress] = reactExports.useState([]);
+  const [activeStep, setActiveStep] = reactExports.useState(1);
+  const [loading, setLoading] = reactExports.useState(true);
+  const [saving, setSaving] = reactExports.useState(false);
+  const [logoBusy, setLogoBusy] = reactExports.useState(false);
+  const [errors, setErrors] = reactExports.useState({});
+  const [message, setMessage] = reactExports.useState("");
+  const [error, setError] = reactExports.useState("");
+  const regions = reactExports.useMemo(() => Object.keys(schoolLocations[draft.country] ?? {}), [draft.country]);
+  const districts = reactExports.useMemo(() => schoolLocations[draft.country]?.[draft.region] ?? [], [draft.country, draft.region]);
+  const firstIncomplete = progress.findIndex((item) => item.status !== "COMPLETED");
+  reactExports.useEffect(() => {
+    schoolSetupApi.get(session ?? void 0).then((state) => {
+      setProgress(state.progress);
+      if (state.profile) {
+        const next = profileToDraft(state.profile);
+        setDraft(next);
+        setSavedDraft(next);
+      }
+      const first = state.progress.findIndex((item) => item.status !== "COMPLETED");
+      setActiveStep(first < 0 ? 1 : first + 1);
+    }).catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to load school setup.")).finally(() => setLoading(false));
+  }, [session]);
+  const update = (key, value) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: void 0 }));
+    setMessage("");
+    setError("");
+  };
+  const chooseCountry = (country) => {
+    setDraft((current) => ({ ...current, country, region: "", district: "" }));
+    setErrors((current) => ({ ...current, country: void 0, region: void 0, district: void 0 }));
+  };
+  const chooseRegion = (region) => {
+    setDraft((current) => ({ ...current, region, district: "" }));
+    setErrors((current) => ({ ...current, region: void 0, district: void 0 }));
+  };
+  const toggleLevel = (level) => {
+    const next = draft.schoolLevels.includes(level) ? draft.schoolLevels.filter((item) => item !== level) : [...draft.schoolLevels, level];
+    update("schoolLevels", next);
+  };
+  const validate = () => {
+    const next = {};
+    if (!draft.schoolName.trim()) next.schoolName = "Enter the school name.";
+    if (!draft.schoolType) next.schoolType = "Choose the school type.";
+    if (!draft.schoolLevels.length) next.schoolLevels = "Select at least one educational level.";
+    if (!draft.country) next.country = "Choose the country.";
+    if (!draft.region) next.region = "Choose the region.";
+    if (!draft.address.trim()) next.address = "Enter the school address.";
+    if (draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim())) next.email = "Enter a valid email address.";
+    if (draft.telephone.trim() && !/^[+0-9][0-9 ()-]{7,}$/.test(draft.telephone.trim())) next.telephone = "Enter a valid telephone number.";
+    return next;
+  };
+  const saveProfile = async () => {
+    const nextErrors = validate();
+    setErrors(nextErrors);
+    setMessage("");
+    setError("");
+    if (Object.keys(nextErrors).length) {
+      setError("Review the highlighted school profile fields before saving.");
+      return false;
+    }
+    setSaving(true);
+    try {
+      const state = await schoolSetupApi.saveProfile(draft, session ?? void 0);
+      setProgress(state.progress);
+      if (state.profile) {
+        const next = profileToDraft(state.profile);
+        setDraft(next);
+        setSavedDraft(next);
+      }
+      window.dispatchEvent(new Event("yenkasa-branding-changed"));
+      setMessage("School profile saved locally to SQLite.");
+      return true;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save the school profile.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const nextStep = async () => {
+    if (activeStep === 1) {
+      if (await saveProfile()) setActiveStep(2);
+      return;
+    }
+    setMessage("This setup step is queued for the next School Management implementation pass.");
+  };
+  const pickLogo = async () => {
+    if (!window.desktopBridge?.school) {
+      setError("The native school logo picker is unavailable in this environment.");
+      return;
+    }
+    setLogoBusy(true);
+    setError("");
+    try {
+      const selected = await window.desktopBridge.school.pickLogo();
+      if (selected) update("logoRef", selected.dataUrl);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to choose the school logo.");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+  const reset = () => {
+    setDraft(savedDraft);
+    setErrors({});
+    setError("");
+    setMessage("Unsaved changes were cancelled.");
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-setup-page", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-setup-breadcrumb", children: [
+      "⌂  ›  School Management  ›  ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "School Setup" })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-setup-heading", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-setup-heading-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 31 }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "School Setup" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Configure your school, academic periods, classes, subjects and essential settings." })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-step-tabs", role: "tablist", "aria-label": "School setup steps", children: schoolSetupSteps.map(([key, label], index) => {
+      const completed = progress[index]?.status === "COMPLETED";
+      const enabled = index === 0 || completed;
+      return /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", role: "tab", "aria-selected": activeStep === index + 1, className: activeStep === index + 1 ? "active" : completed ? "completed" : "", disabled: !enabled, onClick: () => setActiveStep(index + 1), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: completed ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 15 }) : index + 1 }),
+        label
+      ] }, key);
+    }) }),
+    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-setup-loading", children: "Loading saved school setup…" }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-setup-grid", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("section", { className: "school-setup-card school-profile-card", children: activeStep === 1 ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-card-heading", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-card-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 23 }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "School Profile" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Enter the basic information about your school." })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-profile-form", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-profile-fields", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "School Name", required: true, value: draft.schoolName, error: errors.schoolName, onChange: (value) => update("schoolName", value) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolSelect, { label: "School Type", required: true, value: draft.schoolType, error: errors.schoolType, options: schoolTypes.map(([value, label]) => [value, label]), onChange: (value) => update("schoolType", value) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("fieldset", { className: errors.schoolLevels ? "school-levels invalid" : "school-levels", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("legend", { children: [
+                  "School Level(s) ",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("em", { children: "*" })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-level-options", children: schoolLevels.map(([value, label]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "checkbox", checked: draft.schoolLevels.includes(value), onChange: () => toggleLevel(value) }),
+                  " ",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label })
+                ] }, value)) }),
+                errors.schoolLevels && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-field-error", children: errors.schoolLevels })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "Registration Number", value: draft.registrationNumber, onChange: (value) => update("registrationNumber", value) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "Motto", value: draft.motto, onChange: (value) => update("motto", value) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-logo-field", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("label", { children: "School Logo" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-logo-preview", children: draft.logoRef ? /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: draft.logoRef, alt: "Selected school logo" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ImagePlus, { size: 48 }) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-logo-actions", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "school-outline-button", type: "button", onClick: () => void pickLogo(), disabled: logoBusy, children: logoBusy ? "Selecting…" : "Change Logo" }),
+                draft.logoRef && /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "school-danger-button", type: "button", onClick: () => update("logoRef", ""), children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 14 }),
+                  " Remove"
+                ] })
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "PNG, JPEG or WebP (max 2 MB)" })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-location-fields", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolSelect, { label: "Country", required: true, value: draft.country, error: errors.country, options: schoolCountries.map((country) => [country, country]), onChange: chooseCountry }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolSelect, { label: "Region", required: true, value: draft.region, error: errors.region, options: regions.map((region) => [region, region]), onChange: chooseRegion, disabled: !regions.length }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolSelect, { label: "District", value: draft.district, error: errors.district, options: districts.map((district) => [district, district]), onChange: (value) => update("district", value), disabled: !districts.length }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "School Address", required: true, value: draft.address, error: errors.address, onChange: (value) => update("address", value), textarea: true }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "Telephone", value: draft.telephone, error: errors.telephone, onChange: (value) => update("telephone", value) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolField, { label: "Email", value: draft.email, error: errors.email, onChange: (value) => update("email", value), type: "email" })
+            ] })
+          ] })
+        ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ComingSoonStep, { step: activeStep }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: "school-setup-card school-progress-card", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-card-heading", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-card-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 21 }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Setup Progress" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+                progress.filter((item) => item.status === "COMPLETED").length,
+                " of 6 completed"
+              ] })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-progress-bar", children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { width: `${Math.round(progress.filter((item) => item.status === "COMPLETED").length / 6 * 100)}%` } }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-progress-list", children: schoolSetupSteps.map(([key, label, description], index) => {
+            const item = progress.find((entry) => entry.key === key);
+            const completed = item?.status === "COMPLETED";
+            return /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: completed ? "completed" : activeStep === index + 1 ? "current" : "", onClick: () => (index === 0 || completed) && setActiveStep(index + 1), disabled: index !== 0 && !completed, children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "school-progress-dot", children: completed ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 13 }) : "" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: label }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: description })
+              ] })
+            ] }, key);
+          }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-info-note", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Info, { size: 19 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "You can update these settings later from School Settings." })
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("footer", { className: "school-setup-actions", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "school-outline-button", type: "button", onClick: onCancel ?? reset, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 16 }),
+          " Cancel"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "school-outline-button", type: "button", disabled: activeStep === 1, onClick: () => setActiveStep((current) => Math.max(1, current - 1)), children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowLeft, { size: 16 }),
+            " Previous"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "school-primary-button", type: "button", disabled: saving, onClick: () => void nextStep(), children: activeStep === 1 ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Save, { size: 16 }),
+            " Save & Next: Academic Year & Terms"
+          ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+            "Next ",
+            /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowRight, { size: 16 })
+          ] }) })
+        ] }),
+        message && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-save-status", role: "status", children: message }),
+        error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-save-error", role: "alert", children: error }),
+        firstIncomplete < 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-save-status", children: "Setup profile is ready for review." })
+      ] })
+    ] })
+  ] });
+}
+function profileToDraft(profile) {
+  return { schoolName: profile.schoolName, schoolType: profile.schoolType, schoolLevels: profile.schoolLevels, registrationNumber: profile.registrationNumber, motto: profile.motto, country: profile.country, region: profile.region, district: profile.district, address: profile.address, telephone: profile.telephone, email: profile.email, logoRef: profile.logoRef };
+}
+function SchoolField({ label, value, onChange, required, error, textarea = false, type = "text" }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: error ? "school-field invalid" : "school-field", children: [
+    label,
+    required && /* @__PURE__ */ jsxRuntimeExports.jsx("em", { children: " *" }),
+    textarea ? /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { value, onChange: (event) => onChange(event.target.value), "aria-invalid": Boolean(error) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type, value, onChange: (event) => onChange(event.target.value), "aria-invalid": Boolean(error) }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-field-error", children: error })
+  ] });
+}
+function SchoolSelect({ label, value, options, onChange, required, error, disabled = false }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: error ? "school-field invalid" : "school-field", children: [
+    label,
+    required && /* @__PURE__ */ jsxRuntimeExports.jsx("em", { children: " *" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value, onChange: (event) => onChange(event.target.value), disabled, "aria-invalid": Boolean(error), children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "", children: [
+        "Select ",
+        label.toLowerCase()
+      ] }),
+      options.map(([option, text]) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: option, children: text }, option))
+    ] }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-field-error", children: error })
+  ] });
+}
+function ComingSoonStep({ step }) {
+  const [, label, description] = schoolSetupSteps[step - 1];
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-coming-soon", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 48 }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: label }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: description }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Coming Soon" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "This step will be enabled after the School Profile implementation is validated." })
+  ] });
+}
 const blank = { name: "", phone: "", email: "", address: "", customerType: "Retail", creditLimit: "0", active: true };
 const money = (value) => `GHS ${value.toLocaleString("en-GH", { minimumFractionDigits: 2 })}`;
 function CustomersPage({ session }) {
@@ -18072,7 +18611,8 @@ const navItems = [
   [ClipboardList, "Purchasing"],
   [Users, "Customers"],
   [Boxes, "Suppliers"],
-  [Boxes, "Reports"]
+  [Boxes, "Reports"],
+  [MessageSquare, "Feedback & Support"]
 ];
 const manufacturingNavItems = [
   [Factory, "Production"],
@@ -18081,6 +18621,19 @@ const manufacturingNavItems = [
   [ClipboardList, "Production History"],
   [Boxes, "Manufacturing Costs"],
   [Truck, "Block Release & Delivery"]
+];
+const schoolNavItems = [
+  [LayoutDashboard, "Dashboard"],
+  [Users, "Students"],
+  [ClipboardList, "Admissions"],
+  [ClipboardList, "School Fees"],
+  [ClipboardCheck, "Attendance"],
+  [GraduationCap, "Examinations"],
+  [CalendarDays, "Timetable"],
+  [Boxes, "Reports"],
+  [GraduationCap, "School Setup"],
+  [Users, "User Management"],
+  [MessageSquare, "Feedback & Support"]
 ];
 const setupItems = [
   [Cloud, "Cloud Database"],
@@ -18108,41 +18661,54 @@ const roleNavigation = {
     "Curing & Quality Control",
     "Production History",
     "Manufacturing Costs",
-    "Block Release & Delivery"
+    "Block Release & Delivery",
+    "Feedback & Support"
   ],
-  SALES_OFFICER: ["Dashboard", "Sales & Invoices", "Inventory", "Reports"],
-  CASHIER: ["Dashboard", "Cashier & Payments", "Customers", "Reports"],
+  SALES_OFFICER: ["Dashboard", "Sales & Invoices", "Inventory", "Reports", "Feedback & Support"],
+  CASHIER: ["Dashboard", "Cashier & Payments", "Customers", "Reports", "Feedback & Support"],
   STOCK_MANAGER: [
     "Dashboard",
     "Inventory",
     "Material Release",
     "Purchasing",
     "Suppliers",
-    "Reports"
+    "Reports",
+    "Feedback & Support"
   ],
   PRODUCTION_MANAGER: ["Dashboard", "Inventory", "Production", "Production Formulas", "Production History", "Manufacturing Costs", "Reports"],
-  QUALITY_CONTROL_OFFICER: ["Dashboard", "Production", "Curing & Quality Control", "Production History", "Reports"],
-  DISPATCH_OFFICER: ["Dashboard", "Block Release & Delivery", "Production History", "Reports"],
+  QUALITY_CONTROL_OFFICER: ["Dashboard", "Production", "Curing & Quality Control", "Production History", "Reports", "Feedback & Support"],
+  DISPATCH_OFFICER: ["Dashboard", "Block Release & Delivery", "Production History", "Reports", "Feedback & Support"],
   SALES_CASHIER: [
     "Dashboard",
     "Sales & Invoices",
     "Cashier & Payments",
     "Customers",
-    "Inventory"
-  ]
+    "Inventory",
+    "Feedback & Support"
+  ],
+  SCHOOL_OWNER: ["Dashboard", "Students", "Admissions", "School Fees", "Attendance", "Examinations", "Timetable", "Reports", "School Setup", "User Management", "Feedback & Support"],
+  HEADMASTER: ["Dashboard", "Students", "Admissions", "School Fees", "Attendance", "Examinations", "Timetable", "Reports", "School Setup", "Feedback & Support"],
+  SCHOOL_ADMINISTRATOR: ["Dashboard", "Students", "Admissions", "School Fees", "Attendance", "Examinations", "Timetable", "Reports", "School Setup", "User Management", "Feedback & Support"],
+  TEACHER: ["Dashboard", "Students", "Attendance", "Examinations", "Timetable", "Reports", "Feedback & Support"],
+  ACCOUNTANT: ["Dashboard", "Students", "School Fees", "Reports", "Feedback & Support"],
+  ADMISSIONS_OFFICER: ["Dashboard", "Students", "Admissions", "Reports", "Feedback & Support"],
+  EXAMINATION_OFFICER: ["Dashboard", "Students", "Examinations", "Timetable", "Reports", "Feedback & Support"]
 };
 const protectedOperationalLabels = /* @__PURE__ */ new Set([
   ...navItems.map(([, label]) => label),
+  ...schoolNavItems.map(([, label]) => label),
   "Staff Accounts",
   "Dashboard Preferences",
   "Owner Login",
   "Sync Settings",
+  "Feedback & Support",
   "Production",
   "Production Formulas",
   "Curing & Quality Control",
   "Production History",
   "Manufacturing Costs",
-  "Block Release & Delivery"
+  "Block Release & Delivery",
+  "School Setup"
 ]);
 const navigationPermission = {
   "Sales & Invoices": "sales",
@@ -18157,7 +18723,14 @@ const navigationPermission = {
   "Curing & Quality Control": "quality_view",
   "Production History": "production_history",
   "Manufacturing Costs": "manufacturing_costs",
-  "Block Release & Delivery": "block_release"
+  "Block Release & Delivery": "block_release",
+  "School Setup": "school_setup_view",
+  Students: "students_view",
+  Admissions: "admissions_view",
+  "School Fees": "school_fees_view",
+  Attendance: "attendance_view",
+  Examinations: "examinations_view",
+  Timetable: "timetable_view"
 };
 const initialInstallationStatus = {
   state: "DATABASE_NOT_CONFIGURED",
@@ -18291,11 +18864,12 @@ function Dashboard() {
     if (required) return branchSession.permissions.includes(required);
     return roleNavigation[branchSession.role]?.includes(label) ?? false;
   };
-  const visibleNav = branchSession ? navItems.filter(([, label]) => hasBranchAccess(label)) : [];
+  const showSchoolManagement = industryProfile === "SCHOOL_MANAGEMENT";
+  const visibleNav = branchSession ? (showSchoolManagement ? schoolNavItems : navItems).filter(([, label]) => hasBranchAccess(label)) : [];
   const showManufacturing = industryProfile === "BLOCK_FACTORY_MANUFACTURING";
   const visibleManufacturingNav = branchSession && showManufacturing ? manufacturingNavItems.filter(([, label]) => hasBranchAccess(label)) : [];
   const setupUnlocked = !!ownerSession || initialSetupMode && installationStatus?.companyFound === false;
-  const visibleSetup = !branchSession && setupUnlocked ? setupItems : [];
+  const visibleSetup = !branchSession && setupUnlocked ? [...setupItems, ...showSchoolManagement ? [[GraduationCap, "School Setup"]] : []] : [];
   const branchSetup = branchSession?.role === "BRANCH_MANAGER" ? [[Users, "Staff Accounts"]] : [];
   const branchSettings = branchSession?.role === "BRANCH_MANAGER" ? ["Dashboard Preferences", "Sync Settings"] : ["Dashboard Preferences"];
   const logout = () => {
@@ -18558,11 +19132,11 @@ function Dashboard() {
                 setActive("Owner Account");
               }
             }
-          ) : active === "Dashboard" ? branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsx(DashboardHome, { session: branchSession, onNavigate: navigate }) : /* @__PURE__ */ jsxRuntimeExports.jsx(DashboardHome, {}) : branchSession && protectedOperationalLabels.has(active) && !hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
+          ) : active === "Dashboard" ? branchSession ? showSchoolManagement ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolDashboardPlaceholder, { onNavigate: navigate }) : /* @__PURE__ */ jsxRuntimeExports.jsx(DashboardHome, { session: branchSession, onNavigate: navigate }) : /* @__PURE__ */ jsxRuntimeExports.jsx(DashboardHome, {}) : active === "School Setup" && (branchSession || ownerSession) ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolSetupPage, { session: branchSession, onCancel: () => setActive(branchSession ? "Dashboard" : "Business Information") }) : branchSession && protectedOperationalLabels.has(active) && !hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Access restricted" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Your Branch Manager has not assigned this module to your account." })
-          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryRestructuredPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : active === "Production" && branchSession && hasBranchAccess("Production") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "dashboard" }) : active === "Production Formulas" && branchSession && hasBranchAccess("Production Formulas") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "formulas" }) : active === "Production History" && branchSession && hasBranchAccess("Production History") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "history" }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
+          ] }) : active === "Sales & Invoices" && branchSession && hasBranchAccess("Sales & Invoices") ? /* @__PURE__ */ jsxRuntimeExports.jsx(SalesPage, { session: branchSession }) : active === "Cashier & Payments" && branchSession && hasBranchAccess("Cashier & Payments") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CashierPage, { session: branchSession }) : active === "Inventory" && branchSession && hasBranchAccess("Inventory") ? /* @__PURE__ */ jsxRuntimeExports.jsx(InventoryRestructuredPage, { session: branchSession }) : active === "Purchasing" && branchSession && hasBranchAccess("Purchasing") ? /* @__PURE__ */ jsxRuntimeExports.jsx(PurchasingPage, { session: branchSession }) : active === "Material Release" && branchSession && hasBranchAccess("Material Release") ? /* @__PURE__ */ jsxRuntimeExports.jsx(MaterialReleasePage, { session: branchSession }) : active === "Customers" && branchSession && hasBranchAccess("Customers") ? /* @__PURE__ */ jsxRuntimeExports.jsx(CustomersPage, { session: branchSession }) : active === "Reports" && branchSession && hasBranchAccess("Reports") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ReportsPage, { session: branchSession }) : active === "Feedback & Support" && branchSession && hasBranchAccess("Feedback & Support") ? /* @__PURE__ */ jsxRuntimeExports.jsx(FeedbackPage, { session: branchSession }) : active === "User Management" && branchSession && hasBranchAccess("User Management") ? /* @__PURE__ */ jsxRuntimeExports.jsx(StaffAccountsPage, {}) : active === "Production" && branchSession && hasBranchAccess("Production") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "dashboard" }) : active === "Production Formulas" && branchSession && hasBranchAccess("Production Formulas") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "formulas" }) : active === "Production History" && branchSession && hasBranchAccess("Production History") ? /* @__PURE__ */ jsxRuntimeExports.jsx(ProductionPage, { session: branchSession, mode: "history" }) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(ManufacturingComingSoonPage, { label: active }) : schoolNavItems.some(([, label]) => label === active) && branchSession && showSchoolManagement && hasBranchAccess(active) ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolComingSoonPage, { label: active }) : active === "Sync Settings" && branchSession && branchSession.role === "BRANCH_MANAGER" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SyncSettingsPage, { session: branchSession }) : protectedOperationalLabels.has(active) && !branchSession ? /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page", role: "alert", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LockKeyhole, {}) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Branch login required" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sign in to an authorized branch account before opening branch operations." }),
@@ -18607,6 +19181,22 @@ function Dashboard() {
       ]
     }
   );
+}
+function SchoolDashboardPlaceholder({ onNavigate }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page school-dashboard-placeholder", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(GraduationCap, {}) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "School Dashboard" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Complete the School Profile setup to prepare this school workspace. Student, fee, attendance and examination records will be enabled in their approved implementation phases." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "primary-button", type: "button", onClick: () => onNavigate("School Setup"), children: "Open School Setup" })
+  ] });
+}
+function SchoolComingSoonPage({ label }) {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "placeholder-page school-dashboard-placeholder", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "placeholder-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(GraduationCap, {}) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: label }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "This School Management module is planned for a later implementation phase. The page is intentionally not connected to mock data." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "status pending", children: "Coming Soon" })
+  ] });
 }
 function DashboardHome({
   session,

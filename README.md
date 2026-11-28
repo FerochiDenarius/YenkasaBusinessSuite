@@ -2,7 +2,7 @@
 
 Offline-first modular business management foundation for branch desktops and a headquarters dashboard.
 
-The initial industry profile is Block Factory Manufacturing. The reusable manufacturing engine is designed to support Agricultural and Farming Stock Management, Welding and Metal Fabrication, and Beverage and Water Manufacturing in later modules.
+The suite supports the Block Factory Manufacturing profile and is being extended with an isolated School Management vertical. The reusable manufacturing engine remains available for Agricultural and Farming Stock Management, Welding and Metal Fabrication, and Beverage and Water Manufacturing later modules.
 
 ## Phase 0 commands
 

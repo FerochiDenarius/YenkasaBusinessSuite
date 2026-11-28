@@ -148,6 +148,21 @@ ipcMain.handle(
     return filePath;
   }
 );
+ipcMain.handle("school:pick-logo", async (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(window ?? void 0, {
+    title: "Choose school logo",
+    properties: ["openFile"],
+    filters: [{ name: "School logo", extensions: ["png", "jpg", "jpeg", "webp"] }]
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const filePath = result.filePaths[0];
+  const file = await readFile(filePath);
+  if (file.byteLength > 2 * 1024 * 1024) throw new Error("School logo must not exceed 2 MB.");
+  const extension = filePath.split(".").pop()?.toLowerCase();
+  const mime = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+  return { fileName: filePath.split(/[\\/]/).pop() ?? "school-logo", size: file.byteLength, dataUrl: `data:${mime};base64,${file.toString("base64")}` };
+});
 async function findAvailableLocalApiPort() {
   const candidates = [.../* @__PURE__ */ new Set([localApiPort, 8765, 18765, 0])];
   for (const candidate of candidates) {

@@ -6,7 +6,7 @@ os.environ['APP_ENV'] = 'testing'
 os.environ['DEVICE_ACTIVATION_REQUIRED'] = 'false'
 from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parents[2] / 'services' / 'local-api'))
-from app.main import app, settings
+from app.main import app, settings, engine, SchoolProfile, SyncOutboxModel, Session
 
 OWNER_SETUP = {
     'username': 'secure.owner', 'email': 'secure@example.com', 'password': 'SecurePass123',
@@ -973,3 +973,37 @@ def test_phase3_manufacturing_formula_batch_confirmation_wip_and_reversal_are_at
     sales_user = client.post('/api/staff', headers=headers, json={'branchId': branch_id, 'username': 'phase3.sales', 'fullName': 'Phase 3 Sales', 'role': 'SALES_OFFICER', 'password': 'PhaseThreeSales123'}).json()
     forbidden = client.post('/api/production/formulas', headers={'X-User-Id': sales_user['id'], 'X-Branch-Id': branch_id}, json={'branchId': branch_id, 'name': 'Forbidden', 'outputSku': output['sku'], 'version': 1, 'expectedOutput': 1, 'outputUnit': 'Piece', 'items': [{'materialSku': 'P3-CEM', 'quantity': 1, 'unit': 'Bag'}]})
     assert forbidden.status_code == 403
+
+def test_school_profile_setup_persists_progress_and_sync_outbox_without_student_telemetry():
+    client = TestClient(app)
+    headers = owner_headers(client)
+    company = client.get('/api/company').json() or {
+        'registeredName': 'Validation Holdings', 'tradingName': 'Validation Holdings', 'category': 'Education',
+        'email': 'owner@validation.example', 'phone': '+233 20 000 0000', 'country': 'Ghana', 'address': 'Accra',
+        'currency': 'GHS', 'timezone': 'Africa/Accra', 'brandColor': '#0B2D6B', 'tagline': '', 'logoRef': '',
+        'secondaryColor': '#F7B500', 'accentColor': '#D7263D', 'showLogoReceipts': True, 'showLogoInvoices': True,
+        'useBrandColours': True, 'uiTheme': 'light', 'uiFontScale': 1, 'uiIconScale': 1, 'uiControlScale': 1,
+        'documentTemplates': {},
+    }
+    company['industryProfile'] = 'SCHOOL_MANAGEMENT'
+    company['category'] = 'Education'
+    assert client.put('/api/company', headers=headers, json=company).status_code == 200
+    payload = {
+        'schoolName': 'Validation Academy', 'schoolType': 'BASIC_SCHOOL',
+        'schoolLevels': ['NURSERY', 'PRIMARY', 'JUNIOR_HIGH'], 'registrationNumber': 'VAL/001',
+        'motto': 'Learn and grow', 'country': 'Ghana', 'region': 'Greater Accra', 'district': 'Ga East',
+        'address': 'Accra', 'telephone': '+233 24 123 4567', 'email': 'office@validation.example',
+        'logoRef': 'data:image/png;base64,aGVsbG8=',
+    }
+    saved = client.put('/api/school/profile', headers=headers, json=payload)
+    assert saved.status_code == 200
+    assert saved.json()['profile']['schoolName'] == 'Validation Academy'
+    assert saved.json()['progress'][0]['status'] == 'COMPLETED'
+    reloaded = client.get('/api/school/setup', headers=headers)
+    assert reloaded.status_code == 200
+    assert reloaded.json()['profile']['schoolLevels'] == ['NURSERY', 'PRIMARY', 'JUNIOR_HIGH']
+    with Session(engine) as session:
+        profile = session.query(SchoolProfile).filter_by(company_id=1).one()
+        pending = session.query(SyncOutboxModel).filter_by(entity_id=profile.id, status='PENDING').all()
+        assert profile.school_name == 'Validation Academy'
+        assert {entry.entity_type for entry in pending} == {'school_profile'}

@@ -11,11 +11,13 @@ import {
   Crown,
   Factory,
   FlaskConical,
+  GraduationCap,
   Image,
   LayoutDashboard,
   LockKeyhole,
   LogOut,
   Menu,
+  MessageSquare,
   Monitor,
   Package,
   Palette,
@@ -47,6 +49,8 @@ import { InventoryRestructuredPage as InventoryPage } from './InventoryRestructu
 import { PurchasingPage } from './PurchasingPage';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { ReportsPage } from './ReportsPage';
+import { FeedbackPage } from './FeedbackPage';
+import { SchoolSetupPage } from './SchoolSetupPage';
 import { CustomersPage } from './CustomersPage';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
 import { ProductionPage } from './ProductionPage';
@@ -111,6 +115,7 @@ const navItems: Array<[LucideIcon, string]> = [
   [Users, 'Customers'],
   [Boxes, 'Suppliers'],
   [Boxes, 'Reports'],
+  [MessageSquare, 'Feedback & Support'],
 ];
 const manufacturingNavItems: Array<[LucideIcon, string]> = [
   [Factory, 'Production'],
@@ -119,6 +124,12 @@ const manufacturingNavItems: Array<[LucideIcon, string]> = [
   [ClipboardList, 'Production History'],
   [Boxes, 'Manufacturing Costs'],
   [Truck, 'Block Release & Delivery'],
+];
+const schoolNavItems: Array<[LucideIcon, string]> = [
+  [LayoutDashboard, 'Dashboard'], [Users, 'Students'], [ClipboardList, 'Admissions'],
+  [ClipboardList, 'School Fees'], [ClipboardCheck, 'Attendance'], [GraduationCap, 'Examinations'],
+  [CalendarDays, 'Timetable'], [Boxes, 'Reports'], [GraduationCap, 'School Setup'],
+  [Users, 'User Management'], [MessageSquare, 'Feedback & Support'],
 ];
 const setupItems: Array<[LucideIcon, string]> = [
   [Cloud, 'Cloud Database'],
@@ -147,9 +158,10 @@ const roleNavigation: Record<string, string[]> = {
     'Production History',
     'Manufacturing Costs',
     'Block Release & Delivery',
+    'Feedback & Support',
   ],
-  SALES_OFFICER: ['Dashboard', 'Sales & Invoices', 'Inventory', 'Reports'],
-  CASHIER: ['Dashboard', 'Cashier & Payments', 'Customers', 'Reports'],
+  SALES_OFFICER: ['Dashboard', 'Sales & Invoices', 'Inventory', 'Reports', 'Feedback & Support'],
+  CASHIER: ['Dashboard', 'Cashier & Payments', 'Customers', 'Reports', 'Feedback & Support'],
   STOCK_MANAGER: [
     'Dashboard',
     'Inventory',
@@ -157,30 +169,42 @@ const roleNavigation: Record<string, string[]> = {
     'Purchasing',
     'Suppliers',
     'Reports',
+    'Feedback & Support',
   ],
   PRODUCTION_MANAGER: ['Dashboard', 'Inventory', 'Production', 'Production Formulas', 'Production History', 'Manufacturing Costs', 'Reports'],
-  QUALITY_CONTROL_OFFICER: ['Dashboard', 'Production', 'Curing & Quality Control', 'Production History', 'Reports'],
-  DISPATCH_OFFICER: ['Dashboard', 'Block Release & Delivery', 'Production History', 'Reports'],
+  QUALITY_CONTROL_OFFICER: ['Dashboard', 'Production', 'Curing & Quality Control', 'Production History', 'Reports', 'Feedback & Support'],
+  DISPATCH_OFFICER: ['Dashboard', 'Block Release & Delivery', 'Production History', 'Reports', 'Feedback & Support'],
   SALES_CASHIER: [
     'Dashboard',
     'Sales & Invoices',
     'Cashier & Payments',
     'Customers',
     'Inventory',
+    'Feedback & Support',
   ],
+  SCHOOL_OWNER: ['Dashboard', 'Students', 'Admissions', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports', 'School Setup', 'User Management', 'Feedback & Support'],
+  HEADMASTER: ['Dashboard', 'Students', 'Admissions', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports', 'School Setup', 'Feedback & Support'],
+  SCHOOL_ADMINISTRATOR: ['Dashboard', 'Students', 'Admissions', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports', 'School Setup', 'User Management', 'Feedback & Support'],
+  TEACHER: ['Dashboard', 'Students', 'Attendance', 'Examinations', 'Timetable', 'Reports', 'Feedback & Support'],
+  ACCOUNTANT: ['Dashboard', 'Students', 'School Fees', 'Reports', 'Feedback & Support'],
+  ADMISSIONS_OFFICER: ['Dashboard', 'Students', 'Admissions', 'Reports', 'Feedback & Support'],
+  EXAMINATION_OFFICER: ['Dashboard', 'Students', 'Examinations', 'Timetable', 'Reports', 'Feedback & Support'],
 };
 const protectedOperationalLabels = new Set([
   ...navItems.map(([, label]) => label),
+  ...schoolNavItems.map(([, label]) => label),
   'Staff Accounts',
   'Dashboard Preferences',
   'Owner Login',
   'Sync Settings',
+  'Feedback & Support',
   'Production',
   'Production Formulas',
   'Curing & Quality Control',
   'Production History',
   'Manufacturing Costs',
   'Block Release & Delivery',
+  'School Setup',
 ]);
 const navigationPermission: Record<string, string | undefined> = {
   'Sales & Invoices': 'sales',
@@ -196,6 +220,13 @@ const navigationPermission: Record<string, string | undefined> = {
   'Production History': 'production_history',
   'Manufacturing Costs': 'manufacturing_costs',
   'Block Release & Delivery': 'block_release',
+  'School Setup': 'school_setup_view',
+  Students: 'students_view',
+  Admissions: 'admissions_view',
+  'School Fees': 'school_fees_view',
+  Attendance: 'attendance_view',
+  Examinations: 'examinations_view',
+  Timetable: 'timetable_view',
 };
 const initialInstallationStatus: InstallationStatus = {
   state: 'DATABASE_NOT_CONFIGURED',
@@ -335,8 +366,9 @@ export function Dashboard() {
     if (required) return branchSession.permissions.includes(required);
     return roleNavigation[branchSession.role]?.includes(label) ?? false;
   };
+  const showSchoolManagement = industryProfile === 'SCHOOL_MANAGEMENT';
   const visibleNav = branchSession
-    ? navItems.filter(([, label]) => hasBranchAccess(label))
+    ? (showSchoolManagement ? schoolNavItems : navItems).filter(([, label]) => hasBranchAccess(label))
     : [];
   const showManufacturing = industryProfile === 'BLOCK_FACTORY_MANUFACTURING';
   const visibleManufacturingNav = branchSession && showManufacturing
@@ -346,7 +378,9 @@ export function Dashboard() {
   // before the first company record is created. After that, Company Setup is
   // owner-authenticated once owner credentials have been configured.
   const setupUnlocked = !!ownerSession || (initialSetupMode && installationStatus?.companyFound === false);
-  const visibleSetup = !branchSession && setupUnlocked ? setupItems : [];
+  const visibleSetup = !branchSession && setupUnlocked
+    ? [...setupItems, ...(showSchoolManagement ? [[GraduationCap, 'School Setup'] as [LucideIcon, string]] : [])]
+    : [];
   const branchSetup =
     branchSession?.role === 'BRANCH_MANAGER'
       ? [[Users, 'Staff Accounts'] as [LucideIcon, string]]
@@ -637,10 +671,12 @@ export function Dashboard() {
           />
         ) : active === 'Dashboard' ? (
           branchSession ? (
-            <DashboardHome session={branchSession} onNavigate={navigate} />
+            showSchoolManagement ? <SchoolDashboardPlaceholder onNavigate={navigate} /> : <DashboardHome session={branchSession} onNavigate={navigate} />
           ) : (
             <DashboardHome />
           )
+        ) : active === 'School Setup' && (branchSession || ownerSession) ? (
+          <SchoolSetupPage session={branchSession} onCancel={() => setActive(branchSession ? 'Dashboard' : 'Business Information')} />
         ) : branchSession && protectedOperationalLabels.has(active) && !hasBranchAccess(active) ? (
           <section className="placeholder-page" role="alert">
             <div className="placeholder-icon"><LockKeyhole /></div>
@@ -661,6 +697,10 @@ export function Dashboard() {
           <CustomersPage session={branchSession} />
         ) : active === 'Reports' && branchSession && hasBranchAccess('Reports') ? (
           <ReportsPage session={branchSession} />
+        ) : active === 'Feedback & Support' && branchSession && hasBranchAccess('Feedback & Support') ? (
+          <FeedbackPage session={branchSession} />
+        ) : active === 'User Management' && branchSession && hasBranchAccess('User Management') ? (
+          <StaffAccountsPage />
         ) : active === 'Production' && branchSession && hasBranchAccess('Production') ? (
           <ProductionPage session={branchSession} mode="dashboard" />
         ) : active === 'Production Formulas' && branchSession && hasBranchAccess('Production Formulas') ? (
@@ -669,6 +709,8 @@ export function Dashboard() {
           <ProductionPage session={branchSession} mode="history" />
         ) : manufacturingNavItems.some(([, label]) => label === active) && branchSession && showManufacturing && hasBranchAccess(active) ? (
           <ManufacturingComingSoonPage label={active} />
+        ) : schoolNavItems.some(([, label]) => label === active) && branchSession && showSchoolManagement && hasBranchAccess(active) ? (
+          <SchoolComingSoonPage label={active} />
         ) : active === 'Sync Settings' && branchSession && branchSession.role === 'BRANCH_MANAGER' ? (
           <SyncSettingsPage session={branchSession} />
         ) : protectedOperationalLabels.has(active) && !branchSession ? (
@@ -730,6 +772,14 @@ export function Dashboard() {
       </main>
     </div>
   );
+}
+
+function SchoolDashboardPlaceholder({ onNavigate }: { onNavigate: (label: string) => void }) {
+  return <section className="placeholder-page school-dashboard-placeholder"><div className="placeholder-icon"><GraduationCap /></div><h2>School Dashboard</h2><p>Complete the School Profile setup to prepare this school workspace. Student, fee, attendance and examination records will be enabled in their approved implementation phases.</p><button className="primary-button" type="button" onClick={() => onNavigate('School Setup')}>Open School Setup</button></section>;
+}
+
+function SchoolComingSoonPage({ label }: { label: string }) {
+  return <section className="placeholder-page school-dashboard-placeholder"><div className="placeholder-icon"><GraduationCap /></div><h2>{label}</h2><p>This School Management module is planned for a later implementation phase. The page is intentionally not connected to mock data.</p><span className="status pending">Coming Soon</span></section>;
 }
 
 function DashboardHome({
