@@ -1813,6 +1813,11 @@ def sync_installation_to_developer_console(company: Company, branch: Optional[Br
     installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=str(company.id), branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
     if not client.installation_key:
         client.enroll(company_identity, branch_identity, installation)
+    # Keep the central registry current after enrollment. School profiles do
+    # not have branches, so branch synchronization remains optional here.
+    client.update_company(company_identity)
+    if branch_identity:
+        client.update_branch(branch_identity)
     client.send_heartbeat(installation)
     client.flush_pending_events()
 
