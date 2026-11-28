@@ -39,7 +39,7 @@ def build_report() -> None:
     story = [
         Paragraph('YenkasaBusinessSuite — School Management', styles['YKTitle']),
         Paragraph('Academic Year &amp; Terms · Phase 1B Validation', styles['Heading2']),
-        Paragraph(f'Validation date: 28 November 2026 · Branch: {branch} · HEAD: {head} (phase changes are currently uncommitted) · Checkpoint: checkpoint/school-management-restart-2026-11-28', styles['YKSmall']),
+        Paragraph(f'Validation date: 28 November 2026 · Branch: {branch} · Implementation commit: {head} · Checkpoint: checkpoint/school-management-restart-2026-11-28', styles['YKSmall']),
         Paragraph('Implementation summary', styles['YKHeading']),
         Paragraph('Implemented the second School Setup step within the dedicated School Management application. The page follows the supplied navy and blue design with academic year records on the left and editable, configurable periods on the right. Schools can create and edit years, choose Terms or Semesters, add as many as twelve periods, set one active year and one current period, and retain older years. The page stays within the six-step School Setup navigation.', styles['YKBody']),
         Paragraph('Backend and database changes', styles['YKHeading']),
