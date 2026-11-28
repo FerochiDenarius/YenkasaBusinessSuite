@@ -83,7 +83,7 @@ ET
 endstream
 endobj
 3 0 obj
-<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
 endobj
 4 0 obj
 << /Length 3440 /Resources << /Font << /F1 1 0 R >> >> >>
@@ -198,16 +198,201 @@ ET
 endstream
 endobj
 5 0 obj
-<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
 endobj
 6 0 obj
-<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+<< /Length 6345 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(Shared SDK integration guide for every BusinessSuite module) Tj
+/F1 8 Tf
+0 -18 Td
+(Required coverage across BusinessSuite) Tj
+0 -10 Td
+(--------------------------------------) Tj
+0 -10 Td
+(* Every BusinessSuite industry/module must provide its own feedback and report/support page) Tj
+0 -10 Td
+(using its own UI: School Management, Block Factory Manufacturing, Agriculture and Farming,) Tj
+0 -10 Td
+(Welding and Metal Fabrication, and Beverage and Water Manufacturing.) Tj
+0 -10 Td
+(* Each page must feed the same Developer Console Feedback & Reports system through) Tj
+0 -10 Td
+(YenkasaTelemetrySDK. Do not create one feedback backend per industry.) Tj
+0 -10 Td
+(* A module-specific page may use different labels, layout and workflows, but it must send) Tj
+0 -10 Td
+(the common category, subject, description, metadata snapshot, attachments and conversation) Tj
+0 -10 Td
+(events.) Tj
+0 -10 Td
+(* The page must be available to authorized authenticated users of that module without) Tj
+0 -10 Td
+(granting access to restricted business operations.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(SDK package and configuration) Tj
+0 -10 Td
+(-----------------------------) Tj
+0 -10 Td
+(* Use the versioned YenkasaTelemetrySDK Python package for FastAPI/local-service) Tj
+0 -10 Td
+(integrations. Do not copy the SDK into an industry folder.) Tj
+0 -10 Td
+(* Configure TelemetryConfig with api_base_url, application_key, application_version,) Tj
+0 -10 Td
+(queue_path, enrollment_token for first enrollment, request timeout and telemetry_enabled.) Tj
+0 -10 Td
+(* Use a separate durable SQLite queue path per installed application. Never use the) Tj
+0 -10 Td
+(business database password or a Supabase service-role key.) Tj
+0 -10 Td
+(* Use a stable application_key such as yenkasa-business-suite, plus the current version and) Tj
+0 -10 Td
+(the selected business/industry profile in company metadata.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(SDK identity models) Tj
+0 -10 Td
+(--------------------) Tj
+0 -10 Td
+(* CompanyIdentity: source_company_id, company_name, country, industry and optional) Tj
+0 -10 Td
+(authorized contact email.) Tj
+0 -10 Td
+(* BranchIdentity: source_branch_id, branch_code, branch_name and location. Branch is) Tj
+0 -10 Td
+(optional for school setups that do not use branch creation.) Tj
+0 -10 Td
+(* InstallationIdentity: permanent installation_id, platform, OS/version, architecture,) Tj
+0 -10 Td
+(hostname, company_id, optional branch_id and activation status.) Tj
+0 -10 Td
+(* FeedbackEvent: title, description, category, severity, reporting user ID/name/role,) Tj
+0 -10 Td
+(application module, application version, installation ID and sanitized device metadata.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Integration sequence) Tj
+0 -10 Td
+(--------------------) Tj
+0 -10 Td
+(* After company or school setup commits locally, call client.enroll\(company,) Tj
+0 -10 Td
+(branch_or_none, installation\) once when no installation credential exists.) Tj
+0 -10 Td
+(* After enrollment, call client.send_heartbeat\(installation\) on startup and at the) Tj
+0 -10 Td
+(configured interval. The SDK stores the installation credential securely.) Tj
+0 -10 Td
+(* On the module feedback page, call client.submit_feedback\(FeedbackEvent\(...\)\); save/queue) Tj
+0 -10 Td
+(locally before attempting network delivery.) Tj
+0 -10 Td
+(* For an approved screenshot, call) Tj
+0 -10 Td
+(client.upload_feedback_attachment\(FeedbackAttachment\(...\)\) using PNG, JPEG or WebP and a) Tj
+0 -10 Td
+(maximum of 5 MB.) Tj
+0 -10 Td
+(* Call client.flush_pending_events\(\) when online and after connectivity returns. It is safe) Tj
+0 -10 Td
+(to retry because event IDs are idempotent.) Tj
+0 -10 Td
+(* For the My Feedback/conversation view, call client.fetch_feedback\(reporting_user_id\),) Tj
+0 -10 Td
+(client.reply_to_feedback\(message\) and client.acknowledge_response\(message_id,) Tj
+0 -10 Td
+(recipient_id\).) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Minimal integration example) Tj
+0 -10 Td
+(---------------------------) Tj
+0 -10 Td
+(* client = TelemetryClient\(TelemetryConfig\(api_base_url=API_URL, application_key=APP_KEY,) Tj
+0 -10 Td
+(application_version=VERSION, queue_path=OUTBOX_PATH, enrollment_token=ENROLLMENT_TOKEN\)\)) Tj
+0 -10 Td
+(* if not client.installation_key: client.enroll\(company_identity, branch_identity_or_none,) Tj
+0 -10 Td
+(installation_identity\)) Tj
+0 -10 Td
+(* event_id = client.submit_feedback\(FeedbackEvent\(title=subject, description=description,) Tj
+0 -10 Td
+(category=category, reporting_user_id=user_id, reporting_user_role=role,) Tj
+0 -10 Td
+(installation_id=installation_id, application_module=module, application_version=VERSION,) Tj
+0 -10 Td
+(device_metadata=safe_snapshot\)\)) Tj
+0 -10 Td
+(* client.flush_pending_events\(\) # network failure leaves the event in the durable queue) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Security and privacy rules) Tj
+0 -10 Td
+(--------------------------) Tj
+0 -10 Td
+(* The central API derives company, branch and installation scope from the installation) Tj
+0 -10 Td
+(credential. Never trust arbitrary company or user IDs from the renderer.) Tj
+0 -10 Td
+(* Customer applications must not connect directly to central PostgreSQL/Supabase tables and) Tj
+0 -10 Td
+(must never ship service-role credentials.) Tj
+0 -10 Td
+(* Never send passwords, database URLs, authentication tokens, payment credentials, complete) Tj
+0 -10 Td
+(customer databases, raw MAC addresses, local IP addresses or unredacted sensitive logs.) Tj
+0 -10 Td
+(* The Developer Console uses database-side authorization. Customer readback is restricted) Tj
+0 -10 Td
+(to the reporting user or explicitly authorized support account.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Integration completion evidence) Tj
+0 -10 Td
+(-------------------------------) Tj
+0 -10 Td
+(* For each module, provide a screenshot of its own feedback page, source/API files, local) Tj
+0 -10 Td
+(queue evidence, successful central report evidence, offline/reconnect evidence and) Tj
+0 -10 Td
+(duplicate-prevention evidence.) Tj
+0 -10 Td
+(* Test at least one report from each BusinessSuite industry and confirm application,) Tj
+0 -10 Td
+(company, user, installation and module metadata in the Developer Console.) Tj
+0 -10 Td
+(* Record unexecuted Windows/macOS/package/cloud tests as pending. Do not claim) Tj
+0 -10 Td
+(synchronization from a UI button or a queued event alone.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+ET
+endstream
 endobj
 7 0 obj
-<< /Type /Catalog /Pages 6 0 R >>
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 595 842] /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 8 0 R >>
 endobj
 xref
-0 8
+0 10
 0000000000 65535 f 
 0000000009 00000 n 
 0000000079 00000 n 
@@ -215,9 +400,11 @@ xref
 0000002508 00000 n 
 0000006039 00000 n 
 0000006126 00000 n 
-0000006189 00000 n 
+0000012562 00000 n 
+0000012649 00000 n 
+0000012718 00000 n 
 trailer
-<< /Size 8 /Root 7 0 R >>
+<< /Size 10 /Root 9 0 R >>
 startxref
-6238
+12767
 %%EOF

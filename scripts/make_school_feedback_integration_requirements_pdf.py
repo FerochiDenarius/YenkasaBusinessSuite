@@ -122,5 +122,50 @@ section(page2, 'Current handoff status', [
     'The BusinessSuite packaged build has an existing SchoolSetupPage import blocker. This document does not authorize changing the school-management folder to hide that blocker.',
 ])
 
-make_pdf(PDF, [page1, page2])
+page3 = ['Shared SDK integration guide for every BusinessSuite module']
+section(page3, 'Required coverage across BusinessSuite', [
+    'Every BusinessSuite industry/module must provide its own feedback and report/support page using its own UI: School Management, Block Factory Manufacturing, Agriculture and Farming, Welding and Metal Fabrication, and Beverage and Water Manufacturing.',
+    'Each page must feed the same Developer Console Feedback & Reports system through YenkasaTelemetrySDK. Do not create one feedback backend per industry.',
+    'A module-specific page may use different labels, layout and workflows, but it must send the common category, subject, description, metadata snapshot, attachments and conversation events.',
+    'The page must be available to authorized authenticated users of that module without granting access to restricted business operations.',
+])
+section(page3, 'SDK package and configuration', [
+    'Use the versioned YenkasaTelemetrySDK Python package for FastAPI/local-service integrations. Do not copy the SDK into an industry folder.',
+    'Configure TelemetryConfig with api_base_url, application_key, application_version, queue_path, enrollment_token for first enrollment, request timeout and telemetry_enabled.',
+    'Use a separate durable SQLite queue path per installed application. Never use the business database password or a Supabase service-role key.',
+    'Use a stable application_key such as yenkasa-business-suite, plus the current version and the selected business/industry profile in company metadata.',
+])
+section(page3, 'SDK identity models', [
+    'CompanyIdentity: source_company_id, company_name, country, industry and optional authorized contact email.',
+    'BranchIdentity: source_branch_id, branch_code, branch_name and location. Branch is optional for school setups that do not use branch creation.',
+    'InstallationIdentity: permanent installation_id, platform, OS/version, architecture, hostname, company_id, optional branch_id and activation status.',
+    'FeedbackEvent: title, description, category, severity, reporting user ID/name/role, application module, application version, installation ID and sanitized device metadata.',
+])
+section(page3, 'Integration sequence', [
+    'After company or school setup commits locally, call client.enroll(company, branch_or_none, installation) once when no installation credential exists.',
+    'After enrollment, call client.send_heartbeat(installation) on startup and at the configured interval. The SDK stores the installation credential securely.',
+    'On the module feedback page, call client.submit_feedback(FeedbackEvent(...)); save/queue locally before attempting network delivery.',
+    'For an approved screenshot, call client.upload_feedback_attachment(FeedbackAttachment(...)) using PNG, JPEG or WebP and a maximum of 5 MB.',
+    'Call client.flush_pending_events() when online and after connectivity returns. It is safe to retry because event IDs are idempotent.',
+    'For the My Feedback/conversation view, call client.fetch_feedback(reporting_user_id), client.reply_to_feedback(message) and client.acknowledge_response(message_id, recipient_id).',
+])
+section(page3, 'Minimal integration example', [
+    'client = TelemetryClient(TelemetryConfig(api_base_url=API_URL, application_key=APP_KEY, application_version=VERSION, queue_path=OUTBOX_PATH, enrollment_token=ENROLLMENT_TOKEN))',
+    'if not client.installation_key: client.enroll(company_identity, branch_identity_or_none, installation_identity)',
+    'event_id = client.submit_feedback(FeedbackEvent(title=subject, description=description, category=category, reporting_user_id=user_id, reporting_user_role=role, installation_id=installation_id, application_module=module, application_version=VERSION, device_metadata=safe_snapshot))',
+    'client.flush_pending_events()  # network failure leaves the event in the durable queue',
+])
+section(page3, 'Security and privacy rules', [
+    'The central API derives company, branch and installation scope from the installation credential. Never trust arbitrary company or user IDs from the renderer.',
+    'Customer applications must not connect directly to central PostgreSQL/Supabase tables and must never ship service-role credentials.',
+    'Never send passwords, database URLs, authentication tokens, payment credentials, complete customer databases, raw MAC addresses, local IP addresses or unredacted sensitive logs.',
+    'The Developer Console uses database-side authorization. Customer readback is restricted to the reporting user or explicitly authorized support account.',
+])
+section(page3, 'Integration completion evidence', [
+    'For each module, provide a screenshot of its own feedback page, source/API files, local queue evidence, successful central report evidence, offline/reconnect evidence and duplicate-prevention evidence.',
+    'Test at least one report from each BusinessSuite industry and confirm application, company, user, installation and module metadata in the Developer Console.',
+    'Record unexecuted Windows/macOS/package/cloud tests as pending. Do not claim synchronization from a UI button or a queued event alone.',
+])
+
+make_pdf(PDF, [page1, page2, page3])
 print(PDF)
