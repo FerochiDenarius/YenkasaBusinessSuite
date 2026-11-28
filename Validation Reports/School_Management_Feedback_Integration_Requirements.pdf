@@ -1,0 +1,223 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2251 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(YenkasaBusinessSuite - School Management Feedback Integration) Tj
+/F1 8 Tf
+0 -18 Td
+(Scope and non-negotiable boundary) Tj
+0 -10 Td
+(---------------------------------) Tj
+0 -10 Td
+(* School Management keeps its own UI and navigation. Do not reuse or import the) Tj
+0 -10 Td
+(manufacturing/business FeedbackPage.tsx into the school UI.) Tj
+0 -10 Td
+(* Do not edit, move, delete or redesign anything inside SchoolManagementSystem/ for this) Tj
+0 -10 Td
+(integration.) Tj
+0 -10 Td
+(* Share only YenkasaTelemetrySDK, the central registration/feedback API, secure) Tj
+0 -10 Td
+(installation credentials, the durable offline queue and privacy rules.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Current shared backend behavior) Tj
+0 -10 Td
+(-------------------------------) Tj
+0 -10 Td
+(* Company setup calls the shared registration helper after the existing company transaction) Tj
+0 -10 Td
+(commits.) Tj
+0 -10 Td
+(* School profile completion calls the same helper after the existing school profile) Tj
+0 -10 Td
+(transaction commits.) Tj
+0 -10 Td
+(* The calls are non-blocking. If the Developer Console is unavailable, school setup still) Tj
+0 -10 Td
+(succeeds and telemetry remains queued locally.) Tj
+0 -10 Td
+(* School setup does not assume branch creation. Branch is optional for enrollment and) Tj
+0 -10 Td
+(remains null until a valid association exists.) Tj
+0 -10 Td
+(* Device activation and role authorization remain unchanged; telemetry never bypasses them.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Data flow) Tj
+0 -10 Td
+(--------------------) Tj
+0 -10 Td
+(* School setup -> local SQLite company/profile -> stable installation UUID -> SDK ->) Tj
+0 -10 Td
+(durable outbox -> central API -> Developer Console.) Tj
+0 -10 Td
+(* The Developer Console never connects directly to the school database.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Central API contract) Tj
+0 -10 Td
+(--------------------) Tj
+0 -10 Td
+(* POST /v1/enrollment: create/find central company and installation; branch is optional.) Tj
+0 -10 Td
+(* POST /v1/telemetry: heartbeat, installation metadata and future registration events.) Tj
+0 -10 Td
+(* POST /v1/feedback: submit or read feedback using the installation credential and) Tj
+0 -10 Td
+(user-scoped authorization.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Length 3440 /Resources << /Font << /F1 1 0 R >> >> >>
+stream
+BT
+/F1 15 Tf
+36 806 Td
+(School UI handoff and validation requirements) Tj
+/F1 8 Tf
+0 -18 Td
+(School-specific UI requirements) Tj
+0 -10 Td
+(-------------------------------) Tj
+0 -10 Td
+(* Use the existing school visual language, layout, navigation and responsive behavior.) Tj
+0 -10 Td
+(* Provide the school team own Feedback/Support entry point wherever the school UI places) Tj
+0 -10 Td
+(support tools.) Tj
+0 -10 Td
+(* Capture category, subject, description, optional screenshot and steps to reproduce.) Tj
+0 -10 Td
+(* Show read-only school name, company ID, signed-in user/role, installation UUID, device,) Tj
+0 -10 Td
+(operating system and app version.) Tj
+0 -10 Td
+(* Provide a school-specific My Feedback/conversation view if that is part of the school) Tj
+0 -10 Td
+(design; use the shared SDK/API rather than a second backend.) Tj
+0 -10 Td
+(* Never display or transmit internal developer notes, credentials, tokens, payment data,) Tj
+0 -10 Td
+(complete databases, raw MAC addresses or local IP addresses.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Offline and synchronization) Tj
+0 -10 Td
+(---------------------------) Tj
+0 -10 Td
+(* Save reports locally first and assign a permanent report UUID.) Tj
+0 -10 Td
+(* Queue reports in the existing SDK outbox; internet access must not be required to finish) Tj
+0 -10 Td
+(school work.) Tj
+0 -10 Td
+(* Retry with exponential backoff and idempotency. A lost response must not create) Tj
+0 -10 Td
+(duplicates.) Tj
+0 -10 Td
+(* After reconnection, flush the queue and show the central report reference and) Tj
+0 -10 Td
+(synchronization state.) Tj
+0 -10 Td
+(* Read responses and status changes only for the authorized reporting user or support) Tj
+0 -10 Td
+(account.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Acceptance checklist) Tj
+0 -10 Td
+(--------------------) Tj
+0 -10 Td
+(* SCH-01: School UI is separate from BusinessSuite UI; provide screenshot and route/source) Tj
+0 -10 Td
+(evidence.) Tj
+0 -10 Td
+(* SCH-02: New school/company setup queues central enrollment; show local outbox and central) Tj
+0 -10 Td
+(company/installation records.) Tj
+0 -10 Td
+(* SCH-03: School setup succeeds while central service is offline; show saved school record) Tj
+0 -10 Td
+(and pending queue row.) Tj
+0 -10 Td
+(* SCH-04: Reconnection flushes enrollment without duplicates across repeated launches.) Tj
+0 -10 Td
+(* SCH-05: Feedback contains correct school, user, device and application metadata snapshot.) Tj
+0 -10 Td
+(* SCH-06: Cross-user and cross-company report reads are rejected.) Tj
+0 -10 Td
+(* SCH-07: Private attachments enforce image type and size limits.) Tj
+0 -10 Td
+(* SCH-08: Queue survives restart and lost responses remain idempotent.) Tj
+0 -10 Td
+(* SCH-09: Actual school packaged build is tested on each available OS.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+(Current handoff status) Tj
+0 -10 Td
+(----------------------) Tj
+0 -10 Td
+(* Central registration API is deployed with rate limiting, idempotency checks, private) Tj
+0 -10 Td
+(attachment storage and heartbeat metadata updates.) Tj
+0 -10 Td
+(* BusinessSuite shared service contains non-blocking company and school-profile enrollment) Tj
+0 -10 Td
+(hooks.) Tj
+0 -10 Td
+(* School-specific UI remains a separate implementation responsibility.) Tj
+0 -10 Td
+(* The BusinessSuite packaged build has an existing SchoolSetupPage import blocker. This) Tj
+0 -10 Td
+(document does not authorize changing the school-management folder to hide that blocker.) Tj
+0 -10 Td
+() Tj
+0 -10 Td
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000002421 00000 n 
+0000002508 00000 n 
+0000006039 00000 n 
+0000006126 00000 n 
+0000006189 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+6238
+%%EOF
