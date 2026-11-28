@@ -1208,7 +1208,14 @@ def save_company(payload: CompanyPayload, request: Request) -> dict:
             raise HTTPException(422, 'Select a supported business industry')
         company.registered_name = payload.registeredName.strip(); company.trading_name = payload.tradingName.strip(); company.category = payload.category; company.email = str(payload.email); company.phone = payload.phone; company.country = payload.country; company.address = payload.address; company.currency = payload.currency; company.timezone = payload.timezone; company.brand_color = payload.brandColor; company.industry_profile = payload.industryProfile
         company.tagline = payload.tagline; company.logo_ref = payload.logoRef; company.secondary_color = payload.secondaryColor; company.accent_color = payload.accentColor; company.show_logo_receipts = payload.showLogoReceipts; company.show_logo_invoices = payload.showLogoInvoices; company.use_brand_colours = payload.useBrandColours; company.ui_theme = payload.uiTheme; company.ui_font_scale = payload.uiFontScale; company.ui_icon_scale = payload.uiIconScale; company.ui_control_scale = payload.uiControlScale; company.document_templates_json = json.dumps(payload.documentTemplates)
-        session.commit(); session.refresh(company); return to_payload(company)
+        installation_id = get_installation_id(session)
+        session.commit(); session.refresh(company)
+        try:
+            info = detect_device_information(settings.yenkasa_app_version, installation_id)
+            sync_installation_to_developer_console(company, None, info)
+        except Exception as error:
+            print(f'[telemetry] company registration deferred: {type(error).__name__}')
+        return to_payload(company)
 
 SCHOOL_SETUP_STEPS = [
     ('SCHOOL_PROFILE', 'School Profile'),
@@ -1321,7 +1328,13 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
         enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='school_profile', entity_id=profile.id, operation='UPSERT', payload=result, idempotency_key=f'school-profile:{profile.id}:{profile.updated_at}')
         enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='school_setup_progress', entity_id=progress.id, operation='UPSERT', payload={'companyId': company_id, 'stepKey': progress.step_key, 'status': progress.status, 'completedAt': progress.completed_at, 'updatedAt': progress.updated_at}, idempotency_key=f'school-setup-progress:{company_id}:{progress.step_key}:{progress.updated_at}')
         session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id, actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_profile_saved', target_user_id=profile.id, created_at=now))
+        installation_id = get_installation_id(session)
         session.commit()
+        try:
+            info = detect_device_information(settings.yenkasa_app_version, installation_id)
+            sync_installation_to_developer_console(company, None, info)
+        except Exception as error:
+            print(f'[telemetry] school registration deferred: {type(error).__name__}')
         return {'profile': result, 'progress': school_setup_progress_payload(session, company_id), 'canCompleteProfile': True}
 
 def parse_academic_date(value: str, label: str) -> date:
@@ -1785,7 +1798,7 @@ def get_installation_id(session: Session) -> str:
         session.flush()
     return identity.installation_id
 
-def sync_installation_to_developer_console(company: Company, branch: Branch, info) -> None:
+def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info) -> None:
     if os.getenv('PYTEST_CURRENT_TEST'):
         return
     api_url = (settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip()
@@ -1794,10 +1807,10 @@ def sync_installation_to_developer_console(company: Company, branch: Branch, inf
         return
     data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
     client = TelemetryClient(TelemetryConfig(api_base_url=api_url, application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite', enrollment_token=enrollment_token))
-    company_identity = CompanyIdentity(source_company_id=str(company.id), company_name=company.trading_name or company.registered_name, country=company.country, industry=company.category, contact_email=company.email)
-    branch_identity = BranchIdentity(source_branch_id=branch.id, branch_code=branch.code, branch_name=branch.name, location=branch.location)
+    company_identity = CompanyIdentity(source_company_id=str(company.id), company_name=company.trading_name or company.registered_name, country=company.country, industry=company.industry_profile or company.category, contact_email=company.email)
+    branch_identity = BranchIdentity(source_branch_id=branch.id, branch_code=branch.code, branch_name=branch.name, location=branch.location) if branch else None
     platform_name = 'macos' if info.operating_system.lower() in {'darwin', 'macos'} else 'windows' if info.operating_system.lower().startswith('win') else info.operating_system.lower()
-    installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=str(company.id), branch_id=branch.id, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
+    installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=str(company.id), branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
     if not client.installation_key:
         client.enroll(company_identity, branch_identity, installation)
     client.send_heartbeat(installation)
