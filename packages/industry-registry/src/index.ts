@@ -1,0 +1,76 @@
+export type IndustryId =
+  | 'SCHOOL_MANAGEMENT'
+  | 'BLOCK_FACTORY_MANUFACTURING'
+  | 'AGRICULTURE_FARMING_STOCK'
+  | 'BEVERAGE_WATER_MANUFACTURING';
+
+export type IndustryPackageManifest = {
+  industryId: IndustryId;
+  packageName: string;
+  packageVersion: string;
+  minimumCoreVersion: string;
+  supportedOperatingSystems: Array<'windows' | 'macos'>;
+  downloadUrl: string | null;
+  packageSizeBytes: number | null;
+  sha256: string | null;
+  signature: { algorithm: 'Ed25519'; value: string | null; publicKeyId: string | null };
+  requiredDependencies: string[];
+  databaseMigrationVersion: string;
+  frontendEntryPoint: string;
+  backendEntryPoint: string;
+  localDevelopmentSource: string | null;
+  releaseStatus: 'LOCAL_SOURCE' | 'COMING_SOON' | 'NOT_PUBLISHED';
+};
+
+/**
+ * Registry metadata shared by the launcher and release tooling. Release URLs,
+ * checksums and signatures remain null until a trusted release is published;
+ * the development loader resolves supported packages from this repository.
+ */
+export const industryPackageCatalog: IndustryPackageManifest[] = [
+  {
+    industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.0',
+    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
+    requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'],
+    databaseMigrationVersion: '0008_school_management_setup',
+    frontendEntryPoint: 'apps/desktop/src/industries/school-management/index.ts',
+    backendEntryPoint: 'services/local-api/app/main.py',
+    localDevelopmentSource: 'apps/desktop/src/industries/school-management', releaseStatus: 'LOCAL_SOURCE',
+  },
+  {
+    industryId: 'BLOCK_FACTORY_MANUFACTURING', packageName: 'block-factory', packageVersion: '0.1.0',
+    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
+    requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'],
+    databaseMigrationVersion: '0007_manufacturing_engine',
+    frontendEntryPoint: 'apps/desktop/src/renderer/Dashboard.tsx',
+    backendEntryPoint: 'services/local-api/app/main.py',
+    localDevelopmentSource: 'apps/desktop/src/renderer', releaseStatus: 'LOCAL_SOURCE',
+  },
+  {
+    industryId: 'AGRICULTURE_FARMING_STOCK', packageName: 'farm-management', packageVersion: '0.1.0',
+    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
+    requiredDependencies: [], databaseMigrationVersion: '', frontendEntryPoint: '', backendEntryPoint: '',
+    localDevelopmentSource: null, releaseStatus: 'COMING_SOON',
+  },
+  {
+    industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', packageVersion: '0.1.0',
+    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
+    requiredDependencies: [], databaseMigrationVersion: '', frontendEntryPoint: '', backendEntryPoint: '',
+    localDevelopmentSource: null, releaseStatus: 'COMING_SOON',
+  },
+];
+
+export function resolveIndustryPackage(manifest: IndustryPackageManifest, mode: 'development' | 'production') {
+  if (manifest.releaseStatus === 'COMING_SOON') return { status: 'COMING_SOON' as const, sourcePath: null };
+  if (mode === 'development' && manifest.localDevelopmentSource) {
+    return { status: 'AVAILABLE_LOCALLY' as const, sourcePath: manifest.localDevelopmentSource };
+  }
+  if (manifest.downloadUrl && manifest.sha256 && manifest.signature.value && manifest.signature.publicKeyId) {
+    return { status: 'DOWNLOAD_REQUIRED' as const, sourcePath: manifest.downloadUrl };
+  }
+  return { status: 'NOT_PUBLISHED' as const, sourcePath: null };
+}

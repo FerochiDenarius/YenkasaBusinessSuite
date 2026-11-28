@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 from urllib.parse import quote, urlsplit, urlunsplit
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import String, Text, create_engine, delete, select, inspect, text, or_
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,6 +29,8 @@ from yenkasa_telemetry import (
     TelemetryClient,
     TelemetryConfig,
     FeedbackEvent,
+    FeedbackMessage,
+    FeedbackAttachment,
     detect_device_information,
 )
 
@@ -175,6 +177,13 @@ class Company(Base):
     document_templates_json: Mapped[str] = mapped_column(Text, default='{}')
     industry_profile: Mapped[str] = mapped_column(String(60), default='BLOCK_FACTORY_MANUFACTURING')
 
+class IndustrySelection(Base):
+    """Industry choice for a new installation, persisted before organization setup."""
+    __tablename__ = 'industry_selections'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    industry_profile: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    selected_at: Mapped[str] = mapped_column(String(40), default='')
+
 class SchoolProfile(Base):
     __tablename__ = 'school_profiles'
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -203,6 +212,34 @@ class SchoolSetupProgress(Base):
     status: Mapped[str] = mapped_column(String(30), default='NOT_STARTED')
     completed_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
+
+class AcademicYear(Base):
+    __tablename__ = 'academic_years'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    start_date: Mapped[str] = mapped_column(String(10))
+    end_date: Mapped[str] = mapped_column(String(10))
+    period_type: Mapped[str] = mapped_column(String(20), default='TERMS')
+    active: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    updated_at: Mapped[str] = mapped_column(String(40), default='')
+    __table_args__ = (UniqueConstraint('company_id', 'name', name='uq_academic_year_company_name'),)
+
+class AcademicTerm(Base):
+    __tablename__ = 'academic_terms'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    academic_year_id: Mapped[str] = mapped_column(ForeignKey('academic_years.id'), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    start_date: Mapped[str] = mapped_column(String(10))
+    end_date: Mapped[str] = mapped_column(String(10))
+    sort_order: Mapped[int] = mapped_column(default=0)
+    active: Mapped[bool] = mapped_column(default=True)
+    is_current: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    updated_at: Mapped[str] = mapped_column(String(40), default='')
+    __table_args__ = (UniqueConstraint('academic_year_id', 'name', name='uq_academic_term_year_name'),)
 
 class Owner(Base):
     __tablename__ = 'owners'
@@ -628,6 +665,9 @@ class CompanyPayload(BaseModel):
     industryProfile: str = 'BLOCK_FACTORY_MANUFACTURING'
     documentTemplates: dict = {}
 
+class IndustrySelectionPayload(BaseModel):
+    industryProfile: str
+
 class SchoolProfilePayload(BaseModel):
     schoolName: str
     schoolType: str
@@ -641,6 +681,21 @@ class SchoolProfilePayload(BaseModel):
     telephone: str = ''
     email: str = ''
     logoRef: str = ''
+
+class AcademicTermPayload(BaseModel):
+    id: str = ''
+    name: str
+    startDate: str
+    endDate: str
+    isCurrent: bool = False
+
+class AcademicYearPayload(BaseModel):
+    name: str
+    startDate: str
+    endDate: str
+    periodType: str
+    periods: list[AcademicTermPayload]
+    isActive: bool = False
 
 class OwnerPayload(BaseModel):
     fullName: str
@@ -763,6 +818,14 @@ class FeedbackPayload(BaseModel):
     description: str
     severity: str = 'LOW'
     module: str = ''
+    attachmentName: str = ''
+    attachmentType: str = ''
+    attachmentData: str = ''
+
+class FeedbackReplyPayload(BaseModel):
+    branchId: str
+    reportId: str
+    message: str
 
 class SaleItemPayload(BaseModel):
     sku: str
@@ -1088,6 +1151,45 @@ def get_company() -> Optional[dict]:
         if company is None: return None
         return to_payload(company)
 
+@app.get('/api/industry/selection')
+def get_industry_selection() -> dict:
+    """Return the organization industry, or the persisted first-run choice."""
+    with Session(engine) as session:
+        company = session.scalar(select(Company).order_by(Company.id))
+        selected = session.scalar(select(IndustrySelection).order_by(IndustrySelection.id))
+        profile = company.industry_profile if company is not None else (selected.industry_profile if selected is not None else '')
+        return {'industryProfile': profile, 'organizationConfigured': company is not None}
+
+@app.put('/api/industry/selection')
+def save_industry_selection(payload: IndustrySelectionPayload, request: Request) -> dict:
+    profile = payload.industryProfile.strip().upper()
+    selectable = {'BLOCK_FACTORY_MANUFACTURING', 'SCHOOL_MANAGEMENT'}
+    if profile not in selectable:
+        raise HTTPException(422, 'Choose an available industry package')
+    with Session(engine) as session:
+        company = session.scalar(select(Company).order_by(Company.id))
+        if company is not None:
+            if company.industry_profile != profile:
+                raise HTTPException(409, 'This organization is registered to a different industry. Create a separate organization to use another industry.')
+            return {'industryProfile': company.industry_profile, 'organizationConfigured': True}
+        require_hq(request, allow_initial_setup=True)
+        selected = session.scalar(select(IndustrySelection).order_by(IndustrySelection.id))
+        if selected is not None and selected.industry_profile != profile:
+            raise HTTPException(409, 'An industry has already been selected for this installation.')
+        if selected is None:
+            selected = IndustrySelection(industry_profile=profile, selected_at=now_iso())
+            session.add(selected)
+        company = Company(
+            registered_name='School profile pending' if profile == 'SCHOOL_MANAGEMENT' else 'Business profile pending',
+            trading_name='School' if profile == 'SCHOOL_MANAGEMENT' else 'Business',
+            category='Education' if profile == 'SCHOOL_MANAGEMENT' else 'Building Materials',
+            email='', phone='', country='Ghana', address='', currency='GHS', timezone='Africa/Accra',
+            brand_color='#123B70' if profile == 'SCHOOL_MANAGEMENT' else '#0B9438', industry_profile=profile,
+        )
+        session.add(company)
+        session.commit()
+        return {'industryProfile': profile, 'organizationConfigured': False}
+
 @app.put('/api/company')
 def save_company(payload: CompanyPayload, request: Request) -> dict:
     require_hq(request, allow_initial_setup=True)
@@ -1206,6 +1308,9 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
             session.add(profile)
         profile.school_name = payload.schoolName.strip(); profile.school_type = payload.schoolType.strip().upper(); profile.school_levels_json = json.dumps(levels); profile.registration_number = payload.registrationNumber.strip(); profile.motto = payload.motto.strip(); profile.country = payload.country.strip(); profile.region = payload.region.strip(); profile.district = payload.district.strip(); profile.address = payload.address.strip(); profile.telephone = payload.telephone.strip(); profile.email = payload.email.strip(); profile.logo_ref = payload.logoRef; profile.setup_status = 'IN_PROGRESS'; profile.updated_at = now
         company.logo_ref = payload.logoRef
+        company.registered_name = payload.schoolName.strip(); company.trading_name = payload.schoolName.strip()
+        company.category = 'Education'; company.email = payload.email.strip(); company.phone = payload.telephone.strip()
+        company.country = payload.country.strip(); company.address = payload.address.strip(); company.industry_profile = 'SCHOOL_MANAGEMENT'
         progress = session.scalar(select(SchoolSetupProgress).where(SchoolSetupProgress.company_id == company_id, SchoolSetupProgress.step_key == 'SCHOOL_PROFILE'))
         if progress is None:
             progress = SchoolSetupProgress(id=str(uuid4()), company_id=company_id, step_key='SCHOOL_PROFILE')
@@ -1218,6 +1323,161 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
         session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id, actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_profile_saved', target_user_id=profile.id, created_at=now))
         session.commit()
         return {'profile': result, 'progress': school_setup_progress_payload(session, company_id), 'canCompleteProfile': True}
+
+def parse_academic_date(value: str, label: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise HTTPException(422, f'{label} must be a valid calendar date') from None
+
+def validate_academic_year_payload(payload: AcademicYearPayload, company_id: int, session: Session, year_id: str = '') -> tuple[date, date, list[tuple[AcademicTermPayload, date, date]]]:
+    name = payload.name.strip()
+    if not name or len(name) > 80:
+        raise HTTPException(422, 'Academic year name is required and must be 80 characters or fewer')
+    if payload.periodType not in {'TERMS', 'SEMESTERS'}:
+        raise HTTPException(422, 'Choose Terms or Semesters as the academic period structure')
+    if not payload.periods or len(payload.periods) > 12:
+        raise HTTPException(422, 'Add between 1 and 12 academic periods')
+    start = parse_academic_date(payload.startDate, 'Academic year start date')
+    end = parse_academic_date(payload.endDate, 'Academic year end date')
+    if start > end:
+        raise HTTPException(422, 'Academic year start date must be on or before the end date')
+    duplicate = session.scalar(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.name.ilike(name), AcademicYear.id != (year_id or '__new__')))
+    if duplicate is not None:
+        raise HTTPException(409, 'An academic year with this name already exists')
+    years = session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.id != (year_id or '__new__'))).all()
+    for existing in years:
+        existing_start = parse_academic_date(existing.start_date, 'Saved academic year start date')
+        existing_end = parse_academic_date(existing.end_date, 'Saved academic year end date')
+        if start <= existing_end and end >= existing_start:
+            raise HTTPException(409, f'This date range overlaps academic year {existing.name}')
+    seen_names: set[str] = set()
+    normalized: list[tuple[AcademicTermPayload, date, date]] = []
+    for period in payload.periods:
+        period_name = period.name.strip()
+        if not period_name or len(period_name) > 80 or period_name.casefold() in seen_names:
+            raise HTTPException(422, 'Academic period names must be present and unique')
+        seen_names.add(period_name.casefold())
+        period_start = parse_academic_date(period.startDate, f'{period_name} start date')
+        period_end = parse_academic_date(period.endDate, f'{period_name} end date')
+        if period_start > period_end:
+            raise HTTPException(422, f'{period_name} start date must be on or before its end date')
+        if period_start < start or period_end > end:
+            raise HTTPException(422, f'{period_name} dates must fall within the academic year')
+        normalized.append((period, period_start, period_end))
+    normalized.sort(key=lambda entry: entry[1])
+    for previous, current in zip(normalized, normalized[1:]):
+        if current[1] <= previous[2]:
+            raise HTTPException(422, f'{current[0].name.strip()} overlaps {previous[0].name.strip()}')
+    if payload.isActive and sum(1 for period, _, _ in normalized if period.isCurrent) != 1:
+        raise HTTPException(422, 'Set exactly one academic period as current before activating this year')
+    if not payload.isActive and any(period.isCurrent for period, _, _ in normalized):
+        raise HTTPException(422, 'A current academic period can only belong to the active academic year')
+    return start, end, normalized
+
+def academic_term_payload(term: AcademicTerm) -> dict:
+    return {'id': term.id, 'name': term.name, 'startDate': term.start_date, 'endDate': term.end_date, 'sortOrder': term.sort_order, 'active': term.active, 'isCurrent': term.is_current}
+
+def academic_year_payload(session: Session, year: AcademicYear) -> dict:
+    periods = session.scalars(select(AcademicTerm).where(AcademicTerm.company_id == year.company_id, AcademicTerm.academic_year_id == year.id).order_by(AcademicTerm.sort_order, AcademicTerm.start_date)).all()
+    return {'id': year.id, 'companyId': year.company_id, 'name': year.name, 'startDate': year.start_date, 'endDate': year.end_date, 'periodType': year.period_type, 'isActive': year.active, 'periods': [academic_term_payload(period) for period in periods], 'createdAt': year.created_at, 'updatedAt': year.updated_at}
+
+def upsert_school_progress(session: Session, company_id: int, step_key: str, now: str, branch_id: str = '') -> None:
+    progress = session.scalar(select(SchoolSetupProgress).where(SchoolSetupProgress.company_id == company_id, SchoolSetupProgress.step_key == step_key))
+    if progress is None:
+        progress = SchoolSetupProgress(id=str(uuid4()), company_id=company_id, step_key=step_key)
+        session.add(progress)
+    progress.status = 'COMPLETED'; progress.completed_at = now; progress.updated_at = now
+    session.flush()
+    enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='school_setup_progress', entity_id=progress.id, operation='UPSERT', payload={'companyId': company_id, 'stepKey': step_key, 'status': progress.status, 'completedAt': progress.completed_at, 'updatedAt': progress.updated_at}, idempotency_key=f'school-setup-progress:{company_id}:{step_key}:{now}')
+
+@app.get('/api/school/academic-years')
+def get_academic_years(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'Academic year setup is only available for School Management')
+        profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+        if profile is None:
+            raise HTTPException(409, 'Complete School Profile before configuring academic years')
+        years = session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id).order_by(AcademicYear.start_date.desc(), AcademicYear.name)).all()
+        active_year = next((year for year in years if year.active), None)
+        active_period = None
+        if active_year is not None:
+            active_period = session.scalar(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == active_year.id, AcademicTerm.active == True, AcademicTerm.is_current == True))
+        return {'academicYears': [academic_year_payload(session, year) for year in years], 'activeAcademicYearId': active_year.id if active_year else '', 'activeAcademicPeriodId': active_period.id if active_period else '', 'canComplete': active_year is not None and active_period is not None}
+
+def save_academic_year_record(payload: AcademicYearPayload, request: Request, year_id: str = '') -> dict:
+    company_id, branch_id = require_school_setup_access(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'Academic year setup is only available for School Management')
+        if session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id)) is None:
+            raise HTTPException(409, 'Complete School Profile before configuring academic years')
+        _, _, normalized = validate_academic_year_payload(payload, company_id, session, year_id)
+        now = now_iso()
+        year = session.scalar(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.id == year_id)) if year_id else None
+        if year_id and year is None:
+            raise HTTPException(404, 'Academic year not found')
+        if year is None:
+            year = AcademicYear(id=str(uuid4()), company_id=company_id, created_at=now)
+            session.add(year)
+        year.name = payload.name.strip(); year.start_date = payload.startDate; year.end_date = payload.endDate; year.period_type = payload.periodType; year.active = payload.isActive; year.updated_at = now
+        if payload.isActive:
+            for previous_year in session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.id != year.id)).all():
+                previous_year.active = False; previous_year.updated_at = now
+                for period in session.scalars(select(AcademicTerm).where(AcademicTerm.academic_year_id == previous_year.id, AcademicTerm.is_current == True)).all():
+                    period.is_current = False; period.updated_at = now
+        existing_periods = session.scalars(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == year.id)).all()
+        by_id = {period.id: period for period in existing_periods}
+        by_name = {period.name.casefold(): period for period in existing_periods}
+        retained: set[str] = set()
+        for order, (period_payload, _, _) in enumerate(normalized, 1):
+            period = by_id.get(period_payload.id) if period_payload.id else by_name.get(period_payload.name.strip().casefold())
+            if period_payload.id and period is None:
+                raise HTTPException(404, 'Academic period does not belong to this academic year')
+            if period is None:
+                period = AcademicTerm(id=str(uuid4()), company_id=company_id, academic_year_id=year.id, created_at=now)
+                session.add(period)
+            period.name = period_payload.name.strip(); period.start_date = period_payload.startDate; period.end_date = period_payload.endDate
+            period.sort_order = order; period.active = True; period.is_current = bool(payload.isActive and period_payload.isCurrent); period.updated_at = now
+            retained.add(period.id)
+        for period in existing_periods:
+            if period.id not in retained:
+                period.active = False; period.is_current = False; period.updated_at = now
+        session.flush()
+        year_data = academic_year_payload(session, year)
+        enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='academic_year', entity_id=year.id, operation='UPSERT', payload=year_data, idempotency_key=f'academic-year:{year.id}:{now}')
+        for period in session.scalars(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == year.id)).all():
+            period_data = {'id': period.id, 'companyId': company_id, 'academicYearId': year.id, 'name': period.name, 'startDate': period.start_date, 'endDate': period.end_date, 'sortOrder': period.sort_order, 'active': period.active, 'isCurrent': period.is_current, 'updatedAt': period.updated_at}
+            enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='academic_term', entity_id=period.id, operation='UPSERT', payload=period_data, idempotency_key=f'academic-term:{period.id}:{now}')
+        years = session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id)).all()
+        # Requeue all tenant academic records so switching the active year and period
+        # synchronizes the deactivated history as well as the newly active records.
+        for saved_year in years:
+            saved_year_data = academic_year_payload(session, saved_year)
+            enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='academic_year', entity_id=saved_year.id, operation='UPSERT', payload=saved_year_data, idempotency_key=f'academic-year:{saved_year.id}:{now}')
+            saved_periods = session.scalars(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == saved_year.id)).all()
+            for saved_period in saved_periods:
+                period_data = {'id': saved_period.id, 'companyId': company_id, 'academicYearId': saved_year.id, 'name': saved_period.name, 'startDate': saved_period.start_date, 'endDate': saved_period.end_date, 'sortOrder': saved_period.sort_order, 'active': saved_period.active, 'isCurrent': saved_period.is_current, 'updatedAt': saved_period.updated_at}
+                enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='academic_term', entity_id=saved_period.id, operation='UPSERT', payload=period_data, idempotency_key=f'academic-term:{saved_period.id}:{now}')
+        active_year = next((item for item in years if item.active), None)
+        active_period = session.scalar(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == active_year.id, AcademicTerm.active == True, AcademicTerm.is_current == True)) if active_year else None
+        if active_year and active_period:
+            upsert_school_progress(session, company_id, 'ACADEMIC_YEAR_TERMS', now, branch_id)
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id, actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='academic_year_saved', target_user_id=year.id, created_at=now))
+        session.commit()
+        return {'academicYear': academic_year_payload(session, year), 'academicYears': [academic_year_payload(session, item) for item in session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id).order_by(AcademicYear.start_date.desc())).all()], 'activeAcademicYearId': active_year.id if active_year else '', 'activeAcademicPeriodId': active_period.id if active_period else '', 'canComplete': active_year is not None and active_period is not None, 'progress': school_setup_progress_payload(session, company_id)}
+
+@app.post('/api/school/academic-years')
+def create_academic_year(payload: AcademicYearPayload, request: Request) -> dict:
+    return save_academic_year_record(payload, request)
+
+@app.put('/api/school/academic-years/{year_id}')
+def update_academic_year(year_id: str, payload: AcademicYearPayload, request: Request) -> dict:
+    return save_academic_year_record(payload, request, year_id)
 
 @app.get('/api/owner')
 def get_owner(request: Request) -> Optional[dict]:
@@ -1463,7 +1723,7 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
             message = 'No central synchronization service is configured; local data remains safe in SQLite.'
         else:
             cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
-            school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(['school_profile', 'school_setup_progress']))).all()
+            school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(['school_profile', 'academic_year', 'academic_term', 'school_setup_progress']))).all()
             if not school_entries:
                 status.sync_state = 'CLOUD_READY'
                 status.last_error = ''
@@ -1599,6 +1859,34 @@ def update_device(device_id: str, payload: dict, request: Request) -> dict:
         device.active = bool(payload['active']); session.commit(); session.refresh(device)
         branch = session.get(Branch, device.branch_id); return to_device_payload(device, branch.name if branch else 'Unknown branch')
 
+def telemetry_feedback_client(info) -> TelemetryClient:
+    data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
+    return TelemetryClient(TelemetryConfig(api_base_url=(settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip(), application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite'))
+
+@app.get('/api/feedback')
+def list_feedback(request: Request) -> dict:
+    actor = require_actor(request, BRANCH_ROLES, request.headers.get('X-Branch-Id', ''))
+    with Session(engine) as session:
+        info = detect_device_information(settings.yenkasa_app_version, get_installation_id(session))
+    try:
+        return telemetry_feedback_client(info).fetch_feedback(actor.id)
+    except Exception:
+        return {'reports': [], 'stale': True, 'message': 'Feedback history is temporarily unavailable.'}
+
+@app.post('/api/feedback/reply')
+def reply_to_feedback(payload: FeedbackReplyPayload, request: Request) -> dict:
+    actor = require_actor(request, BRANCH_ROLES, payload.branchId)
+    if not payload.message.strip(): raise HTTPException(422, 'Enter a message before sending')
+    with Session(engine) as session:
+        info = detect_device_information(settings.yenkasa_app_version, get_installation_id(session))
+    try:
+        client = telemetry_feedback_client(info)
+        event_id = client.reply_to_feedback(FeedbackMessage(report_id=payload.reportId, message=payload.message.strip(), author_id=actor.id, author_name=actor.full_name))
+        sent = client.flush_pending_events()
+        return {'queued': True, 'sent': sent > 0, 'eventId': event_id, 'message': 'Your reply was sent.' if sent else 'Your reply was saved and will be sent when the connection returns.'}
+    except Exception:
+        return {'queued': True, 'sent': False, 'eventId': '', 'message': 'Your reply was saved and will be sent when the connection returns.'}
+
 @app.post('/api/feedback')
 def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
     actor = require_actor(request, BRANCH_ROLES, payload.branchId)
@@ -1616,9 +1904,10 @@ def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
         info = detect_device_information(settings.yenkasa_app_version, installation_id)
         try:
             sync_installation_to_developer_console(company, branch, info)
-            data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
-            client = TelemetryClient(TelemetryConfig(api_base_url=(settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip(), application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite'))
+            client = telemetry_feedback_client(info)
             event_id = client.submit_feedback(FeedbackEvent(title=payload.subject.strip(), description=payload.description.strip(), category=payload.category, severity=payload.severity, company_id=str(company.id), branch_id=branch.id, reporting_user_id=actor.id, reporting_user_name=actor.full_name, reporting_user_role=actor.role, installation_id=installation_id, application_module=payload.module.strip() or None, application_version=info.application_version, device_metadata=info.telemetry_record(str(company.id), branch.id)))
+            if payload.attachmentData:
+                client.upload_feedback_attachment(FeedbackAttachment(report_id=event_id, file_name=payload.attachmentName, content_type=payload.attachmentType, data=__import__('base64').b64decode(payload.attachmentData)))
             sent = client.flush_pending_events()
             return {'queued': True, 'sent': sent > 0, 'eventId': event_id, 'message': 'Feedback sent to the Yenkasa development team.' if sent else 'Feedback saved locally. It will be sent automatically when the connection is available.'}
         except Exception as error:
@@ -3265,6 +3554,8 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
     import psycopg
 
     synced = 0
+    priority = {'school_profile': 0, 'academic_year': 1, 'academic_term': 2, 'school_setup_progress': 3}
+    entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
     with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             for entry in entries:
@@ -3306,6 +3597,40 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                           sync_status = 'SYNCED'
                         """,
                         (entry.entity_id, str(entry.company_id), payload.get('stepKey', ''), payload.get('status', 'NOT_STARTED'), payload.get('completedAt', '')),
+                    )
+                elif entry.entity_type == 'academic_year':
+                    cursor.execute(
+                        """
+                        INSERT INTO academic_years
+                          (id, company_id, name, start_date, end_date, period_type, active,
+                           created_at, updated_at, record_version, sync_status, origin_device_id)
+                        VALUES (%s, %s, %s, %s::date, %s::date, %s, %s, CURRENT_TIMESTAMP,
+                                CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
+                        ON CONFLICT (id) DO UPDATE SET
+                          name = EXCLUDED.name, start_date = EXCLUDED.start_date,
+                          end_date = EXCLUDED.end_date, period_type = EXCLUDED.period_type,
+                          active = EXCLUDED.active, updated_at = CURRENT_TIMESTAMP,
+                          record_version = academic_years.record_version + 1, sync_status = 'SYNCED'
+                        """,
+                        (entry.entity_id, str(entry.company_id), payload.get('name', ''), payload.get('startDate', ''), payload.get('endDate', ''), payload.get('periodType', 'TERMS'), bool(payload.get('isActive', False))),
+                    )
+                elif entry.entity_type == 'academic_term':
+                    cursor.execute(
+                        """
+                        INSERT INTO academic_terms
+                          (id, company_id, academic_year_id, name, start_date, end_date,
+                           sort_order, active, is_current, created_at, updated_at,
+                           record_version, sync_status, origin_device_id)
+                        VALUES (%s, %s, %s, %s, %s::date, %s::date, %s, %s, %s,
+                                CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
+                        ON CONFLICT (id) DO UPDATE SET
+                          academic_year_id = EXCLUDED.academic_year_id, name = EXCLUDED.name,
+                          start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
+                          sort_order = EXCLUDED.sort_order, active = EXCLUDED.active,
+                          is_current = EXCLUDED.is_current, updated_at = CURRENT_TIMESTAMP,
+                          record_version = academic_terms.record_version + 1, sync_status = 'SYNCED'
+                        """,
+                        (entry.entity_id, str(entry.company_id), payload.get('academicYearId', ''), payload.get('name', ''), payload.get('startDate', ''), payload.get('endDate', ''), int(payload.get('sortOrder', 0)), bool(payload.get('active', True)), bool(payload.get('isCurrent', False))),
                     )
                 else:
                     continue

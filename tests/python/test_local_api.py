@@ -1007,3 +1007,85 @@ def test_school_profile_setup_persists_progress_and_sync_outbox_without_student_
         pending = session.query(SyncOutboxModel).filter_by(entity_id=profile.id, status='PENDING').all()
         assert profile.school_name == 'Validation Academy'
         assert {entry.entity_type for entry in pending} == {'school_profile'}
+
+def test_fresh_industry_selection_persists_school_and_rejects_industry_switch():
+    from app.main import Company, IndustrySelection, Owner
+    with Session(engine) as session:
+        session.query(SchoolProfile).delete()
+        session.query(IndustrySelection).delete()
+        session.query(Owner).delete()
+        session.query(Company).delete()
+        session.commit()
+    client = TestClient(app)
+    selected = client.put('/api/industry/selection', headers={'X-Role': 'HQ_ADMIN'}, json={'industryProfile': 'SCHOOL_MANAGEMENT'})
+    assert selected.status_code == 200
+    assert selected.json() == {'industryProfile': 'SCHOOL_MANAGEMENT', 'organizationConfigured': False}
+    assert client.get('/api/industry/selection').json()['industryProfile'] == 'SCHOOL_MANAGEMENT'
+    assert client.get('/api/company').json()['industryProfile'] == 'SCHOOL_MANAGEMENT'
+    conflict = client.put('/api/industry/selection', headers={'X-Role': 'HQ_ADMIN'}, json={'industryProfile': 'BLOCK_FACTORY_MANUFACTURING'})
+    assert conflict.status_code == 409
+
+    profile = {
+        'schoolName': 'Restart Academy', 'schoolType': 'BASIC_SCHOOL', 'schoolLevels': ['NURSERY', 'PRIMARY'],
+        'registrationNumber': '', 'motto': '', 'country': 'Ghana', 'region': 'Greater Accra', 'district': '',
+        'address': 'Accra', 'telephone': '', 'email': '', 'logoRef': '',
+    }
+    saved = client.put('/api/school/profile', headers={'X-Role': 'HQ_ADMIN'}, json=profile)
+    assert saved.status_code == 200
+    reloaded = client.get('/api/school/setup', headers={'X-Role': 'HQ_ADMIN'})
+    assert reloaded.json()['profile']['schoolName'] == 'Restart Academy'
+    assert reloaded.json()['progress'][0]['status'] == 'COMPLETED'
+
+def test_academic_years_and_configurable_periods_validate_persist_and_queue_sync():
+    from app.main import AcademicTerm, AcademicYear, Company, SchoolProfile, SchoolSetupProgress, SyncOutboxModel
+    with Session(engine) as session:
+        session.query(AcademicTerm).delete()
+        session.query(AcademicYear).delete()
+        session.query(SchoolSetupProgress).delete()
+        session.query(SchoolProfile).delete()
+        company = session.query(Company).order_by(Company.id).first()
+        if company is not None:
+            company.industry_profile = 'SCHOOL_MANAGEMENT'
+        session.commit()
+    client = TestClient(app)
+    headers = {'X-Role': 'HQ_ADMIN'}
+    if client.get('/api/company').json() is None:
+        assert client.put('/api/industry/selection', headers=headers, json={'industryProfile': 'SCHOOL_MANAGEMENT'}).status_code == 200
+    profile = {
+        'schoolName': 'Academic Validation School', 'schoolType': 'BASIC_SCHOOL', 'schoolLevels': ['PRIMARY'],
+        'country': 'Ghana', 'region': 'Greater Accra', 'address': 'Accra',
+    }
+    assert client.put('/api/school/profile', headers=headers, json=profile).status_code == 200
+    forbidden = client.get('/api/school/academic-years', headers={'X-User-Id': 'not-authorized', 'X-Branch-Id': 'invalid-branch'})
+    assert forbidden.status_code == 403
+    payload = {
+        'name': '2026/2027', 'startDate': '2026-09-01', 'endDate': '2027-07-31',
+        'periodType': 'SEMESTERS', 'isActive': True,
+        'periods': [
+            {'name': 'Semester A', 'startDate': '2026-09-01', 'endDate': '2027-01-15', 'isCurrent': True},
+            {'name': 'Semester B', 'startDate': '2027-01-16', 'endDate': '2027-07-31', 'isCurrent': False},
+        ],
+    }
+    created = client.post('/api/school/academic-years', headers=headers, json=payload)
+    assert created.status_code == 200, created.text
+    result = created.json()
+    assert result['canComplete'] is True
+    assert len(result['academicYear']['periods']) == 2
+    assert result['progress'][1]['status'] == 'COMPLETED'
+    persisted = client.get('/api/school/academic-years', headers=headers)
+    assert persisted.status_code == 200
+    assert persisted.json()['activeAcademicYearId'] == result['academicYear']['id']
+    assert persisted.json()['academicYears'][0]['periods'][1]['name'] == 'Semester B'
+
+    overlapping_periods = {**payload, 'name': '2028/2029', 'startDate': '2028-09-01', 'endDate': '2029-07-31', 'periods': [
+        {'name': 'Term A', 'startDate': '2028-09-01', 'endDate': '2029-02-01'},
+        {'name': 'Term B', 'startDate': '2029-01-31', 'endDate': '2029-07-31'},
+    ]}
+    assert client.post('/api/school/academic-years', headers=headers, json=overlapping_periods).status_code == 422
+    overlapping_year = {**payload, 'name': '2026/2027 duplicate range'}
+    assert client.post('/api/school/academic-years', headers=headers, json=overlapping_year).status_code == 409
+
+    with Session(engine) as session:
+        academic_outbox = session.query(SyncOutboxModel).filter(SyncOutboxModel.entity_type.in_(['academic_year', 'academic_term'])).all()
+        assert {entry.entity_type for entry in academic_outbox} == {'academic_year', 'academic_term'}
+        assert all(entry.company_id == 1 for entry in academic_outbox)

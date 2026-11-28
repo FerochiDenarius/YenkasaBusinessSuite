@@ -5,8 +5,10 @@ import type { OwnerSession } from '@yenkasa/contracts';
 
 export function OwnerLoginPage({
   onAuthenticated,
+  variant = 'business',
 }: {
   onAuthenticated: (session: OwnerSession) => void;
+  variant?: 'business' | 'school';
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -38,8 +40,8 @@ export function OwnerLoginPage({
     <section className="owner-login-page" aria-labelledby="owner-login-title">
       <div className="owner-login-card">
         <div className="owner-login-icon"><Crown size={30} /></div>
-        <h2 id="owner-login-title">Owner Login</h2>
-        <p>Authenticate to reopen Company Setup and owner-only controls.</p>
+        <h2 id="owner-login-title">{variant === 'school' ? 'School Administrator Login' : 'Owner Login'}</h2>
+        <p>{variant === 'school' ? 'Sign in to manage your school setup and administration.' : 'Authenticate to reopen Company Setup and owner-only controls.'}</p>
         <label className="login-field">
           Username or Email
           <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" />
@@ -57,7 +59,7 @@ export function OwnerLoginPage({
         {error && <p className="login-error" role="alert">{error}</p>}
         <button className="primary-button owner-login-submit" type="button" disabled={busy} onClick={() => void login()}>
           <Crown size={17} />
-          {busy ? 'Signing in…' : 'Unlock Company Setup'}
+          {busy ? 'Signing in…' : variant === 'school' ? 'Sign in to School Management' : 'Unlock Company Setup'}
         </button>
       </div>
     </section>

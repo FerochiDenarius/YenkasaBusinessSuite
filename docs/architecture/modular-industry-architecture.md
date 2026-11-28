@@ -1,26 +1,26 @@
 # YenkasaBusinessSuite Modular Industry Architecture
 
-Status: Block Factory Manufacturing remains supported. School Management Phase 1A now has its first persisted setup screen; the remaining school setup steps and operational modules are planned follow-on work.
+Status: industry shell separation and School Profile setup are in progress. School Management and Block Factory are separate industry experiences selected by a persisted organization profile. Remaining school setup steps and operational modules are intentionally gated until Step 1 is validated.
 
 ## Product model
 
-YenkasaBusinessSuite keeps one reusable platform for company, headquarters, branch and staff operations. A company owns an `industry_profile` that selects terminology, navigation modules, dashboard cards and operational workflows. The profile is configuration data, not a forked application.
+YenkasaBusinessSuite is a core launcher and shared infrastructure host for independent industry applications. The launcher stores one immutable industry selection per organization and resolves the industry's local source package in development. School Management has its own application shell, login wording, sidebar, setup route and pages. Block Factory continues to use its existing manufacturing application and workflows. Shared authentication, SQLite, sync, licensing and device services do not define either industry's navigation or terminology.
 
 The initial supported profiles are:
 
-1. `BLOCK_FACTORY_MANUFACTURING` — first implementation priority.
-2. `AGRICULTURE_FARMING_STOCK` — planned.
-3. `WELDING_METAL_FABRICATION` — planned.
-4. `BEVERAGE_WATER_MANUFACTURING` — planned after the manufacturing core.
-5. `SCHOOL_MANAGEMENT` — School Profile setup is the first vertical slice; academic configuration and school operations follow in approved phases.
+1. `BLOCK_FACTORY_MANUFACTURING` — existing manufacturing experience.
+2. `SCHOOL_MANAGEMENT` — dedicated shell and School Profile setup are the current implementation focus.
+3. `AGRICULTURE_FARMING_STOCK` — Coming Soon.
+4. `BEVERAGE_WATER_MANUFACTURING` — Coming Soon.
+5. `WELDING_METAL_FABRICATION` — planned.
 
 ## Reusable platform modules
 
-- Company, branch, owner and staff identity with role-based permissions.
+- Organization, owner and staff identity with role-based permissions. Campus and branch concepts belong to the industry that needs them.
 - Local SQLite operations, central PostgreSQL synchronization and an idempotent outbox.
 - Product/catalogue, suppliers, customers, purchasing and branch inventory.
 - Quotations, invoices, cashier payments, receipts, delivery notes and release slips.
-- Owner branding and versioned document templates.
+- Shared owner identity and versioned document templates; industry packages own their document layouts and terminology.
 - Audit logs, reports, device activation and offline session policy.
 
 ## Reusable manufacturing engine

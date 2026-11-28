@@ -127,6 +127,29 @@ export interface SchoolSetupState {
   progress: SchoolSetupProgressItem[];
   canCompleteProfile: boolean;
 }
+
+export interface AcademicPeriod {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  sortOrder?: number;
+  active?: boolean;
+  isCurrent: boolean;
+}
+
+export interface AcademicYear {
+  id: string;
+  companyId: number;
+  name: string;
+  startDate: string;
+  endDate: string;
+  periodType: 'TERMS' | 'SEMESTERS';
+  isActive: boolean;
+  periods: AcademicPeriod[];
+  createdAt: string;
+  updatedAt: string;
+}
 export interface OwnerAccount {
   fullName: string;
   role: string;

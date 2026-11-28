@@ -20,6 +20,7 @@ import type {
   ProductionBatch,
   ProductionSummary,
   SchoolProfile,
+  AcademicYear,
   SchoolSetupState,
   StaffAccount,
   SyncStatus,
@@ -58,6 +59,24 @@ export interface DeviceInformation {
   application_version: string;
 }
 
+export interface FeedbackReport {
+  id: string;
+  reference: string;
+  title: string;
+  description: string;
+  category: string;
+  priority: string;
+  status: string;
+  submittedAt: string;
+  updatedAt?: string;
+  resolutionSummary?: string | null;
+  fixedVersion?: string | null;
+  workaround?: string | null;
+  applicationVersion?: string | null;
+  messages: Array<{ id: string; author_type: string; author_name?: string; message: string; created_at: string }>;
+  attachments: Array<{ id: string; fileName: string; contentType: string; fileSize: number; signedUrl?: string | null; createdAt: string }>;
+}
+
 export const LOCAL_API_URL =
   window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765';
 
@@ -88,6 +107,15 @@ export const companyApi = {
       headers: ownerHeaders(),
       body: JSON.stringify(company),
     }),
+};
+
+export type IndustryProfile = 'BLOCK_FACTORY_MANUFACTURING' | 'SCHOOL_MANAGEMENT';
+export type IndustrySelection = { industryProfile: IndustryProfile | ''; organizationConfigured: boolean };
+export const industryApi = {
+  selection: () => request<IndustrySelection>('/api/industry/selection'),
+  select: (industryProfile: IndustryProfile) => request<IndustrySelection>('/api/industry/selection', {
+    method: 'PUT', headers: ownerHeaders(), body: JSON.stringify({ industryProfile }),
+  }),
 };
 
 export type InstallationStatus = {
@@ -193,7 +221,11 @@ export const deviceApi = {
 };
 
 export const feedbackApi = {
-  submit: (payload: { branchId: string; category: string; subject: string; description: string; severity: string; module: string }, session: AuthSession) =>
+  list: (session: AuthSession) => request<{ reports: FeedbackReport[]; stale?: boolean; message?: string }>('/api/feedback', { headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId } }),
+  reply: (payload: { branchId: string; reportId: string; message: string }, session: AuthSession) => request<{ queued: boolean; sent: boolean; message: string }>('/api/feedback/reply', {
+    method: 'POST', headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }, body: JSON.stringify(payload),
+  }),
+  submit: (payload: { branchId: string; category: string; subject: string; description: string; severity: string; module: string; attachmentName?: string; attachmentType?: string; attachmentData?: string }, session: AuthSession) =>
     request<{ queued: boolean; sent: boolean; eventId: string; message: string }>('/api/feedback', {
       method: 'POST', headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }, body: JSON.stringify(payload),
     }),
@@ -211,6 +243,28 @@ export const schoolSetupApi = {
     request<SchoolSetupState & { profile: SchoolProfile }>('/api/school/profile', {
       method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
     }),
+};
+
+export type AcademicYearDraft = Pick<AcademicYear, 'name' | 'startDate' | 'endDate' | 'periodType' | 'isActive'> & {
+  periods: Array<Pick<AcademicYear['periods'][number], 'id' | 'name' | 'startDate' | 'endDate' | 'isCurrent'>>;
+};
+
+export type AcademicYearsState = {
+  academicYears: AcademicYear[];
+  activeAcademicYearId: string;
+  activeAcademicPeriodId: string;
+  canComplete: boolean;
+  progress?: SchoolSetupState['progress'];
+};
+
+export const academicYearsApi = {
+  list: (session?: AuthSession) => request<AcademicYearsState>('/api/school/academic-years', { headers: schoolSetupHeaders(session) }),
+  create: (payload: AcademicYearDraft, session?: AuthSession) => request<AcademicYearsState & { academicYear: AcademicYear }>('/api/school/academic-years', {
+    method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
+  }),
+  update: (id: string, payload: AcademicYearDraft, session?: AuthSession) => request<AcademicYearsState & { academicYear: AcademicYear }>('/api/school/academic-years/' + encodeURIComponent(id), {
+    method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
+  }),
 };
 
 export const authApi = {

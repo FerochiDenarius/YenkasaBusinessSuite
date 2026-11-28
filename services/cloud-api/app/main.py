@@ -6,9 +6,10 @@ boundary for future synchronization. No renderer code receives database
 credentials.
 """
 
+import json
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import create_engine, text
@@ -92,3 +93,55 @@ def configuration() -> dict[str, object]:
         'rendererDatabaseAccess': False,
         'offlineLocalDatabaseRemainsEnabled': True,
     }
+
+
+@app.get('/api/industry-packages')
+def industry_packages(operating_system: str = '') -> dict[str, object]:
+    """Public, non-secret package catalog served through the cloud API.
+
+    The desktop client never connects to Supabase directly. Only published
+    package versions are returned; license keys and database credentials are
+    never part of this response.
+    """
+    if engine is None:
+        raise HTTPException(status_code=503, detail='Industry package catalog is temporarily unavailable.')
+    query = text('''
+        SELECT p.industry_id, p.package_name, p.display_name, p.description, p.icon_key,
+               v.version, v.minimum_core_version, v.supported_operating_systems_json,
+               v.download_url, v.package_size_bytes, v.sha256, v.signature_algorithm,
+               v.signature_value, v.signature_key_id, v.required_dependencies_json,
+               v.database_migration_version, v.frontend_entry_point, v.backend_entry_point,
+               v.release_tag
+          FROM industry_packages p
+          JOIN industry_package_versions v ON v.package_id = p.id
+         WHERE p.publication_status = 'PUBLISHED'
+           AND v.publication_status = 'PUBLISHED'
+           AND v.published_at = (
+               SELECT MAX(v2.published_at) FROM industry_package_versions v2
+                WHERE v2.package_id = p.id AND v2.publication_status = 'PUBLISHED'
+           )
+         ORDER BY p.display_name
+    ''')
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(query).mappings().all()
+        result = []
+        for row in rows:
+            supported = json.loads(row['supported_operating_systems_json'] or '[]')
+            if operating_system and operating_system.lower() not in {str(value).lower() for value in supported}:
+                continue
+            result.append({
+                'industryId': row['industry_id'], 'packageName': row['package_name'],
+                'displayName': row['display_name'], 'description': row['description'], 'iconKey': row['icon_key'],
+                'packageVersion': row['version'], 'minimumCoreVersion': row['minimum_core_version'],
+                'supportedOperatingSystems': supported, 'downloadUrl': row['download_url'],
+                'packageSizeBytes': row['package_size_bytes'], 'sha256': row['sha256'],
+                'signature': {'algorithm': row['signature_algorithm'], 'value': row['signature_value'], 'keyId': row['signature_key_id']},
+                'requiredDependencies': json.loads(row['required_dependencies_json'] or '[]'),
+                'databaseMigrationVersion': row['database_migration_version'],
+                'frontendEntryPoint': row['frontend_entry_point'], 'backendEntryPoint': row['backend_entry_point'],
+                'releaseTag': row['release_tag'],
+            })
+        return {'packages': result}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail='Industry package catalog query failed.') from exc

@@ -1,3 +1,4 @@
+// Location options used by the School Management setup package.
 export const schoolCountries = ['Ghana', 'Nigeria', 'Togo', "Côte d’Ivoire"] as const;
 
 export const schoolLocations: Record<string, Record<string, string[]>> = {

@@ -50,12 +50,13 @@ import { PurchasingPage } from './PurchasingPage';
 import { SyncSettingsPage } from './SyncSettingsPage';
 import { ReportsPage } from './ReportsPage';
 import { FeedbackPage } from './FeedbackPage';
-import { SchoolSetupPage } from './SchoolSetupPage';
+import { SchoolManagementApp } from '../industries/school-management';
 import { CustomersPage } from './CustomersPage';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
 import { ProductionPage } from './ProductionPage';
-import { companyApi, installationApi, salesApi, type InstallationStatus } from './api';
-import { InstallationWelcomePage } from './InstallationWelcomePage';
+import { companyApi, industryApi, installationApi, salesApi, type IndustryProfile, type InstallationStatus } from './api';
+import { IndustryLauncherPage } from './IndustryLauncherPage';
+import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import type { AuthSession, OwnerSession, SaleRecord, SalesProduct } from '@yenkasa/contracts';
 
 const inventory = [
@@ -257,35 +258,44 @@ export function Dashboard() {
   const [installationStatus, setInstallationStatus] = useState<InstallationStatus>(initialInstallationStatus);
   const [initialSetupMode, setInitialSetupMode] = useState(false);
   const [companyLogo, setCompanyLogo] = useState('');
-  const [industryProfile, setIndustryProfile] = useState('BLOCK_FACTORY_MANUFACTURING');
+  const [industryProfile, setIndustryProfile] = useState('');
+  const [launcherOnline, setLauncherOnline] = useState(navigator.onLine);
+  const [databaseStage, setDatabaseStage] = useState(false);
+  const [cloudConfigured, setCloudConfigured] = useState(false);
   useEffect(() => {
     if (branchSession || ownerSession) return;
     let cancelled = false;
     const loadInstallationState = async () => {
       try {
-        const config = await window.desktopBridge?.cloud.getConfig();
-        if (!config.passwordConfigured && !branchSession && !ownerSession) {
-          if (!cancelled) setInstallationStatus({
-            state: 'DATABASE_NOT_CONFIGURED',
-            databaseConfigured: false,
-            cloudConnected: false,
-            companyFound: false,
-          });
-          if (!cancelled) setActive('Installation Welcome');
-          return;
-        }
         const status = await installationApi.status();
         if (cancelled) return;
         setInstallationStatus(status);
-        setActive(status.state === 'CLOUD_UNAVAILABLE' ? 'Cloud Database' : 'Installation Welcome');
+        setActive('Installation Welcome');
       } catch {
         if (cancelled) return;
         setInstallationStatus((current) => current.databaseConfigured ? { ...current, state: 'CLOUD_UNAVAILABLE', cloudConnected: false, companyFound: false } : initialInstallationStatus);
-        setActive('Cloud Database');
+        setActive('Installation Welcome');
       }
     };
     void loadInstallationState();
     return () => { cancelled = true; };
+  }, [branchSession, ownerSession]);
+  useEffect(() => {
+    void window.desktopBridge?.cloud.getConfig().then((config) => setCloudConfigured(Boolean(config.passwordConfigured))).catch(() => setCloudConfigured(false));
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void industryApi.selection().then((selection) => {
+      if (cancelled || !selection.industryProfile) return;
+      setIndustryProfile(selection.industryProfile);
+      if (selection.organizationConfigured && !branchSession && !ownerSession) {
+        setActive(selection.industryProfile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Owner Login');
+      }
+    }).catch(() => undefined);
+    const online = () => setLauncherOnline(navigator.onLine);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', online);
+    return () => { cancelled = true; window.removeEventListener('online', online); window.removeEventListener('offline', online); };
   }, [branchSession, ownerSession]);
   useEffect(() => {
     if (branchSession && active === 'Installation Welcome') setActive('Dashboard');
@@ -295,7 +305,7 @@ export function Dashboard() {
     const applyCompanyTheme = (company: Awaited<ReturnType<typeof companyApi.get>>) => {
       const root = document.documentElement;
       setCompanyLogo(company?.logoRef ?? '');
-      setIndustryProfile(company?.industryProfile ?? 'BLOCK_FACTORY_MANUFACTURING');
+      if (company?.industryProfile) setIndustryProfile(company.industryProfile);
       root.dataset.theme = company?.uiTheme === 'dark' || (company?.uiTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
       root.style.setProperty('--ui-font-scale', String(company?.uiFontScale ?? 1));
       root.style.setProperty('--ui-icon-scale', String(company?.uiIconScale ?? 1));
@@ -440,6 +450,34 @@ export function Dashboard() {
   const canRenderSetup =
     (!branchSession && setupUnlocked && setupItems.some(([, label]) => label === active)) ||
     (branchSession && active === 'Staff Accounts' && branchSession.role === 'BRANCH_MANAGER');
+  const selectIndustry = async (profile: IndustryProfile) => {
+    try {
+      const selected = await industryApi.select(profile);
+      setIndustryProfile(selected.industryProfile);
+      setInitialSetupMode(!selected.organizationConfigured);
+      setInstallationStatus((current) => ({ ...current, companyFound: selected.organizationConfigured }));
+      if (selected.organizationConfigured) setActive(profile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Owner Login');
+      else setDatabaseStage(true);
+    } catch (reason) {
+      window.alert(reason instanceof Error ? reason.message : 'Unable to select this industry.');
+    }
+  };
+  if (databaseStage && industryProfile) return <IndustryDatabaseConfigurationPage industry={industryProfile as IndustryProfile} cloudConfigured={cloudConfigured} onContinue={() => { setDatabaseStage(false); setActive(industryProfile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Business Information'); }} />;
+  if (industryProfile === 'SCHOOL_MANAGEMENT') {
+    return <SchoolManagementApp
+      ownerSession={ownerSession}
+      onAuthenticated={(session) => setOwnerSession(session)}
+      onLogout={() => {
+        void fetch(`${window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765'}/api/owner/logout`, { method: 'POST', headers: { 'X-Owner-Session': sessionStorage.getItem('yenkasa-owner-session') ?? '' } }).catch(() => undefined);
+        sessionStorage.removeItem('yenkasa-owner-session');
+        sessionStorage.removeItem('yenkasa-owner-session-data');
+        setOwnerSession(null);
+      }}
+    />;
+  }
+  if (!industryProfile && active === 'Installation Welcome' && !branchSession && !ownerSession) {
+    return <IndustryLauncherPage selectedIndustry={''} online={launcherOnline} onContinue={(profile) => selectIndustry(profile)} onHelp={() => window.alert('Select an industry package to begin. School Management opens its dedicated setup experience; Block Factory opens its manufacturing workspace.')} />;
+  }
   return (
     <div
       className={`dashboard-shell ${active === 'Branch Login' && !branchSession ? 'branch-login-shell' : ''} ${active === 'Installation Welcome' && !branchSession && !ownerSession ? 'installation-shell' : ''}`}
@@ -637,18 +675,8 @@ export function Dashboard() {
             <div className="header-avatar">KO</div>
           </div>
         </header>}
-        {active === 'Installation Welcome' && !branchSession && !ownerSession && installationStatus ? (
-          <InstallationWelcomePage
-            status={installationStatus}
-            onOwnerLogin={() => navigate('Owner Login')}
-            onStaffLogin={() => navigate('Branch Login')}
-            onNewCompany={() => {
-              setInitialSetupMode(true);
-              setActive('Business Information');
-            }}
-            onDatabase={() => setActive('Cloud Database')}
-            onHelp={() => window.alert('Choose Set Up New Company to work locally, or Configure Database to enable cloud synchronization. Existing users can use Owner Login or Branch / Staff Login without configuring cloud sync first.')}
-          />
+        {active === 'Installation Welcome' && !branchSession && !ownerSession ? (
+          <IndustryLauncherPage selectedIndustry={industryProfile as IndustryProfile | ''} online={launcherOnline} onContinue={(profile) => selectIndustry(profile)} onHelp={() => window.alert('Select an industry package to begin.')} />
         ) : active === 'Branch Login' && !branchSession ? (
           <BranchLoginPage
             onAuthenticated={(session) => {
@@ -675,8 +703,6 @@ export function Dashboard() {
           ) : (
             <DashboardHome />
           )
-        ) : active === 'School Setup' && (branchSession || ownerSession) ? (
-          <SchoolSetupPage session={branchSession} onCancel={() => setActive(branchSession ? 'Dashboard' : 'Business Information')} />
         ) : branchSession && protectedOperationalLabels.has(active) && !hasBranchAccess(active) ? (
           <section className="placeholder-page" role="alert">
             <div className="placeholder-icon"><LockKeyhole /></div>
