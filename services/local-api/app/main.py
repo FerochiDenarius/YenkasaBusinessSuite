@@ -1803,7 +1803,7 @@ def sync_installation_to_developer_console(company: Company, branch: Optional[Br
         return
     api_url = (settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip()
     enrollment_token = (settings.yenkasa_telemetry_enrollment_token or os.getenv('YENKASA_TELEMETRY_ENROLLMENT_TOKEN', '')).strip()
-    if not api_url or not enrollment_token:
+    if not api_url:
         return
     data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
     client = TelemetryClient(TelemetryConfig(api_base_url=api_url, application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite', enrollment_token=enrollment_token))
@@ -1812,6 +1812,8 @@ def sync_installation_to_developer_console(company: Company, branch: Optional[Br
     platform_name = 'macos' if info.operating_system.lower() in {'darwin', 'macos'} else 'windows' if info.operating_system.lower().startswith('win') else info.operating_system.lower()
     installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=str(company.id), branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
     if not client.installation_key:
+        if not enrollment_token:
+            return
         client.enroll(company_identity, branch_identity, installation)
     # Keep the central registry current after enrollment. School profiles do
     # not have branches, so branch synchronization remains optional here.
