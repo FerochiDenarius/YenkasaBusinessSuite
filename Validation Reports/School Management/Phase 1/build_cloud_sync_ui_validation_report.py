@@ -147,6 +147,10 @@ story += [
          'pushes local records to PostgreSQL; cloud-to-local pull/conflict behavior is not demonstrated. '
          'Cloud persistence, offline reconnection, duplicate recovery and conflict handling remain NOT TESTED.', 'BodyText'),
     Spacer(1, 4),
+    para('<b>Secret hygiene:</b> an uncommitted cloud requirements file had been replaced with connection '
+         'values. It was restored to the committed dependency list before staging; it was not included in the '
+         'commit. Rotate the affected database password and API key before using those values again.', 'BodyText'),
+    Spacer(1, 4),
     para('<b>Code checks:</b> TypeScript check PASS; ESLint PASS; desktop tests PASS (5/5); local API tests PASS '
          '(34/34); Electron production bundle build PASS; Python AST parsing PASS. A first sandboxed desktop-test '
          'attempt failed because local loopback binding was denied; the same test suite passed after an approved '
