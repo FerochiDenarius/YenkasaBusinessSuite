@@ -150,13 +150,19 @@ jobs:
         run: node scripts/create_signed_industry_registry.mjs release-assets "${{ steps.release-tag.outputs.tag }}"
       - name: Create checksums for all release assets
         working-directory: release-assets
-        run: sha256sum * > SHA256SUMS.txt
+        run: find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-tag.outputs.tag }}
           name: YenkasaBusinessSuite ${{ steps.release-tag.outputs.tag }}
           prerelease: true
           generate_release_notes: true
-          files: release-assets/*
+          files: |
+            release-assets/*.tar.gz
+            release-assets/industry-registry.json
+            release-assets/SHA256SUMS.txt
+            release-assets/**/*.exe
+            release-assets/**/*.dmg
+            release-assets/**/*.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
