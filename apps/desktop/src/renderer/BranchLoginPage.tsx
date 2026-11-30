@@ -15,6 +15,10 @@ const roleLabels = {
   DISPATCH_OFFICER: 'Dispatch Officer',
 } as const;
 
+function displayRole(role: AuthSession['role']) {
+  return roleLabels[role as keyof typeof roleLabels] ?? role.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 export function BranchLoginPage({
   onAuthenticated,
 }: {
@@ -201,7 +205,7 @@ export function BranchHome({ session }: { session: AuthSession }) {
         <div>
           <h1>{session.branchName} workspace</h1>
           <p>
-            Signed in as {session.fullName} · {roleLabels[session.role]}. Only
+            Signed in as {session.fullName} · {displayRole(session.role)}. Only
             authorized branch modules are shown.
           </p>
         </div>

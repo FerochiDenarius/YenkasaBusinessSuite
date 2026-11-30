@@ -431,6 +431,8 @@ export interface SaleRecord {
   discount: number;
   tax: number;
   total: number;
+  vatPercent?: number;
+  notes?: string;
   amountPaid: number;
   paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'REFUNDED';
   fulfilmentStatus:

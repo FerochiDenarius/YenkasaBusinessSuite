@@ -14,6 +14,7 @@ let industryPackages: IndustryPackageManager | undefined;
 type CloudConfigInput = {
   projectUrl: string;
   projectRef: string;
+  supabasePublishableKey: string;
   databaseHost: string;
   databasePort: number;
   databaseName: string;
@@ -24,6 +25,7 @@ type CloudConfigInput = {
 type StoredCloudConfig = {
   projectUrl: string;
   projectRef: string;
+  encryptedPublishableKey: string;
   databaseHost: string;
   databasePort: number;
   databaseName: string;
@@ -44,6 +46,7 @@ async function readStoredCloudConfig(): Promise<StoredCloudConfig | null> {
       return {
         projectUrl: raw.projectUrl ?? '',
         projectRef: raw.projectRef ?? '',
+        encryptedPublishableKey: raw.encryptedPublishableKey ?? '',
         databaseHost: raw.databaseHost,
         databasePort: Number(raw.databasePort ?? 5432),
         databaseName: raw.databaseName,
@@ -56,6 +59,7 @@ async function readStoredCloudConfig(): Promise<StoredCloudConfig | null> {
     return {
       projectUrl: raw.projectUrl ?? '',
       projectRef: raw.projectRef ?? '',
+      encryptedPublishableKey: raw.encryptedPublishableKey ?? '',
       databaseHost: parsed.hostname,
       databasePort: Number(parsed.port || 6543),
       databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'postgres',
@@ -76,6 +80,12 @@ async function decryptCloudPassword(config: StoredCloudConfig | null): Promise<s
   }
 }
 
+async function decryptPublishableKey(config: StoredCloudConfig | null): Promise<string> {
+  if (!config?.encryptedPublishableKey || !safeStorage.isEncryptionAvailable()) return '';
+  try { return safeStorage.decryptString(Buffer.from(config.encryptedPublishableKey, 'base64')); }
+  catch { return ''; }
+}
+
 async function cloudApiRequest(path: string, payload: CloudConfigInput, testOnly = false) {
   const response = await fetch(`http://127.0.0.1:${localApiPort}${path}`, {
     method: 'POST',
@@ -93,7 +103,8 @@ async function cloudApiRequest(path: string, payload: CloudConfigInput, testOnly
 async function testCloudConfig(input: CloudConfigInput) {
   const current = await readStoredCloudConfig();
   const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
-  return cloudApiRequest('/api/cloud/test', { ...input, databasePassword: password }, true);
+  const supabasePublishableKey = input.supabasePublishableKey?.trim() || await decryptPublishableKey(current);
+  return cloudApiRequest('/api/cloud/test', { ...input, supabasePublishableKey, databasePassword: password }, true);
 }
 
 ipcMain.handle('cloud:get-config', async () => {
@@ -101,6 +112,7 @@ ipcMain.handle('cloud:get-config', async () => {
   return {
     projectUrl: config?.projectUrl ?? '',
     projectRef: config?.projectRef ?? '',
+    publishableKeyConfigured: Boolean(config?.encryptedPublishableKey),
     databaseHost: config?.databaseHost ?? '',
     databasePort: config?.databasePort ?? 5432,
     databaseName: config?.databaseName ?? 'postgres',
@@ -121,10 +133,13 @@ ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput) => {
     throw new Error('The operating-system credential store is unavailable on this device.');
   }
   const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
+  const publishableKey = input.supabasePublishableKey?.trim() || await decryptPublishableKey(current);
   if (!password) throw new Error('Database password is required.');
+  if (!publishableKey) throw new Error('Supabase publishable key is required.');
   const stored: StoredCloudConfig = {
     projectUrl: input.projectUrl.trim(),
     projectRef: input.projectRef.trim(),
+    encryptedPublishableKey: safeStorage.encryptString(publishableKey).toString('base64'),
     databaseHost: input.databaseHost.trim(),
     databasePort: Number(input.databasePort),
     databaseName: input.databaseName.trim(),
@@ -336,11 +351,18 @@ function cloudEnvironment(): Record<string, string> {
     return {
       SUPABASE_URL: config.projectUrl,
       SUPABASE_PROJECT_REF: config.projectRef,
+      SUPABASE_PUBLISHABLE_KEY: decryptCloudPublishableKeySync(config),
       CLOUD_DATABASE_URL: parsed.toString().replace('postgresql://', 'postgresql+psycopg://'),
     };
   } catch {
     return {};
   }
+}
+
+function decryptCloudPublishableKeySync(config: StoredCloudConfig | null): string {
+  if (!config?.encryptedPublishableKey || !safeStorage.isEncryptionAvailable()) return '';
+  try { return safeStorage.decryptString(Buffer.from(config.encryptedPublishableKey, 'base64')); }
+  catch { return ''; }
 }
 
 function decryptCloudPasswordSync(config: StoredCloudConfig | null): string {

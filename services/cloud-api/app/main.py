@@ -23,10 +23,19 @@ class Settings(BaseSettings):
     cloud_database_url: str = ''
     supabase_url: str = ''
     supabase_publishable_key: str = ''
+    supabase_project_ref: str = ''
+    supabase_region: str = ''
 
     @property
     def resolved_database_url(self) -> str:
         return (self.database_url or self.cloud_database_url).strip()
+
+    @property
+    def resolved_project_ref(self) -> str:
+        if self.supabase_project_ref.strip():
+            return self.supabase_project_ref.strip()
+        host = self.supabase_url.strip().removeprefix('https://').removeprefix('http://').split('/', 1)[0]
+        return host.removesuffix('.supabase.co')
 
 
 settings = Settings()
@@ -60,7 +69,7 @@ def health() -> JSONResponse:
             content={
                 'status': 'configuration_required',
                 'service': 'cloud-api',
-                'supabaseProject': 'xwyblizsmfeulyykufwg',
+                'supabaseProject': settings.resolved_project_ref,
                 'message': 'Set DATABASE_URL in the backend environment.',
             },
         )
@@ -72,7 +81,7 @@ def health() -> JSONResponse:
                 'status': 'ok',
                 'service': 'cloud-api',
                 'database': 'postgresql',
-                'supabaseProject': 'xwyblizsmfeulyykufwg',
+                'supabaseProject': settings.resolved_project_ref,
             }
         )
     except Exception as exc:  # pragma: no cover - external service dependent
@@ -87,8 +96,8 @@ def configuration() -> dict[str, object]:
     """Safe diagnostics; never returns the database URL or secret keys."""
 
     return {
-        'supabaseProject': 'xwyblizsmfeulyykufwg',
-        'region': 'eu-west-1',
+        'supabaseProject': settings.resolved_project_ref,
+        'region': settings.supabase_region,
         'databaseConfigured': engine is not None,
         'rendererDatabaseAccess': False,
         'offlineLocalDatabaseRemainsEnabled': True,

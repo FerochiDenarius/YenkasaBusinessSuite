@@ -6,6 +6,7 @@ import type {
   OwnerActivity,
   OwnerSecurity,
   OwnerSession,
+  DocumentTemplateSettings,
   PaymentRecord,
   PurchaseRecord,
   ReceiptRecord,
@@ -80,6 +81,22 @@ export interface FeedbackReport {
 export const LOCAL_API_URL =
   window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765';
 
+export const defaultDocumentTemplates: DocumentTemplateSettings = {
+  selectedDocument: 'Invoice Template', layoutStyle: 'Classic', pageSize: 'A4',
+  showCompanyLogo: true, showCompanyDetails: true, showBranchInformation: true,
+  showFooterMessage: false, footerMessage: '', templateId: 'invoice-classic-default',
+  templateName: 'Classic Invoice', version: 1,
+  content: {
+    companyName: '', branchName: '', companyPhone: '', companyEmail: '', invoiceNumber: '',
+    date: '', dueDate: '', billToName: '', billToAddress: '', billToPhone: '',
+    paymentTerms: '', notes: '', items: [], discountPercent: '0', vatPercent: '0', amountPaid: '0',
+  },
+  styles: {
+    headingFontFamily: 'Arial', headingFontSize: '20', headingColor: '#123B70', headingBold: true,
+    logoWidth: '150', logoHeight: '80', logoOffsetX: '0', logoOffsetY: '0',
+  },
+};
+
 function ownerHeaders(): HeadersInit {
   const token = sessionStorage.getItem('yenkasa-owner-session');
   return token ? { 'X-Owner-Session': token } : { 'X-Role': 'HQ_ADMIN' };
@@ -92,9 +109,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.json().catch(() => undefined);
-    throw new Error(
-      body?.error?.message ?? `Local API request failed (${response.status})`,
-    );
+    const detail = Array.isArray(body?.detail)
+      ? body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join('; ')
+      : body?.detail;
+    const fieldErrors = Array.isArray(body?.error?.fields)
+      ? body.error.fields.map((item: { loc?: unknown[]; msg?: string }) => {
+          const field = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join('.') : '';
+          return [field, item.msg].filter(Boolean).join(': ');
+        }).filter(Boolean).join('; ')
+      : '';
+    throw new Error(fieldErrors || body?.error?.message || (typeof detail === 'string' ? detail : undefined) || `Local API request failed (${response.status})`);
   }
   return response.json() as Promise<T>;
 }
@@ -243,6 +267,23 @@ export const schoolSetupApi = {
     request<SchoolSetupState & { profile: SchoolProfile }>('/api/school/profile', {
       method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
     }),
+  complete: (session?: AuthSession) => request<{ completed: boolean; profile: SchoolProfile; progress: SchoolSetupState['progress'] }>('/api/school/setup/complete', {
+    method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify({}),
+  }),
+};
+
+export type SchoolRecord = { id: string; resource: string; recordKey: string; data: Record<string, unknown>; active: boolean; createdAt: string; updatedAt: string };
+export type SchoolRecordDraft = { recordKey?: string; data: Record<string, unknown>; active?: boolean };
+export const schoolRecordsApi = {
+  list: async (resource: string, session?: AuthSession) => (await request<{ records: SchoolRecord[] }>(`/api/school/records/${encodeURIComponent(resource)}`, { headers: schoolSetupHeaders(session) })).records,
+  create: (resource: string, payload: SchoolRecordDraft, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}`, { method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify(payload) }),
+  update: (resource: string, id: string, payload: SchoolRecordDraft, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload) }),
+  deactivate: (resource: string, id: string, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: schoolSetupHeaders(session) }),
+};
+export type SchoolSyncStatus = { pendingCount: number; cloudConfigured: boolean; syncState: string; syncedCount?: number; message?: string };
+export const schoolSyncApi = {
+  status: () => request<SchoolSyncStatus>('/api/school/sync/status', { headers: ownerHeaders() }),
+  run: () => request<SchoolSyncStatus>('/api/school/sync/run', { method: 'POST', headers: ownerHeaders(), body: JSON.stringify({}) }),
 };
 
 export type AcademicYearDraft = Pick<AcademicYear, 'name' | 'startDate' | 'endDate' | 'periodType' | 'isActive'> & {

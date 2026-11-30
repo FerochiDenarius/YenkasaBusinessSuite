@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, Settings } from 'lucide-react';
 import type { CompanyRegistration, IndustryProfile } from '@yenkasa/contracts';
-import { companyApi } from './api';
+import { companyApi, defaultDocumentTemplates } from './api';
 
 const initial: CompanyRegistration = {
   registeredName: '',
@@ -22,6 +22,7 @@ const initial: CompanyRegistration = {
   showLogoInvoices: true,
   useBrandColours: true,
   industryProfile: 'BLOCK_FACTORY_MANUFACTURING',
+  documentTemplates: defaultDocumentTemplates,
 };
 const categories = [
   'Building Materials',

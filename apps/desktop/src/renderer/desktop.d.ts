@@ -26,6 +26,7 @@ declare global {
         getConfig: () => Promise<{
           projectUrl: string;
           projectRef: string;
+          publishableKeyConfigured: boolean;
           databaseHost: string;
           databasePort: number;
           databaseName: string;
@@ -35,6 +36,7 @@ declare global {
         testConfig: (payload: {
           projectUrl: string;
           projectRef: string;
+          supabasePublishableKey: string;
           databaseHost: string;
           databasePort: number;
           databaseName: string;
@@ -44,6 +46,7 @@ declare global {
         saveConfig: (payload: {
           projectUrl: string;
           projectRef: string;
+          supabasePublishableKey: string;
           databaseHost: string;
           databasePort: number;
           databaseName: string;

@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
   BookOpenCheck, CalendarDays, ChartNoAxesColumn, ClipboardCheck, CreditCard, GraduationCap,
-  LayoutDashboard, LogOut, Menu, MessageSquare, Settings, Shield, UserRound, Users, Wifi, WifiOff,
+  LayoutDashboard, LogOut, Menu, MessageSquare, RefreshCw, Settings, Shield, UserRound, Users, Wifi, WifiOff,
   X,
 } from 'lucide-react';
 import type { OwnerSession } from '@yenkasa/contracts';
 import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import { OwnerLoginPage } from '../../renderer/OwnerLoginPage';
 import { SchoolSetupPage } from './SchoolSetupPage';
-import { ownerApi, schoolSetupApi } from '../../renderer/api';
+import { SchoolResourcePage } from './SchoolResourcePage';
+import { ownerApi, schoolSetupApi, schoolSyncApi, type SchoolSyncStatus } from '../../renderer/api';
 
 const schoolNavigation = [
   { label: 'Dashboard', icon: LayoutDashboard },
@@ -41,7 +42,11 @@ export function SchoolManagementApp({
   const [owner, setOwner] = useState(ownerSession);
   const [ownerRequired, setOwnerRequired] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(navigator.onLine);
-  const [cloudConfigured, setCloudConfigured] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SchoolSyncStatus | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
+  const [setupComplete, setSetupComplete] = useState(false);
+  const [setupNotice, setSetupNotice] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => { setOwner(ownerSession); }, [ownerSession]);
@@ -51,19 +56,41 @@ export function SchoolManagementApp({
     window.addEventListener('offline', update);
     const loadAccess = async () => {
       try {
-        const [, account] = await Promise.all([schoolSetupApi.get(), ownerApi.status()]);
+        const account = await ownerApi.status();
         setOwnerRequired(account.passwordSet);
-        if (account.passwordSet && !ownerSession) setActive('School Login');
-        else setActive('School Setup');
+        let setup;
+        try { setup = await schoolSetupApi.get(); }
+        catch (error) {
+          if (account.passwordSet) {
+            sessionStorage.removeItem('yenkasa-owner-session');
+            sessionStorage.removeItem('yenkasa-owner-session-data');
+            setOwner(null); setActive('School Login'); return;
+          }
+          throw error;
+        }
+        const completed = setup.profile?.setupStatus === 'COMPLETED';
+        setSetupComplete(completed);
+        if (account.passwordSet && !ownerSession) { setActive('School Login'); return; }
+        setActive(completed ? 'Dashboard' : 'School Setup');
       } catch { /* setup remains locally reachable so first-run errors are actionable */ }
     };
     void loadAccess();
-    void window.desktopBridge?.cloud.getConfig().then((config) => setCloudConfigured(Boolean(config.passwordConfigured))).catch(() => setCloudConfigured(false));
+    void schoolSyncApi.status().then(setSyncStatus).catch(() => setSyncStatus(null));
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, [ownerSession]);
 
   const signOut = () => { onLogout(); setOwner(null); setActive('School Login'); };
+  const syncNow = async () => {
+    setSyncBusy(true); setSyncMessage('');
+    try { const result = await schoolSyncApi.run(); setSyncStatus(result); setSyncMessage(result.message ?? result.syncState); }
+    catch (reason) { setSyncMessage(reason instanceof Error ? reason.message : 'Sync could not run.'); }
+    finally { setSyncBusy(false); }
+  };
   const navigate = (label: string) => {
+    if (!setupComplete && ['Dashboard','Students','Admissions','Teachers & Staff','School Fees','Attendance','Examinations','Timetable','Reports'].includes(label)) {
+      setActive('School Setup'); setSetupNotice('Complete School Setup before opening operational pages.'); setSidebarOpen(false); return;
+    }
+    setSetupNotice('');
     if (label !== 'School Setup' && label !== 'Settings' && !owner) setActive('School Login');
     else setActive(label);
     setSidebarOpen(false);
@@ -78,15 +105,17 @@ export function SchoolManagementApp({
         <div className="school-app-nav-caption">ADMINISTRATION</div>
         {adminNavigation.map(({ label, icon: Icon }) => <button key={label} type="button" className={active === label ? 'active' : ''} onClick={() => navigate(label)}><Icon size={20} /><span>{label}</span></button>)}
       </nav>
-      <div className="school-app-sidebar-status"><span className={networkOnline ? 'status-dot online' : 'status-dot offline'} />{networkOnline ? 'System Online' : 'Offline mode'}<small>{cloudConfigured ? 'Cloud sync configured' : 'Local sync queue ready'}</small></div>
+      <div className="school-app-sidebar-status"><span className={networkOnline ? 'status-dot online' : 'status-dot offline'} />{networkOnline ? 'System Online' : 'Offline mode'}<small>{syncStatus?.cloudConfigured ? `${syncStatus.pendingCount} pending · ${syncStatus.syncState}` : `${syncStatus?.pendingCount ?? '…'} queued · cloud sync not configured`}</small></div>
     </aside>
     <main className="school-app-main">
-      <header className="school-app-topbar"><button type="button" className="school-app-menu" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setSidebarOpen((value) => !value)}>{sidebarOpen ? <X /> : <Menu />}</button><div><strong>{active === 'School Login' ? 'School Management' : active}</strong><small>YenkasaBusinessSuite · School workspace</small></div><div className="school-app-top-actions"><span>{networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}{networkOnline ? 'Online' : 'Offline'}</span>{owner && <button type="button" onClick={signOut}><LogOut size={16} /> Sign out</button>}</div></header>
+      <header className="school-app-topbar"><button type="button" className="school-app-menu" aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setSidebarOpen((value) => !value)}>{sidebarOpen ? <X /> : <Menu />}</button><div><strong>{active === 'School Login' ? 'School Management' : active}</strong><small>YenkasaBusinessSuite · School workspace</small></div><div className="school-app-top-actions"><span>{networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}{networkOnline ? 'Online' : 'Offline'}</span>{owner && <button type="button" disabled={syncBusy || !networkOnline} onClick={() => void syncNow()} title={syncMessage || 'Synchronize school records'}><RefreshCw size={15} className={syncBusy ? 'school-sync-spin' : ''} />{syncBusy ? 'Syncing…' : `Sync${syncStatus?.pendingCount ? ` (${syncStatus.pendingCount})` : ''}`}</button>}{owner && <button type="button" onClick={signOut}><LogOut size={16} /> Sign out</button>}</div></header>
       <section className="school-app-content">
-        {active === 'School Setup' && (!ownerRequired || owner) ? <SchoolSetupPage onCancel={() => setActive('Dashboard')} />
-          : active === 'School Login' || (!owner && active !== 'School Setup') ? <div className="school-login-wrap"><OwnerLoginPage variant="school" onAuthenticated={(session) => { setOwner(session); onAuthenticated(session); setActive('School Setup'); }} /></div>
-          : active === 'Settings' ? <CloudDatabaseSetupPage onSaved={() => { setCloudConfigured(true); setActive('Settings'); }} />
-          : <section className="school-module-coming"><div><GraduationCap size={30} /></div><h1>{active}</h1><p>This school workspace is reserved for the next validated School Management phase.</p><span>Coming Soon</span>{active !== 'School Setup' && <button type="button" onClick={() => setActive('School Setup')}>Open School Setup</button>}</section>}
+        {active === 'School Setup' && (!ownerRequired || owner) ? <><SchoolSetupPage ownerRequired={ownerRequired} onOwnerCreated={(session) => { setOwner(session); setOwnerRequired(true); onAuthenticated(session); }} onCancel={() => setActive(setupComplete ? 'Dashboard' : 'School Setup')} onComplete={() => { setSetupComplete(true); setSetupNotice(''); setActive('Dashboard'); }} />{setupNotice && <div className="school-setup-gate-notice" role="status">{setupNotice}</div>}</>
+          : active === 'School Login' || (!owner && active !== 'School Setup') ? <div className="school-login-wrap"><OwnerLoginPage variant="school" onAuthenticated={(session) => { setOwner(session); onAuthenticated(session); setActive(setupComplete ? 'Dashboard' : 'School Setup'); }} /></div>
+          : active === 'Settings' ? <CloudDatabaseSetupPage onSaved={() => { void schoolSyncApi.status().then(setSyncStatus); setActive('Settings'); }} />
+          : (['Dashboard', 'Students', 'Admissions', 'Teachers & Staff', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports'].includes(active))
+            ? <SchoolResourcePage module={active as 'Dashboard' | 'Students' | 'Admissions' | 'Teachers & Staff' | 'School Fees' | 'Attendance' | 'Examinations' | 'Timetable' | 'Reports'} />
+            : <section className="school-module-coming"><div><GraduationCap size={30} /></div><h1>{active}</h1><p>This administrative area is not included in the School Setup and student examination workflow validation.</p><span>Not yet implemented</span>{active !== 'School Setup' && <button type="button" onClick={() => setActive('School Setup')}>Open School Setup</button>}</section>}
       </section>
     </main>
     <button type="button" className={`school-sidebar-backdrop ${sidebarOpen ? 'visible' : ''}`} aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />

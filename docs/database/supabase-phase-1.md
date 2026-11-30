@@ -8,22 +8,27 @@ loopback FastAPI service and its branch-local SQLite database for offline work.
 The cloud FastAPI service in `services/cloud-api` is the only component that
 opens the central Supabase PostgreSQL connection.
 
-The Supabase project supplied for this installation is:
+The School Management database is configured per environment. Set its Supabase
+project URL and reference from the `yk_school_management` project; never reuse
+the previous shared-project values for this database.
 
-- Project ID: `xwyblizsmfeulyykufwg`
-- Region: `eu-west-1`
-- Project URL: `https://xwyblizsmfeulyykufwg.supabase.co`
-
-Set `DATABASE_URL` in a backend-only `.env` file. The recommended connection
-is the Supabase pooler URI from Dashboard → Connect → PostgreSQL → URI, with
-`sslmode=require`. `CLOUD_DATABASE_URL` remains accepted as a compatibility
-alias. `SUPABASE_PUBLISHABLE_KEY` is not required for the database connection.
+Set `DATABASE_URL` in an untracked backend-only `.env` file. Use the Supabase
+Session Pooler URI from Dashboard → Connect → PostgreSQL → URI with
+`sslmode=require` and port `5432`. Set `SUPABASE_URL`,
+`SUPABASE_PROJECT_REF`, and `SUPABASE_PUBLISHABLE_KEY` from the same project for
+safe project identification and API checks. The publishable key is not a
+PostgreSQL password and cannot replace the backend-only connection URI used by
+Alembic and the current outbox synchronizer. `CLOUD_DATABASE_URL` remains an
+accepted compatibility alias.
 
 ## Migration
 
 The versioned migration is:
 
-`services/cloud-api/alembic/versions/0001_central_schema.py`
+The current cloud migration chain includes the shared core tables required by
+the application plus School Management tables. The School Management tables
+receive fail-closed company-scoped Supabase RLS policies in
+`services/cloud-api/alembic/versions/0010_school_tenant_rls.py`.
 
 It covers companies, owners, branches, roles, role permissions, user accounts,
 permission overrides, device activation, products, stock movements, suppliers,

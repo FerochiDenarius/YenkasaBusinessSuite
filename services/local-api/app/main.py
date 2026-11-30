@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -240,6 +240,19 @@ class AcademicTerm(Base):
     created_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
     __table_args__ = (UniqueConstraint('academic_year_id', 'name', name='uq_academic_term_year_name'),)
+
+class SchoolRecord(Base):
+    """Company-scoped, typed school records for the offline-first school workspace."""
+    __tablename__ = 'school_records'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(default=1, index=True)
+    resource: Mapped[str] = mapped_column(String(40), index=True)
+    record_key: Mapped[str] = mapped_column(String(160))
+    data_json: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    updated_at: Mapped[str] = mapped_column(String(40), default='')
+    __table_args__ = (UniqueConstraint('company_id', 'resource', 'record_key', name='uq_school_record_company_resource_key'),)
 
 class Owner(Base):
     __tablename__ = 'owners'
@@ -697,6 +710,11 @@ class AcademicYearPayload(BaseModel):
     periods: list[AcademicTermPayload]
     isActive: bool = False
 
+class SchoolRecordPayload(BaseModel):
+    recordKey: str = ''
+    data: dict
+    active: bool = True
+
 class OwnerPayload(BaseModel):
     fullName: str
     role: str
@@ -966,6 +984,7 @@ class PurchasePayload(BaseModel):
 class CloudConnectionPayload(BaseModel):
     projectUrl: str
     projectRef: str
+    supabasePublishableKey: str = ''
     databaseHost: str
     databasePort: int = 5432
     databaseName: str = 'postgres'
@@ -1313,7 +1332,8 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
         if profile is None:
             profile = SchoolProfile(id=str(uuid4()), company_id=company_id, created_at=now)
             session.add(profile)
-        profile.school_name = payload.schoolName.strip(); profile.school_type = payload.schoolType.strip().upper(); profile.school_levels_json = json.dumps(levels); profile.registration_number = payload.registrationNumber.strip(); profile.motto = payload.motto.strip(); profile.country = payload.country.strip(); profile.region = payload.region.strip(); profile.district = payload.district.strip(); profile.address = payload.address.strip(); profile.telephone = payload.telephone.strip(); profile.email = payload.email.strip(); profile.logo_ref = payload.logoRef; profile.setup_status = 'IN_PROGRESS'; profile.updated_at = now
+        was_completed = profile.setup_status == 'COMPLETED'
+        profile.school_name = payload.schoolName.strip(); profile.school_type = payload.schoolType.strip().upper(); profile.school_levels_json = json.dumps(levels); profile.registration_number = payload.registrationNumber.strip(); profile.motto = payload.motto.strip(); profile.country = payload.country.strip(); profile.region = payload.region.strip(); profile.district = payload.district.strip(); profile.address = payload.address.strip(); profile.telephone = payload.telephone.strip(); profile.email = payload.email.strip(); profile.logo_ref = payload.logoRef; profile.setup_status = 'COMPLETED' if was_completed else 'IN_PROGRESS'; profile.updated_at = now
         company.logo_ref = payload.logoRef
         company.registered_name = payload.schoolName.strip(); company.trading_name = payload.schoolName.strip()
         company.category = 'Education'; company.email = payload.email.strip(); company.phone = payload.telephone.strip()
@@ -1404,6 +1424,19 @@ def upsert_school_progress(session: Session, company_id: int, step_key: str, now
     session.flush()
     enqueue_outbox(session, company_id=company_id, branch_id=branch_id, entity_type='school_setup_progress', entity_id=progress.id, operation='UPSERT', payload={'companyId': company_id, 'stepKey': step_key, 'status': progress.status, 'completedAt': progress.completed_at, 'updatedAt': progress.updated_at}, idempotency_key=f'school-setup-progress:{company_id}:{step_key}:{now}')
 
+def refresh_school_record_progress(session: Session, company_id: int, resource: str, now: str) -> None:
+    step_key = {'classes': 'CLASSES_STREAMS', 'subjects': 'SUBJECTS', 'grading': 'GRADING_ASSESSMENTS'}.get(resource)
+    if not step_key: return
+    exists = session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource, SchoolRecord.active == True).limit(1)) is not None
+    if exists:
+        upsert_school_progress(session, company_id, step_key, now, '')
+        return
+    progress = session.scalar(select(SchoolSetupProgress).where(SchoolSetupProgress.company_id == company_id, SchoolSetupProgress.step_key == step_key))
+    if progress is None: return
+    progress.status = 'NOT_STARTED'; progress.completed_at = ''; progress.updated_at = now
+    session.flush()
+    enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_setup_progress', entity_id=progress.id, operation='UPSERT', payload={'companyId': company_id, 'stepKey': step_key, 'status': progress.status, 'completedAt': '', 'updatedAt': now}, idempotency_key=f'school-setup-progress:{company_id}:{step_key}:{now}')
+
 @app.get('/api/school/academic-years')
 def get_academic_years(request: Request) -> dict:
     company_id, _ = require_school_setup_access(request)
@@ -1491,6 +1524,254 @@ def create_academic_year(payload: AcademicYearPayload, request: Request) -> dict
 @app.put('/api/school/academic-years/{year_id}')
 def update_academic_year(year_id: str, payload: AcademicYearPayload, request: Request) -> dict:
     return save_academic_year_record(payload, request, year_id)
+
+SCHOOL_RECORD_RESOURCES = {
+    'classes', 'subjects', 'grading', 'students', 'admissions', 'teachers',
+    'fees', 'attendance', 'examinations', 'exam-results', 'timetable',
+}
+
+def validate_school_record(resource: str, data: dict) -> None:
+    if not isinstance(data, dict) or len(json.dumps(data, ensure_ascii=False)) > 256_000:
+        raise HTTPException(422, 'School record is invalid or too large')
+    required = {
+        'classes': ('name', 'educationalLevel'), 'subjects': ('name', 'code'),
+        'students': ('studentNumber', 'firstName', 'lastName', 'className'),
+        'admissions': ('applicantName', 'level', 'guardianName'),
+        'teachers': ('staffNumber', 'fullName'), 'fees': ('studentNumber', 'feeName', 'amount'),
+        'attendance': ('date', 'studentNumber', 'status'),
+        'examinations': ('title', 'className', 'subject', 'date'),
+        'exam-results': ('examName', 'studentNumber', 'score'),
+        'timetable': ('className', 'subject', 'weekday', 'startTime', 'endTime'),
+    }
+    if resource == 'grading':
+        assessments = data.get('assessments')
+        boundaries = data.get('gradeBoundaries')
+        if not isinstance(assessments, list) or not assessments:
+            raise HTTPException(422, 'Add at least one assessment type')
+        weights = []
+        for assessment in assessments:
+            if not isinstance(assessment, dict) or not str(assessment.get('name', '')).strip():
+                raise HTTPException(422, 'Every assessment needs a name')
+            try: weight = float(assessment.get('weight'))
+            except (TypeError, ValueError): raise HTTPException(422, 'Assessment weights must be numeric') from None
+            if weight < 0 or weight > 100: raise HTTPException(422, 'Assessment weights must be between 0 and 100')
+            weights.append(weight)
+        if round(sum(weights), 2) != 100:
+            raise HTTPException(422, 'Assessment weights must total exactly 100% before activation')
+        if not isinstance(boundaries, list) or not boundaries:
+            raise HTTPException(422, 'Add at least one grade boundary')
+        intervals = []
+        for boundary in boundaries:
+            try: low, high = float(boundary.get('minimum')), float(boundary.get('maximum'))
+            except (AttributeError, TypeError, ValueError): raise HTTPException(422, 'Grade boundaries must have numeric minimum and maximum scores') from None
+            if low < 0 or high > 100 or low > high or not str(boundary.get('grade', '')).strip():
+                raise HTTPException(422, 'Grade boundaries must be valid, named scores between 0 and 100')
+            intervals.append((low, high))
+        intervals.sort()
+        for previous, current in zip(intervals, intervals[1:]):
+            if current[0] <= previous[1]: raise HTTPException(422, 'Grade boundaries must not overlap')
+        try: pass_mark = float(data.get('passMark'))
+        except (TypeError, ValueError): raise HTTPException(422, 'Enter a numeric pass mark') from None
+        if not 0 <= pass_mark <= 100: raise HTTPException(422, 'Pass mark must be between 0 and 100')
+        return
+    missing = [name for name in required.get(resource, ()) if not str(data.get(name, '')).strip()]
+    if missing: raise HTTPException(422, f'Required fields missing: {", ".join(missing)}')
+    if resource == 'classes':
+        if data.get('educationalLevel') not in SUPPORTED_SCHOOL_LEVELS: raise HTTPException(422, 'Choose a valid educational level')
+        try: capacity = int(data.get('capacity', 0))
+        except (TypeError, ValueError): raise HTTPException(422, 'Class capacity must be a whole number') from None
+        if capacity < 1 or capacity > 5000: raise HTTPException(422, 'Class capacity must be between 1 and 5000')
+    elif resource == 'subjects':
+        levels = data.get('educationalLevels', [])
+        if not isinstance(levels, list) or not levels or any(level not in SUPPORTED_SCHOOL_LEVELS for level in levels):
+            raise HTTPException(422, 'Assign the subject to one or more valid educational levels')
+    elif resource == 'fees':
+        try: amount = float(data['amount'])
+        except (TypeError, ValueError): raise HTTPException(422, 'Fee amount must be numeric') from None
+        if amount < 0: raise HTTPException(422, 'Fee amount cannot be negative')
+    elif resource == 'attendance' and data.get('status') not in {'PRESENT', 'ABSENT', 'LATE', 'EXCUSED'}:
+        raise HTTPException(422, 'Choose Present, Absent, Late or Excused')
+    elif resource == 'exam-results':
+        try: score = float(data['score'])
+        except (TypeError, ValueError): raise HTTPException(422, 'Result score must be numeric') from None
+        if not 0 <= score <= 100: raise HTTPException(422, 'Result score must be between 0 and 100')
+
+def school_record_payload(record: SchoolRecord) -> dict:
+    try: data = json.loads(record.data_json)
+    except json.JSONDecodeError: data = {}
+    return {'id': record.id, 'resource': record.resource, 'recordKey': record.record_key, 'data': data, 'active': record.active, 'createdAt': record.created_at, 'updatedAt': record.updated_at}
+
+def school_record_key(resource: str, data: dict, supplied: str = '') -> str:
+    if supplied.strip(): return supplied.strip()[:160]
+    key_field = {'students': 'studentNumber', 'subjects': 'code', 'teachers': 'staffNumber', 'classes': 'name', 'examinations': 'title'}.get(resource)
+    if key_field and data.get(key_field): return str(data[key_field]).strip()[:160]
+    return str(uuid4())
+
+def validate_school_record_links(session: Session, company_id: int, resource: str, data: dict) -> None:
+    def exists(kind: str, predicate) -> bool:
+        return session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == kind, SchoolRecord.active == True, predicate).limit(1)) is not None
+    if resource == 'students' and not exists('classes', SchoolRecord.record_key.ilike(str(data.get('className', '')).strip())):
+        raise HTTPException(422, 'Choose an active class configured in School Setup')
+    if resource in {'fees', 'attendance', 'exam-results'} and not exists('students', SchoolRecord.record_key.ilike(str(data.get('studentNumber', '')).strip())):
+        raise HTTPException(422, 'Student number does not match an active student record')
+    if resource in {'examinations', 'exam-results'}:
+        if resource == 'examinations' and not exists('classes', SchoolRecord.record_key.ilike(str(data.get('className', '')).strip())):
+            raise HTTPException(422, 'Choose an active class configured in School Setup')
+        if resource == 'examinations' and not exists('subjects', SchoolRecord.record_key.ilike(str(data.get('subject', '')).strip())):
+            # A subject code is the stable key; permit the displayed subject name as well.
+            if not exists('subjects', SchoolRecord.data_json.ilike(f'%"name": "{str(data.get("subject", "")).replace("%", "")}"%')):
+                raise HTTPException(422, 'Choose a subject configured in School Setup')
+        if resource == 'exam-results' and not exists('examinations', SchoolRecord.record_key.ilike(str(data.get('examName', '')).strip())):
+            raise HTTPException(422, 'Choose an examination configured for this school')
+
+def apply_school_grade(session: Session, company_id: int, data: dict) -> dict:
+    result = dict(data)
+    score = float(result['score'])
+    configurations = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'grading', SchoolRecord.active == True)).all()
+    grading = json.loads(configurations[0].data_json) if configurations else {}
+    boundary = next((item for item in grading.get('gradeBoundaries', []) if float(item.get('minimum', -1)) <= score <= float(item.get('maximum', -1))), None)
+    if boundary is None: raise HTTPException(422, 'The score does not fall within a configured grade boundary')
+    result['grade'] = str(boundary.get('grade', ''))
+    result['remark'] = str(boundary.get('description') or ('Pass' if score >= float(grading.get('passMark', 0)) else 'Fail'))
+    result['passed'] = score >= float(grading.get('passMark', 0))
+    return result
+
+def require_completed_school_setup(session: Session, company_id: int, resource: str) -> None:
+    if resource in {'classes', 'subjects', 'grading'}: return
+    profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+    if profile is None or profile.setup_status != 'COMPLETED':
+        raise HTTPException(409, 'Complete School Setup before using this operational module')
+
+@app.get('/api/school/records/{resource}')
+def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT': raise HTTPException(409, 'School Management must be selected first')
+        require_completed_school_setup(session, company_id, resource)
+        query = select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource)
+        if not include_inactive: query = query.where(SchoolRecord.active == True)
+        rows = session.scalars(query.order_by(SchoolRecord.created_at.desc())).all()
+        return {'records': [school_record_payload(row) for row in rows]}
+
+@app.post('/api/school/records/{resource}')
+def create_school_record(resource: str, payload: SchoolRecordPayload, request: Request) -> dict:
+    company_id, branch_id = require_school_setup_access(request)
+    if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    validate_school_record(resource, payload.data)
+    now = now_iso(); key = school_record_key(resource, payload.data, payload.recordKey)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT': raise HTTPException(409, 'School Management must be selected first')
+        require_completed_school_setup(session, company_id, resource)
+        data = apply_school_grade(session, company_id, payload.data) if resource == 'exam-results' else payload.data
+        validate_school_record(resource, data)
+        if resource == 'classes':
+            profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+            allowed_levels = json.loads(profile.school_levels_json or '[]') if profile else []
+            if payload.data.get('educationalLevel') not in allowed_levels: raise HTTPException(422, 'Choose an educational level selected in School Profile')
+        validate_school_record_links(session, company_id, resource, data)
+        record = session.scalar(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource, SchoolRecord.record_key.ilike(key)))
+        if record is not None: raise HTTPException(409, 'A school record with this identifier already exists')
+        record = SchoolRecord(id=str(uuid4()), company_id=company_id, resource=resource, record_key=key, data_json=json.dumps(data, ensure_ascii=False), active=payload.active, created_at=now, updated_at=now)
+        session.add(record); session.flush()
+        result = school_record_payload(record)
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{now}')
+        if record.active: refresh_school_record_progress(session, company_id, resource, now)
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_created', target_user_id=record.id, created_at=now))
+        session.commit()
+        return {'record': result}
+
+@app.put('/api/school/records/{resource}/{record_id}')
+def update_school_record(resource: str, record_id: str, payload: SchoolRecordPayload, request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    validate_school_record(resource, payload.data); now = now_iso()
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, resource)
+        data = apply_school_grade(session, company_id, payload.data) if resource == 'exam-results' else payload.data
+        validate_school_record(resource, data)
+        record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
+        if record is None: raise HTTPException(404, 'School record not found')
+        key = school_record_key(resource, data, payload.recordKey or record.record_key)
+        duplicate = session.scalar(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource, SchoolRecord.record_key.ilike(key), SchoolRecord.id != record.id))
+        if duplicate is not None: raise HTTPException(409, 'Another record already uses this identifier')
+        if resource == 'classes':
+            profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+            allowed_levels = json.loads(profile.school_levels_json or '[]') if profile else []
+            if payload.data.get('educationalLevel') not in allowed_levels: raise HTTPException(422, 'Choose an educational level selected in School Profile')
+        validate_school_record_links(session, company_id, resource, data)
+        record.record_key = key; record.data_json = json.dumps(data, ensure_ascii=False); record.active = payload.active; record.updated_at = now
+        session.flush(); result = school_record_payload(record)
+        refresh_school_record_progress(session, company_id, resource, now)
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{now}')
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_updated', target_user_id=record.id, created_at=now))
+        session.commit(); return {'record': result}
+
+@app.delete('/api/school/records/{resource}/{record_id}')
+def deactivate_school_record(resource: str, record_id: str, request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, resource)
+        record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
+        if record is None: raise HTTPException(404, 'School record not found')
+        if resource == 'classes' and session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active == True, SchoolRecord.data_json.ilike(f'%"className": "{record.record_key}"%')).limit(1)):
+            raise HTTPException(409, 'This class has student records and cannot be deactivated')
+        record.active = False; record.updated_at = now_iso(); session.flush(); result = school_record_payload(record)
+        refresh_school_record_progress(session, company_id, resource, record.updated_at)
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{record.updated_at}')
+        session.commit(); return {'record': result}
+
+@app.post('/api/school/setup/complete')
+def complete_school_setup(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT': raise HTTPException(409, 'School Management must be selected first')
+        profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+        if profile is None: raise HTTPException(409, 'Save the school profile before completing setup')
+        years = session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.active == True)).all()
+        if not years or not any(session.scalar(select(AcademicTerm.id).where(AcademicTerm.academic_year_id == year.id, AcademicTerm.active == True, AcademicTerm.is_current == True)) for year in years):
+            raise HTTPException(409, 'Save an active academic year and current period before completing setup')
+        for step, resource in [('CLASSES_STREAMS', 'classes'), ('SUBJECTS', 'subjects'), ('GRADING_ASSESSMENTS', 'grading')]:
+            if session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource, SchoolRecord.active == True)) is None:
+                raise HTTPException(409, f'Configure {step.replace("_", " ").title()} before completing setup')
+        now = now_iso(); profile.setup_status = 'COMPLETED'; profile.updated_at = now
+        upsert_school_progress(session, company_id, 'FINISH', now, '')
+        profile_payload = to_school_profile_payload(profile)
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_profile', entity_id=profile.id, operation='UPSERT', payload=profile_payload, idempotency_key=f'school-profile:{profile.id}:{profile.updated_at}')
+        session.commit()
+        return {'completed': True, 'profile': to_school_profile_payload(profile), 'progress': school_setup_progress_payload(session, company_id)}
+
+@app.get('/api/school/sync/status')
+def school_sync_status(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    with Session(engine) as session:
+        pending = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
+        configured = bool((os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()))
+        return {'pendingCount': int(pending), 'cloudConfigured': configured, 'syncState': 'PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED')}
+
+@app.post('/api/school/sync/run')
+def run_school_sync(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request)
+    cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
+    with Session(engine) as session:
+        pending = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')).all()
+        if not cloud_url:
+            return {'syncedCount': 0, 'pendingCount': len(pending), 'syncState': 'CLOUD_NOT_CONFIGURED', 'message': 'No central PostgreSQL sync endpoint is configured; local data remains saved.'}
+        school_types = {'school_profile','academic_year','academic_term','school_setup_progress','school_classes','school_subjects','school_grading','school_students','school_admissions','school_teachers','school_fees','school_attendance','school_examinations','school_exam_results','school_timetable'}
+        school_entries = [entry for entry in pending if entry.entity_type in school_types]
+        try:
+            synced = sync_school_outbox_entries(session, school_entries, cloud_url) if school_entries else 0
+            remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
+            state = 'SYNCED' if remaining == 0 else ('PARTIAL' if synced else 'PENDING')
+            return {'syncedCount': synced, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) synchronized.' if synced else 'No records were synchronized; pending records are retained.'}
+        except Exception as exc:
+            print(f'[school-sync] delivery failed: {type(exc).__name__}')
+            remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
+            return {'syncedCount': 0, 'pendingCount': int(remaining), 'syncState': 'SYNC_ERROR', 'message': 'Synchronization failed. Local records remain saved and queued for retry.'}
 
 @app.get('/api/owner')
 def get_owner(request: Request) -> Optional[dict]:
@@ -1636,7 +1917,13 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
     if parsed_project_url.scheme != 'https' or not parsed_project_url.netloc:
         raise HTTPException(422, 'Project URL must be the HTTPS project URL, for example https://your-project.supabase.co. Do not paste the /rest/v1 URL or a PostgreSQL connection string.')
     if not project_ref:
-        raise HTTPException(422, 'Enter the Supabase project reference, for example xwyblizsmfeulyykufwg.')
+        raise HTTPException(422, 'Enter the project reference shown in Supabase Project Settings.')
+    project_host = (parsed_project_url.hostname or '').lower()
+    if project_host.endswith('.supabase.co') and project_host.removesuffix('.supabase.co') != project_ref.lower():
+        raise HTTPException(422, 'The project URL and project reference must belong to the same Supabase project.')
+    publishable_key = payload.supabasePublishableKey.strip()
+    if not publishable_key:
+        raise HTTPException(422, 'Enter the Supabase publishable key from Project Settings → API Keys.')
     hostname = payload.databaseHost.strip()
     username = payload.databaseUser.strip()
     database = payload.databaseName.strip() or 'postgres'
@@ -1647,6 +1934,28 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
     password = payload.databasePassword.strip()
     if not password:
         raise HTTPException(422, 'Database password is required for the connection test.')
+    # Verify the Supabase API key against the chosen project before opening
+    # PostgreSQL. Never include the key or upstream response body in errors.
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request as UrlRequest, urlopen
+    api_request = UrlRequest(
+        f'{project_url.rstrip("/")}/rest/v1/',
+        headers={
+            'apikey': publishable_key,
+            'Authorization': f'Bearer {publishable_key}',
+            'Accept': 'application/openapi+json',
+        },
+        method='GET',
+    )
+    try:
+        with urlopen(api_request, timeout=10) as response:
+            if response.status < 200 or response.status >= 300:
+                raise HTTPException(503, 'Supabase API key verification failed for this project.')
+    except HTTPError as exc:
+        raise HTTPException(503, 'Supabase API key verification failed for this project.') from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        print(f'[cloud-api-key-test] Supabase API request failed: {type(exc).__name__}')
+        raise HTTPException(503, 'Could not verify the Supabase API key. Check the project URL and network connection.') from None
     dsn = urlunsplit(('postgresql', f'{quote(username, safe="")}:{quote(password, safe="")}@{hostname}:{payload.databasePort}', f'/{quote(database, safe="")}', 'sslmode=require', ''))
     try:
         import psycopg
@@ -1736,7 +2045,8 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
             message = 'No central synchronization service is configured; local data remains safe in SQLite.'
         else:
             cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
-            school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(['school_profile', 'academic_year', 'academic_term', 'school_setup_progress']))).all()
+            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable']
+            school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(school_entity_types))).all()
             if not school_entries:
                 status.sync_state = 'CLOUD_READY'
                 status.last_error = ''
@@ -3578,6 +3888,47 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
     entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
     with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
+            if entries:
+                company = session.get(Company, int(entries[0].company_id))
+                if company is None:
+                    raise RuntimeError('The local school organization is missing from SQLite')
+                cursor.execute(
+                    """
+                    INSERT INTO companies
+                      (id, registered_name, trading_name, category, email, phone, country,
+                       address, currency, timezone, brand_color, tagline, logo_ref,
+                       secondary_color, accent_color, document_templates_json,
+                       created_at, updated_at, record_version, sync_status, origin_device_id)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
+                    ON CONFLICT (id) DO UPDATE SET
+                      registered_name = EXCLUDED.registered_name,
+                      trading_name = EXCLUDED.trading_name,
+                      category = EXCLUDED.category,
+                      email = EXCLUDED.email,
+                      phone = EXCLUDED.phone,
+                      country = EXCLUDED.country,
+                      address = EXCLUDED.address,
+                      currency = EXCLUDED.currency,
+                      timezone = EXCLUDED.timezone,
+                      brand_color = EXCLUDED.brand_color,
+                      tagline = EXCLUDED.tagline,
+                      logo_ref = EXCLUDED.logo_ref,
+                      secondary_color = EXCLUDED.secondary_color,
+                      accent_color = EXCLUDED.accent_color,
+                      document_templates_json = EXCLUDED.document_templates_json,
+                      updated_at = CURRENT_TIMESTAMP,
+                      record_version = companies.record_version + 1,
+                      sync_status = 'SYNCED'
+                    """,
+                    (
+                        str(company.id), company.registered_name, company.trading_name,
+                        company.category, company.email, company.phone, company.country,
+                        company.address, company.currency, company.timezone, company.brand_color,
+                        company.tagline, company.logo_ref, company.secondary_color,
+                        company.accent_color, company.document_templates_json,
+                    ),
+                )
             for entry in entries:
                 payload = json.loads(entry.payload_json or '{}')
                 if entry.entity_type == 'school_profile':
@@ -3651,6 +4002,39 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                           record_version = academic_terms.record_version + 1, sync_status = 'SYNCED'
                         """,
                         (entry.entity_id, str(entry.company_id), payload.get('academicYearId', ''), payload.get('name', ''), payload.get('startDate', ''), payload.get('endDate', ''), int(payload.get('sortOrder', 0)), bool(payload.get('active', True)), bool(payload.get('isCurrent', False))),
+                    )
+                elif entry.entity_type.startswith('school_'):
+                    record = payload if payload.get('resource') else {}
+                    resource = str(record.get('resource') or entry.entity_type.removeprefix('school_').replace('_', '-'))
+                    record_key = str(record.get('recordKey', entry.entity_id))
+                    data_json = json.dumps(record.get('data', {}), ensure_ascii=False)
+                    active = bool(record.get('active', True))
+                    cursor.execute(
+                        """
+                        UPDATE school_records SET resource = %s, record_key = %s, data_json = %s,
+                          active = %s, updated_at = CURRENT_TIMESTAMP,
+                          record_version = record_version + 1, sync_status = 'SYNCED'
+                        WHERE company_id = %s AND id = %s
+                        """,
+                        (resource, record_key, data_json, active, str(entry.company_id), entry.entity_id),
+                    )
+                    if cursor.rowcount:
+                        entry.status = 'SYNCED'; entry.processed_at = now_iso(); synced += 1
+                        continue
+                    cursor.execute(
+                        """
+                        INSERT INTO school_records
+                          (id, company_id, resource, record_key, data_json, active, created_at,
+                           updated_at, record_version, sync_status, origin_device_id)
+                        VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                                1, 'SYNCED', 'local-device')
+                        ON CONFLICT (company_id, resource, record_key) DO UPDATE SET
+                          data_json = EXCLUDED.data_json, active = EXCLUDED.active,
+                          updated_at = CURRENT_TIMESTAMP,
+                          record_version = school_records.record_version + 1,
+                          sync_status = 'SYNCED'
+                        """,
+                        (entry.entity_id, str(entry.company_id), resource, record_key, data_json, active),
                     )
                 else:
                     continue

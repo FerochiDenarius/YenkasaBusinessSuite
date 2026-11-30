@@ -28,10 +28,32 @@ function formFromProduct(product: SalesProduct): ProductForm {
   fields.inventoryClass = product.inventoryClass || 'FINISHED_GOOD';
   return fields;
 }
-function formPayload(form: ProductForm) {
-  const payload: Record<string, unknown> = { ...form, unitConversion: {} };
-  for (const field of numericFields) payload[field] = Number(form[field] || 0);
-  return payload;
+function formPayload(form: ProductForm): Parameters<typeof inventoryApi.create>[2] {
+  return {
+    sku: form.sku,
+    barcode: form.barcode,
+    name: form.name,
+    category: form.category,
+    brand: form.brand,
+    productType: form.productType,
+    variant: form.variant,
+    unit: form.unit,
+    stock: Number(form.stock || 0),
+    price: Number(form.price || 0),
+    inventoryClass: form.inventoryClass,
+    purchaseCost: Number(form.purchaseCost || 0),
+    reorderLevel: Number(form.reorderLevel || 0),
+    reservedStock: Number(form.reservedStock || 0),
+    supplier: form.supplier,
+    dimensions: form.dimensions,
+    blockType: form.blockType,
+    unitConversion: {},
+    productionBatchRef: form.productionBatchRef,
+    productionDate: form.productionDate,
+    processingStage: form.processingStage,
+    expectedCompletionDate: form.expectedCompletionDate,
+    damagedQuantity: Number(form.damagedQuantity || 0),
+  };
 }
 function stockStatus(product: SalesProduct) {
   if (product.stock <= 0) return 'Out of Stock';

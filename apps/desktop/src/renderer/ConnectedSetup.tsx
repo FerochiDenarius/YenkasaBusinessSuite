@@ -149,36 +149,42 @@ export function ConnectedBusinessInfo() {
           </div>
           <div className="setup-fields">
             <ConnectedField
+              name="registeredName"
               label="Registered Company Name"
               value={value.registeredName}
               onChange={(v) => update('registeredName', v)}
               required
             />
             <ConnectedField
+              name="tradingName"
               label="Trading / Business Name"
               value={value.tradingName}
               onChange={(v) => update('tradingName', v)}
               required
             />
             <ConnectedField
+              name="category"
               label="Business Category"
               value={value.category}
               onChange={(v) => update('category', v)}
               required
             />
             <ConnectedField
+              name="email"
               label="Business Email"
               value={value.email}
               onChange={(v) => update('email', v)}
               required
             />
             <ConnectedField
+              name="phone"
               label="Phone Number"
               value={value.phone}
               onChange={(v) => update('phone', v)}
               required
             />
             <ConnectedField
+              name="country"
               label="Country"
               value={value.country}
               onChange={(v) => update('country', v)}
@@ -192,12 +198,14 @@ export function ConnectedBusinessInfo() {
               />
             </label>
             <ConnectedField
+              name="currency"
               label="Currency"
               value={value.currency}
               onChange={(v) => update('currency', v)}
               required
             />
             <ConnectedField
+              name="timezone"
               label="Timezone"
               value={value.timezone}
               onChange={(v) => update('timezone', v)}
