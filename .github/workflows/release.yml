@@ -86,20 +86,30 @@ jobs:
         if: runner.os != 'Windows'
       - name: Create Windows Python environment
         if: runner.os == 'Windows'
-        shell: cmd
+        shell: pwsh
         run: python -m venv services\local-api\.venv
       - run: services/local-api/.venv/bin/python -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
         if: runner.os != 'Windows'
-      - run: services/local-api/.venv/Scripts/python.exe -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
+      - name: Install and verify Windows packaging dependencies
         if: runner.os == 'Windows'
-        shell: cmd
+        shell: pwsh
+        run: |
+          $python = Join-Path $PWD 'services\local-api\.venv\Scripts\python.exe'
+          & $python -m pip install -r services\local-api\requirements.txt -r services\local-api\requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m PyInstaller --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: npm --workspace apps/desktop run ${{ matrix.command }}
         if: runner.os != 'Windows'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - run: set "PATH=%CD%\services\local-api\.venv\Scripts;%PATH%" && npm.cmd --workspace apps/desktop run ${{ matrix.command }}
+      - name: Build Windows installer
         if: runner.os == 'Windows'
-        shell: cmd
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Join-Path $PWD 'services\local-api\.venv\Scripts');$env:PATH"
+          npm.cmd --workspace apps/desktop run ${{ matrix.command }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
