@@ -56,5 +56,5 @@ These are automated regression tests. They do not establish live Developer Conso
 
 - The packaged BusinessSuite DMG was built earlier, but its code-signature verification failed because no valid macOS signing identity is installed; notarization was skipped. It must not be represented as a signed production installer.
 - The package build used in this session did not contain Developer Console endpoint/enrollment configuration, so telemetry delivery from that DMG is not validated.
-- BusinessSuite's `school-management` branch has no upstream configured at report time. The checkpoint and SDK changes need explicit repository publication after the scoped commits are finalized.
+- The BusinessSuite `school-management` branch and Developer Console `main` branch have now been pushed. Commits: BusinessSuite `68f069c`; Developer Console `bb0c395`.
 - Windows runtime validation was not performed on this macOS host.
