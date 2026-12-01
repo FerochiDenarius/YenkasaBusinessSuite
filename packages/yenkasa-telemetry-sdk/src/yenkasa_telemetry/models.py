@@ -59,6 +59,12 @@ class FeedbackEvent:
     device_metadata: Optional[dict[str, Any]] = None
     error_code: Optional[str] = None
     source_event_id: Optional[str] = None
+    report_type: Optional[str] = None
+    industry_id: Optional[str] = None
+    organization_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    operating_system: Optional[str] = None
+    diagnostic_information: Optional[dict[str, Any]] = None
 
 
 @dataclass(frozen=True)

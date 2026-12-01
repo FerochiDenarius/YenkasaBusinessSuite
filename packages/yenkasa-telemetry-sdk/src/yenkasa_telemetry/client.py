@@ -37,12 +37,16 @@ class TelemetryClient:
         return result
 
     def _queue(self, event_type: str, payload: dict[str, Any], event_id: str | None = None) -> str:
+        installation_id = self.installation_id or payload.get("installation_id")
+        if installation_id and not self.installation_id:
+            self.installation_id = str(installation_id)
+            self.credentials.set("installation_id", self.installation_id)
         return self.queue.enqueue(
             event_type,
             {
                 "application_key": self.config.application_key,
                 "application_version": self.config.application_version,
-                "installation_id": self.installation_id,
+                "installation_id": installation_id,
                 "payload": payload,
                 "created_at": utc_now(),
             },
@@ -89,6 +93,7 @@ class TelemetryClient:
     def report_error(self, event: ErrorEvent) -> str: return self._queue("ERROR", model_dict(event))
     def event_status(self, event_id: str) -> str | None: return self.queue.event_status(event_id)
     def pending_event_count(self) -> int: return self.queue.pending_count()
+    def failed_event_count(self) -> int: return self.queue.failed_count()
 
     def flush_pending_events(self, limit: int = 25) -> int:
         if not self.config.telemetry_enabled or not self.installation_key: return 0

@@ -17,7 +17,9 @@ class Transport:
                 return json.loads(response.read().decode() or "{}")
         except urllib.error.HTTPError as error:
             body = error.read().decode(errors="replace")[:500]
-            if 400 <= error.code < 500 and error.code not in (408, 429): raise TelemetryPermanentError(body or f"HTTP {error.code}")
-            raise TelemetryTransportError(body or f"HTTP {error.code}")
+            message = body or f"HTTP {error.code}"
+            if 400 <= error.code < 500 and error.code not in (408, 429):
+                raise TelemetryPermanentError(message)
+            raise TelemetryTransportError(message)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
             raise TelemetryTransportError(str(error))

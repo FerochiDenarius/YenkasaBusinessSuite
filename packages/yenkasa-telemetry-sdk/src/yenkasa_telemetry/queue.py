@@ -46,7 +46,19 @@ class EventQueue:
         with self._connect() as db: db.execute("update telemetry_outbox set status='PERMANENT', attempts=?, last_error=? where event_id=?", (attempts + 1, error[:500], event_id))
 
     def pending_count(self) -> int:
-        with self._connect() as db: return int(db.execute("select count(*) from telemetry_outbox where status != 'SENT'").fetchone()[0])
+        with self._connect() as db:
+            return int(
+                db.execute(
+                    "SELECT COUNT(*) FROM telemetry_outbox WHERE status IN ('PENDING','RETRY')"
+                ).fetchone()[0]
+            )
+
+    def failed_count(self) -> int:
+        with self._connect() as db:
+            return int(
+                db.execute("SELECT COUNT(*) FROM telemetry_outbox WHERE status='PERMANENT'")
+                .fetchone()[0]
+            )
 
     def event_status(self, event_id: str) -> str | None:
         """Return the durable delivery state for one locally queued event."""
