@@ -17,6 +17,7 @@ class TelemetryClient:
         self.credentials = credential_store or FileCredentialStore(config.queue_path.with_name("credentials.json"))
         self.transport = Transport(config.normalized_url(), config.request_timeout_seconds, config.extra_headers)
         self.installation_key = self.credentials.get("installation_key")
+        self.installation_id = self.credentials.get("installation_id")
         self._refresh_transport_auth()
 
     def _refresh_transport_auth(self) -> None:
@@ -28,12 +29,25 @@ class TelemetryClient:
         payload = {"application_key": self.config.application_key, "application_version": self.config.application_version, "enrollment_token": self.config.enrollment_token, "company": model_dict(company), "branch": model_dict(branch) if branch else None, "installation": model_dict(installation)}
         result = self.transport.post("/v1/enrollment", payload, installation.installation_id)
         if result.get("installation_key"):
-            self.credentials.set("installation_key", result["installation_key"]); self.installation_key = result["installation_key"]
+            self.credentials.set("installation_key", result["installation_key"])
+            self.installation_key = result["installation_key"]
+            self.installation_id = installation.installation_id
+            self.credentials.set("installation_id", self.installation_id)
             self._refresh_transport_auth()
         return result
 
     def _queue(self, event_type: str, payload: dict[str, Any], event_id: str | None = None) -> str:
-        return self.queue.enqueue(event_type, {"application_key": self.config.application_key, "application_version": self.config.application_version, "installation_id": self.installation_key, "payload": payload, "created_at": utc_now()}, event_id)
+        return self.queue.enqueue(
+            event_type,
+            {
+                "application_key": self.config.application_key,
+                "application_version": self.config.application_version,
+                "installation_id": self.installation_id,
+                "payload": payload,
+                "created_at": utc_now(),
+            },
+            event_id,
+        )
 
     def register_company(self, company: CompanyIdentity) -> str: return self._queue("COMPANY_REGISTER", model_dict(company))
     def update_company(self, company: CompanyIdentity) -> str: return self._queue("COMPANY_UPDATE", model_dict(company))
