@@ -38,6 +38,11 @@ contextBridge.exposeInMainWorld('desktopBridge', {
       databasePassword?: string;
     }) => ipcRenderer.invoke('cloud:save-config', payload),
   },
+  workspace: {
+    current: () => ipcRenderer.invoke('workspace:current'),
+    list: () => ipcRenderer.invoke('workspace:list'),
+    open: (industryId: IndustryId) => ipcRenderer.invoke('workspace:open', industryId) as Promise<boolean>,
+  },
   industry: {
     available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryReleaseManifest[]>,
     installed: () => ipcRenderer.invoke('industry:installed') as Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>,

@@ -10,6 +10,11 @@ declare global {
       architecture: string;
       version: string;
       apiBaseUrl: string;
+      workspace: {
+        current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean } | null>;
+        list: () => Promise<Array<{ id: string; industryId: IndustryId }>>;
+        open: (industryId: IndustryId) => Promise<boolean>;
+      };
       print: () => Promise<boolean>;
       exportPdf: (
         requestedPath?: string,
@@ -26,7 +31,6 @@ declare global {
         getConfig: () => Promise<{
           projectUrl: string;
           projectRef: string;
-          publishableKeyConfigured: boolean;
           databaseHost: string;
           databasePort: number;
           databaseName: string;
@@ -36,7 +40,6 @@ declare global {
         testConfig: (payload: {
           projectUrl: string;
           projectRef: string;
-          supabasePublishableKey: string;
           databaseHost: string;
           databasePort: number;
           databaseName: string;
@@ -46,7 +49,6 @@ declare global {
         saveConfig: (payload: {
           projectUrl: string;
           projectRef: string;
-          supabasePublishableKey: string;
           databaseHost: string;
           databasePort: number;
           databaseName: string;

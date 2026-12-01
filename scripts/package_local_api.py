@@ -6,11 +6,13 @@ import subprocess
 import sys
 import tempfile
 import os
+import json
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / 'services' / 'local-api'
 OUTPUT = ROOT / 'apps' / 'desktop' / 'packaging' / 'local-api'
+TELEMETRY_CONFIG = ROOT / 'apps' / 'desktop' / 'packaging' / 'telemetry-client.json'
 DEFAULT_PYINSTALLER = SERVICE / ('.venv/Scripts/pyinstaller.exe' if sys.platform == 'win32' else '.venv/bin/pyinstaller')
 
 
@@ -38,6 +40,15 @@ def main() -> None:
         str(SERVICE / 'entrypoint.py'),
     ]
     subprocess.run(command, cwd=SERVICE, check=True, env=environment)
+    TELEMETRY_CONFIG.write_text(json.dumps({
+        'apiUrl': environment.get('YENKASA_TELEMETRY_API_URL', '').strip(),
+        # Enrollment tokens are deliberately omitted from ordinary production
+        # builds. A revocable, time-limited token may be embedded only in an
+        # explicitly marked installer-validation build.
+        'enrollmentToken': environment.get('YENKASA_TELEMETRY_ENROLLMENT_TOKEN', '').strip()
+        if environment.get('YENKASA_EMBED_TEST_ENROLLMENT_TOKEN', '') == '1' else '',
+    }, indent=2))
+    TELEMETRY_CONFIG.chmod(0o600)
     print(OUTPUT / 'local-api')
 
 

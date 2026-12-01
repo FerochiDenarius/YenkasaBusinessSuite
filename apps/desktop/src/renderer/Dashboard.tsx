@@ -451,25 +451,61 @@ export function Dashboard() {
   const canRenderSetup =
     (!branchSession && setupUnlocked && setupItems.some(([, label]) => label === active)) ||
     (branchSession && active === 'Staff Accounts' && branchSession.role === 'BRANCH_MANAGER');
-  const selectIndustry = async (profile: IndustryProfile) => {
-    try {
-      const selected = await industryApi.select(profile);
-      setIndustryProfile(selected.industryProfile);
-      setInitialSetupMode(!selected.organizationConfigured);
-      setInstallationStatus((current) => ({ ...current, companyFound: selected.organizationConfigured }));
-      if (selected.organizationConfigured && !import.meta.env.DEV && window.desktopBridge?.industry) {
-        const packages = await window.desktopBridge.industry.installed();
-        if (packages.some((item) => item.industryId === profile)) {
-          await window.desktopBridge.industry.launchInstalled(profile);
-          return;
-        }
-      }
-      if (selected.organizationConfigured) setActive(profile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Owner Login');
-      else setDatabaseStage(true);
-    } catch (reason) {
-      window.alert(reason instanceof Error ? reason.message : 'Unable to select this industry.');
+const selectIndustry = async (profile: IndustryProfile) => {
+  try {
+    const bridge = window.desktopBridge;
+
+    if (!bridge?.workspace) {
+      throw new Error('Workspace service is unavailable.');
     }
-  };
+
+    const switching = await bridge.workspace.open(profile);
+
+    if (switching) return;
+
+    const workspace = await bridge.workspace.current();
+
+    if (!workspace || workspace.industryId !== profile) {
+      throw new Error('The selected industry workspace is not active.');
+    }
+
+    const selected = await industryApi.select(profile);
+
+    setIndustryProfile(selected.industryProfile);
+    setInitialSetupMode(!selected.organizationConfigured);
+
+    setInstallationStatus((current) => ({
+      ...current,
+      companyFound: selected.organizationConfigured
+    }));
+
+    if (selected.organizationConfigured && !import.meta.env.DEV && bridge.industry) {
+      const packages = await bridge.industry.installed();
+
+      if (packages.some((item) => item.industryId === profile)) {
+        await bridge.industry.launchInstalled(profile);
+        return;
+      }
+    }
+
+    if (selected.organizationConfigured) {
+      setActive(
+        profile === 'SCHOOL_MANAGEMENT'
+          ? 'School Setup'
+          : 'Owner Login'
+      );
+    } else {
+      setDatabaseStage(true);
+    }
+
+  } catch (reason) {
+    window.alert(
+      reason instanceof Error
+        ? reason.message
+        : 'Unable to select this industry.'
+    );
+  }
+};
   if (databaseStage && industryProfile) return <IndustryDatabaseConfigurationPage industry={industryProfile as IndustryProfile} cloudConfigured={cloudConfigured} onContinue={async () => {
     if (!import.meta.env.DEV && window.desktopBridge?.industry) {
       const packages = await window.desktopBridge.industry.installed();

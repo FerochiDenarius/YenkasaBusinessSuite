@@ -61,16 +61,15 @@ export class IndustryPackageManager {
   }
 
   async availablePackages(): Promise<IndustryReleaseManifest[]> {
-    const releasesResponse = await fetch(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
+    const releasesResponse = await fetchWithRetry(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'YenkasaBusinessSuite-PackageManager/1.0' },
-      signal: AbortSignal.timeout(20_000),
     });
     if (!releasesResponse.ok) throw new Error(`GitHub release registry request failed (${releasesResponse.status}).`);
     const releases = await releasesResponse.json() as Array<{ tag_name?: string; prerelease?: boolean; assets?: Array<{ name: string; browser_download_url: string }> }>;
     const release = releases.find((item) => item.prerelease && item.tag_name?.startsWith('industry-packages-'));
     const registryAsset = release?.assets?.find((asset) => asset.name === 'industry-registry.json');
     if (!registryAsset) throw new Error('No signed industry package registry has been published yet.');
-    const registryResponse = await fetch(registryAsset.browser_download_url, { signal: AbortSignal.timeout(20_000) });
+    const registryResponse = await fetchWithRetry(registryAsset.browser_download_url);
     if (!registryResponse.ok) throw new Error(`Signed package registry download failed (${registryResponse.status}).`);
     const bytes = await readBoundedResponse(registryResponse, MAX_MANIFEST_BYTES);
     const registry = JSON.parse(bytes.toString('utf8')) as { schemaVersion?: number; packages?: IndustryReleaseManifest[] };
@@ -331,6 +330,20 @@ export class IndustryPackageManager {
     const totalBytes = job.asset.packageSizeBytes;
     this.options.onProgress({ industryId: job.manifest.industryId, state: job.state, percent: totalBytes ? Math.floor(transferred * 100 / totalBytes) : 0, transferredBytes: transferred, totalBytes, bytesPerSecond, secondsRemaining: bytesPerSecond && bytesPerSecond > 0 ? Math.ceil((totalBytes - transferred) / bytesPerSecond) : null, ...(job.error ? { error: job.error } : {}) });
   }
+}
+
+async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 4): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+    }
+  }
+  const cause = lastError instanceof Error && 'cause' in lastError ? (lastError as Error & { cause?: { code?: string } }).cause : undefined;
+  throw new Error(`Could not reach the industry package registry after ${attempts} attempts${cause?.code ? ` (${cause.code})` : ''}. Check the internet connection and retry.`);
 }
 
 export function canonicalIndustryJson(value: unknown): string {

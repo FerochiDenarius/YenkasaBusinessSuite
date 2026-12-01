@@ -255,6 +255,30 @@ export const feedbackApi = {
     }),
 };
 
+export type SchoolFeedbackStatus = {
+  configured: boolean;
+  enrolled: boolean;
+  pendingCount: number;
+  state: 'CONNECTED' | 'NOT_ENROLLED' | 'NOT_CONFIGURED';
+};
+
+export const schoolFeedbackApi = {
+  status: () => request<SchoolFeedbackStatus>('/api/school/feedback/status', { headers: ownerHeaders() }),
+  list: () => request<{ reports: FeedbackReport[]; stale?: boolean; pendingCount: number; message?: string }>('/api/school/feedback', { headers: ownerHeaders() }),
+  submit: (payload: { category: string; subject: string; description: string; severity: string; module: string; attachmentName?: string; attachmentType?: string; attachmentData?: string }) =>
+    request<{ queued: boolean; sent: boolean; deliveryStatus: string; pendingCount: number; eventId: string; message: string }>('/api/school/feedback', {
+      method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload),
+    }),
+  reply: (reportId: string, message: string) =>
+    request<{ queued: boolean; sent: boolean; deliveryStatus: string; pendingCount: number; eventId: string; message: string }>('/api/school/feedback/reply', {
+      method: 'POST', headers: ownerHeaders(), body: JSON.stringify({ reportId, message }),
+    }),
+  reportDiagnostic: (payload: { title: string; message: string; severity: string; component: string }) =>
+    request<{ queued: boolean; sent: boolean; deliveryStatus: string; eventId: string }>('/api/school/diagnostics/report', {
+      method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload),
+    }),
+};
+
 function schoolSetupHeaders(session?: AuthSession): HeadersInit {
   return session
     ? { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }

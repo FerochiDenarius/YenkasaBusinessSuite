@@ -73,6 +73,8 @@ class TelemetryClient:
         }, request_id)
     def synchronize_feedback(self) -> int: return self.flush_pending_events()
     def report_error(self, event: ErrorEvent) -> str: return self._queue("ERROR", model_dict(event))
+    def event_status(self, event_id: str) -> str | None: return self.queue.event_status(event_id)
+    def pending_event_count(self) -> int: return self.queue.pending_count()
 
     def flush_pending_events(self, limit: int = 25) -> int:
         if not self.config.telemetry_enabled or not self.installation_key: return 0

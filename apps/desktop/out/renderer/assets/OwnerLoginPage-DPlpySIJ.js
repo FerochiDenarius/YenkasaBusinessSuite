@@ -1,5 +1,5 @@
-import { c as createLucideIcon, E as EyeOff, k as Eye, o as ownerApi } from "./CoreLauncherApp-C8B8ahwZ.js";
-import { r as reactExports, j as jsxRuntimeExports } from "./index-CEIlwDqi.js";
+import { c as createLucideIcon, E as EyeOff, m as Eye, o as ownerApi } from "./CoreLauncherApp-D0IpDPi5.js";
+import { r as reactExports, j as jsxRuntimeExports } from "./index-BR3dcMmP.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -121,6 +121,22 @@ const MessageSquare = createLucideIcon("MessageSquare", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Paperclip = createLucideIcon("Paperclip", [
+  ["path", { d: "M13.234 20.252 21 12.3", key: "1cbrk9" }],
+  [
+    "path",
+    {
+      d: "m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486",
+      key: "1pkts6"
+    }
+  ]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Pencil = createLucideIcon("Pencil", [
   [
     "path",
@@ -159,12 +175,15 @@ const RefreshCw = createLucideIcon("RefreshCw", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Trash2 = createLucideIcon("Trash2", [
-  ["path", { d: "M3 6h18", key: "d0wm0j" }],
-  ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", key: "4alrt4" }],
-  ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", key: "v07s0e" }],
-  ["line", { x1: "10", x2: "10", y1: "11", y2: "17", key: "1uufr5" }],
-  ["line", { x1: "14", x2: "14", y1: "11", y2: "17", key: "xtxkd" }]
+const Send = createLucideIcon("Send", [
+  [
+    "path",
+    {
+      d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
+      key: "1ffxy3"
+    }
+  ],
+  ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -172,11 +191,12 @@ const Trash2 = createLucideIcon("Trash2", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Users = createLucideIcon("Users", [
-  ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", key: "1yyitq" }],
-  ["circle", { cx: "9", cy: "7", r: "4", key: "nufk8" }],
-  ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87", key: "kshegd" }],
-  ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75", key: "1da9ce" }]
+const Trash2 = createLucideIcon("Trash2", [
+  ["path", { d: "M3 6h18", key: "d0wm0j" }],
+  ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", key: "4alrt4" }],
+  ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", key: "v07s0e" }],
+  ["line", { x1: "10", x2: "10", y1: "11", y2: "17", key: "1uufr5" }],
+  ["line", { x1: "14", x2: "14", y1: "11", y2: "17", key: "xtxkd" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -248,14 +268,15 @@ export {
   OwnerLoginPage as O,
   Pencil as P,
   RefreshCw as R,
+  Send as S,
   Trash2 as T,
-  Users as U,
   X,
   Plus as a,
-  CreditCard as b,
-  ClipboardCheck as c,
-  Menu as d,
-  LogOut as e,
-  LockKeyhole as f,
-  Crown as g
+  Paperclip as b,
+  CreditCard as c,
+  ClipboardCheck as d,
+  Menu as e,
+  LogOut as f,
+  LockKeyhole as g,
+  Crown as h
 };

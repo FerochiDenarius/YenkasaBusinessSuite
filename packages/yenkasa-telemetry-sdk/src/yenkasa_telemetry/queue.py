@@ -32,7 +32,7 @@ class EventQueue:
 
     def ready(self, limit: int = 25) -> list[dict[str, Any]]:
         with self._connect() as db:
-            rows = db.execute("select event_id,event_type,payload,attempts from telemetry_outbox where status in ('PENDING','RETRY') and next_retry_at <= ? order by created_at limit ?", (time.time(), limit)).fetchall()
+            rows = db.execute("select event_id,event_type,payload,attempts from telemetry_outbox where status in ('PENDING','RETRY') and next_retry_at <= ? order by created_at, rowid limit ?", (time.time(), limit)).fetchall()
         return [{"event_id": r[0], "event_type": r[1], "payload": json.loads(r[2]), "attempts": r[3]} for r in rows]
 
     def mark_sent(self, event_id: str) -> None:
@@ -47,3 +47,12 @@ class EventQueue:
 
     def pending_count(self) -> int:
         with self._connect() as db: return int(db.execute("select count(*) from telemetry_outbox where status != 'SENT'").fetchone()[0])
+
+    def event_status(self, event_id: str) -> str | None:
+        """Return the durable delivery state for one locally queued event."""
+        with self._connect() as db:
+            row = db.execute(
+                "select status from telemetry_outbox where event_id=?",
+                (event_id,),
+            ).fetchone()
+        return str(row[0]) if row else None

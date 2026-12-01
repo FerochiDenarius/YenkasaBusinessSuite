@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     testConfig: (payload) => ipcRenderer.invoke("cloud:test-config", payload),
     saveConfig: (payload) => ipcRenderer.invoke("cloud:save-config", payload)
   },
+  workspace: {
+    current: () => ipcRenderer.invoke("workspace:current"),
+    list: () => ipcRenderer.invoke("workspace:list"),
+    open: (industryId) => ipcRenderer.invoke("workspace:open", industryId)
+  },
   industry: {
     available: () => ipcRenderer.invoke("industry:available"),
     installed: () => ipcRenderer.invoke("industry:installed"),

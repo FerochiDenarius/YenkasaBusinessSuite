@@ -31,6 +31,7 @@ from yenkasa_telemetry import (
     FeedbackEvent,
     FeedbackMessage,
     FeedbackAttachment,
+    ErrorEvent,
     detect_device_information,
 )
 
@@ -41,6 +42,7 @@ BRANCH_ROLES = {
     'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER',
 }
 SCHOOL_SETUP_ROLES = {'BRANCH_MANAGER', 'SCHOOL_OWNER', 'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}
+SCHOOL_STAFF_ROLES = SCHOOL_SETUP_ROLES | {'TEACHER', 'ACCOUNTANT', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'}
 SALES_ROLES = {'BRANCH_MANAGER', 'SALES_OFFICER', 'SALES_CASHIER'}
 CASHIER_ROLES = {'BRANCH_MANAGER', 'CASHIER', 'SALES_CASHIER'}
 STOCK_ROLES = {'BRANCH_MANAGER', 'STOCK_MANAGER'}
@@ -58,7 +60,7 @@ ASSIGNABLE_PERMISSIONS = {
     'school_setup_view', 'school_setup_manage', 'students_view', 'students_manage',
     'admissions_view', 'admissions_manage', 'school_fees_view', 'school_fees_manage',
     'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage',
-    'timetable_view', 'timetable_manage',
+    'timetable_view', 'timetable_manage', 'teachers_view', 'teachers_manage',
 }
 BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'sales', 'quotations', 'invoices', 'customers', 'suppliers', 'inventory_view', 'inventory',
@@ -74,7 +76,7 @@ BRANCH_MANAGER_ASSIGNABLE_PERMISSIONS = {
     'school_setup_view', 'school_setup_manage', 'students_view', 'students_manage',
     'admissions_view', 'admissions_manage', 'school_fees_view', 'school_fees_manage',
     'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage',
-    'timetable_view', 'timetable_manage',
+    'timetable_view', 'timetable_manage', 'teachers_view', 'teachers_manage',
 }
 ROLE_DEFAULTS = {
     'BRANCH_MANAGER': ['sales', 'quotations', 'invoices', 'payments', 'receipts', 'customers', 'suppliers', 'inventory_view', 'inventory', 'stock_receipts', 'purchases', 'stock_adjustments', 'material_release', 'financial_reports', 'limited_reports', 'system_settings', 'staff_management', 'edit_selling_prices', 'raw_material_view', 'raw_material_manage', 'wip_view', 'finished_goods_view', 'finished_goods_manage', 'stock_movements_view', 'categories_units_manage', 'inventory_reports', 'purchase_receiving', 'production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'school_setup_view', 'school_setup_manage'],
@@ -85,9 +87,9 @@ ROLE_DEFAULTS = {
     'PRODUCTION_MANAGER': ['production_view', 'production_create', 'production_edit', 'production_confirm', 'formula_view', 'formula_manage', 'production_history', 'manufacturing_costs', 'inventory_view', 'stock_receipts', 'raw_material_view', 'wip_view', 'finished_goods_view', 'stock_movements_view'],
     'QUALITY_CONTROL_OFFICER': ['production_view', 'quality_view', 'quality_inspect', 'quality_approve', 'production_history'],
     'DISPATCH_OFFICER': ['invoice_view', 'block_release', 'delivery_manage', 'production_history'],
-    'SCHOOL_OWNER': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'school_fees_manage', 'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage'],
-    'HEADMASTER': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage'],
-    'SCHOOL_ADMINISTRATOR': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'timetable_view'],
+    'SCHOOL_OWNER': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'school_fees_manage', 'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage', 'teachers_view', 'teachers_manage'],
+    'HEADMASTER': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'examinations_manage', 'timetable_view', 'timetable_manage', 'teachers_view'],
+    'SCHOOL_ADMINISTRATOR': ['school_setup_view', 'school_setup_manage', 'students_view', 'students_manage', 'admissions_view', 'admissions_manage', 'school_fees_view', 'attendance_view', 'examinations_view', 'timetable_view', 'teachers_view', 'teachers_manage'],
     'TEACHER': ['students_view', 'attendance_view', 'attendance_manage', 'examinations_view', 'examinations_manage', 'timetable_view'],
     'ACCOUNTANT': ['students_view', 'school_fees_view', 'school_fees_manage'],
     'ADMISSIONS_OFFICER': ['students_view', 'students_manage', 'admissions_view', 'admissions_manage'],
@@ -830,7 +832,7 @@ class DevicePayload(BaseModel):
     deviceRole: str = 'Branch Workstation'
 
 class FeedbackPayload(BaseModel):
-    branchId: str
+    branchId: str = ''
     category: str = 'GENERAL_FEEDBACK'
     subject: str
     description: str
@@ -844,6 +846,16 @@ class FeedbackReplyPayload(BaseModel):
     branchId: str
     reportId: str
     message: str
+
+class SchoolFeedbackReplyPayload(BaseModel):
+    reportId: str
+    message: str
+
+class SchoolDiagnosticPayload(BaseModel):
+    title: str = 'School Management application error'
+    message: str
+    severity: str = 'MEDIUM'
+    component: str = 'School Management'
 
 class SaleItemPayload(BaseModel):
     sku: str
@@ -984,11 +996,10 @@ class PurchasePayload(BaseModel):
 class CloudConnectionPayload(BaseModel):
     projectUrl: str
     projectRef: str
-    supabasePublishableKey: str = ''
     databaseHost: str
     databasePort: int = 5432
-    databaseName: str = 'postgres'
-    databaseUser: str = 'postgres'
+    databaseName: str
+    databaseUser: str
     databasePassword: str = ''
 
 class SyncSettingsPayload(BaseModel):
@@ -1130,6 +1141,14 @@ ensure_company_columns()
 ensure_sales_columns()
 ensure_product_columns()
 
+# Fail closed if a workspace registry ever points at another industry's database.
+workspace_industry = os.getenv('YENKASA_WORKSPACE_INDUSTRY', '').strip()
+if workspace_industry:
+    with Session(engine) as workspace_session:
+        existing_industries = set(workspace_session.scalars(select(Company.industry_profile)).all())
+        if existing_industries and existing_industries != {workspace_industry}:
+            raise RuntimeError('Workspace database industry mismatch; backend startup refused')
+
 CATALOG_SEED = [
     {'sku': 'CEM-GHA-325N', 'barcode': '615110000001', 'name': 'Ghacem Super Strong 32.5N (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'General Purpose Cement', 'variant': '32.5N · 50kg bag', 'unit': 'Bag', 'stock': 480, 'selling_price': 85},
     {'sku': 'CEM-GHA-425R', 'barcode': '615110000002', 'name': 'Ghacem Super Strong 42.5R (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'Rapid Strength Cement', 'variant': '42.5R · 50kg bag', 'unit': 'Bag', 'stock': 260, 'selling_price': 92},
@@ -1161,14 +1180,36 @@ async def validation_error(_: Request, exc: RequestValidationError) -> JSONRespo
     return JSONResponse(status_code=422, content=jsonable_encoder({'error': {'message': 'Validation failed', 'fields': exc.errors()}}))
 
 @app.get('/health')
-def health() -> dict[str, str]: return {'status': 'ok', 'service': 'local-api'}
+def health() -> dict[str, str]:
+    return {'status': 'ok', 'service': 'local-api', 'workspaceId': os.getenv('YENKASA_WORKSPACE_ID', ''), 'industryId': workspace_industry}
 
 @app.get('/api/company')
 def get_company() -> Optional[dict]:
     with Session(engine) as session:
         company = session.scalar(select(Company).order_by(Company.id))
-        if company is None: return None
+        if company is None or is_pending_industry_placeholder(company): return None
         return to_payload(company)
+
+def is_pending_industry_placeholder(company: Company) -> bool:
+    """Recognize legacy launcher rows without treating them as registered organizations."""
+    placeholders = {
+        ('School profile pending', 'School', 'Education', 'SCHOOL_MANAGEMENT'),
+        ('Business profile pending', 'Business', 'Building Materials', 'BLOCK_FACTORY_MANUFACTURING'),
+    }
+    return (
+        company.registered_name,
+        company.trading_name,
+        company.category,
+        company.industry_profile,
+    ) in placeholders
+
+def organization_setup_complete(session: Session, company: Company) -> bool:
+    if is_pending_industry_placeholder(company):
+        return False
+    if company.industry_profile == 'SCHOOL_MANAGEMENT':
+        profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company.id))
+        return profile is not None and profile.setup_status == 'COMPLETED'
+    return True
 
 @app.get('/api/industry/selection')
 def get_industry_selection() -> dict:
@@ -1177,20 +1218,22 @@ def get_industry_selection() -> dict:
         company = session.scalar(select(Company).order_by(Company.id))
         selected = session.scalar(select(IndustrySelection).order_by(IndustrySelection.id))
         profile = company.industry_profile if company is not None else (selected.industry_profile if selected is not None else '')
-        return {'industryProfile': profile, 'organizationConfigured': company is not None}
+        return {'industryProfile': profile, 'organizationConfigured': company is not None and organization_setup_complete(session, company)}
 
 @app.put('/api/industry/selection')
 def save_industry_selection(payload: IndustrySelectionPayload, request: Request) -> dict:
     profile = payload.industryProfile.strip().upper()
+    if workspace_industry and profile != workspace_industry:
+        raise HTTPException(409, 'Industry does not match the active workspace')
     selectable = {'BLOCK_FACTORY_MANUFACTURING', 'SCHOOL_MANAGEMENT'}
     if profile not in selectable:
         raise HTTPException(422, 'Choose an available industry package')
     with Session(engine) as session:
         company = session.scalar(select(Company).order_by(Company.id))
-        if company is not None:
+        if company is not None and not is_pending_industry_placeholder(company):
             if company.industry_profile != profile:
                 raise HTTPException(409, 'This organization is registered to a different industry. Create a separate organization to use another industry.')
-            return {'industryProfile': company.industry_profile, 'organizationConfigured': True}
+            return {'industryProfile': company.industry_profile, 'organizationConfigured': organization_setup_complete(session, company)}
         require_hq(request, allow_initial_setup=True)
         selected = session.scalar(select(IndustrySelection).order_by(IndustrySelection.id))
         if selected is not None and selected.industry_profile != profile:
@@ -1198,20 +1241,14 @@ def save_industry_selection(payload: IndustrySelectionPayload, request: Request)
         if selected is None:
             selected = IndustrySelection(industry_profile=profile, selected_at=now_iso())
             session.add(selected)
-        company = Company(
-            registered_name='School profile pending' if profile == 'SCHOOL_MANAGEMENT' else 'Business profile pending',
-            trading_name='School' if profile == 'SCHOOL_MANAGEMENT' else 'Business',
-            category='Education' if profile == 'SCHOOL_MANAGEMENT' else 'Building Materials',
-            email='', phone='', country='Ghana', address='', currency='GHS', timezone='Africa/Accra',
-            brand_color='#123B70' if profile == 'SCHOOL_MANAGEMENT' else '#0B9438', industry_profile=profile,
-        )
-        session.add(company)
         session.commit()
         return {'industryProfile': profile, 'organizationConfigured': False}
 
 @app.put('/api/company')
 def save_company(payload: CompanyPayload, request: Request) -> dict:
     require_hq(request, allow_initial_setup=True)
+    if workspace_industry and payload.industryProfile != workspace_industry:
+        raise HTTPException(409, 'Industry does not match the active workspace')
     required_fields = {'registeredName': payload.registeredName, 'tradingName': payload.tradingName, 'category': payload.category, 'phone': payload.phone, 'country': payload.country, 'address': payload.address, 'currency': payload.currency, 'timezone': payload.timezone}
     if any(not value.strip() for value in required_fields.values()): raise HTTPException(422, 'All required company details must be provided')
     if payload.logoRef:
@@ -1247,13 +1284,28 @@ SCHOOL_SETUP_STEPS = [
 SUPPORTED_SCHOOL_LEVELS = {'CRECHE', 'NURSERY', 'KINDERGARTEN', 'PRIMARY', 'JUNIOR_HIGH', 'SENIOR_HIGH'}
 SUPPORTED_SCHOOL_TYPES = {'CRECHE_AND_NURSERY', 'PRIMARY_SCHOOL', 'JUNIOR_HIGH_SCHOOL', 'SENIOR_HIGH_SCHOOL', 'BASIC_SCHOOL', 'MIXED_SCHOOL'}
 
-def require_school_setup_access(request: Request) -> tuple[int, str]:
+def require_school_setup_access(request: Request, permission: str = 'school_setup_manage') -> tuple[int, str]:
     user_id = request.headers.get('x-user-id', '')
     if user_id:
-        actor = require_actor(request, SCHOOL_SETUP_ROLES, request.headers.get('x-branch-id', ''), 'school_setup_manage')
+        actor = require_actor(request, SCHOOL_STAFF_ROLES, request.headers.get('x-branch-id', ''), permission)
         return actor.company_id, ''
     require_hq(request, allow_initial_setup=True)
     return 1, ''
+
+
+SCHOOL_RESOURCE_PERMISSIONS = {
+    'classes': ('school_setup_view', 'school_setup_manage'),
+    'subjects': ('school_setup_view', 'school_setup_manage'),
+    'grading': ('school_setup_view', 'school_setup_manage'),
+    'students': ('students_view', 'students_manage'),
+    'admissions': ('admissions_view', 'admissions_manage'),
+    'teachers': ('teachers_view', 'teachers_manage'),
+    'fees': ('school_fees_view', 'school_fees_manage'),
+    'attendance': ('attendance_view', 'attendance_manage'),
+    'examinations': ('examinations_view', 'examinations_manage'),
+    'exam-results': ('examinations_view', 'examinations_manage'),
+    'timetable': ('timetable_view', 'timetable_manage'),
+}
 
 def validate_school_logo(logo_ref: str) -> None:
     if not logo_ref:
@@ -1293,7 +1345,7 @@ def school_setup_progress_payload(session: Session, company_id: int) -> list[dic
 
 @app.get('/api/school/setup')
 def get_school_setup(request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
+    company_id, _ = require_school_setup_access(request, 'school_setup_view')
     with Session(engine) as session:
         profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
         valid_profile = False
@@ -1324,7 +1376,16 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
     with Session(engine) as session:
         company = session.scalar(select(Company).where(Company.id == company_id))
         if company is None:
-            raise HTTPException(404, 'Company setup must be completed before school setup')
+            # Create the organization from the real school profile, not during
+            # industry selection. This keeps a fresh workspace in setup state.
+            company = Company(
+                id=company_id, registered_name=payload.schoolName.strip(), trading_name=payload.schoolName.strip(),
+                category='Education', email=payload.email.strip(), phone=payload.telephone.strip(),
+                country=payload.country.strip(), address=payload.address.strip(), currency='GHS',
+                timezone='Africa/Accra', brand_color='#123B70', industry_profile='SCHOOL_MANAGEMENT',
+            )
+            session.add(company)
+            session.flush()
         if company.industry_profile != 'SCHOOL_MANAGEMENT':
             raise HTTPException(409, 'Select School Management as the company industry before configuring a school')
         profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
@@ -1439,7 +1500,7 @@ def refresh_school_record_progress(session: Session, company_id: int, resource: 
 
 @app.get('/api/school/academic-years')
 def get_academic_years(request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
+    company_id, _ = require_school_setup_access(request, 'school_setup_view')
     with Session(engine) as session:
         company = session.get(Company, company_id)
         if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
@@ -1644,8 +1705,8 @@ def require_completed_school_setup(session: Session, company_id: int, resource: 
 
 @app.get('/api/school/records/{resource}')
 def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
-    company_id, _ = require_school_setup_access(request)
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][0])
     with Session(engine) as session:
         company = session.get(Company, company_id)
         if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT': raise HTTPException(409, 'School Management must be selected first')
@@ -1657,8 +1718,8 @@ def list_school_records(resource: str, request: Request, include_inactive: bool 
 
 @app.post('/api/school/records/{resource}')
 def create_school_record(resource: str, payload: SchoolRecordPayload, request: Request) -> dict:
-    company_id, branch_id = require_school_setup_access(request)
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    company_id, branch_id = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
     validate_school_record(resource, payload.data)
     now = now_iso(); key = school_record_key(resource, payload.data, payload.recordKey)
     with Session(engine) as session:
@@ -1685,8 +1746,8 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
 
 @app.put('/api/school/records/{resource}/{record_id}')
 def update_school_record(resource: str, record_id: str, payload: SchoolRecordPayload, request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
     validate_school_record(resource, payload.data); now = now_iso()
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
@@ -1711,8 +1772,8 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
 
 @app.delete('/api/school/records/{resource}/{record_id}')
 def deactivate_school_record(resource: str, record_id: str, request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
@@ -1762,12 +1823,14 @@ def run_school_sync(request: Request) -> dict:
         if not cloud_url:
             return {'syncedCount': 0, 'pendingCount': len(pending), 'syncState': 'CLOUD_NOT_CONFIGURED', 'message': 'No central PostgreSQL sync endpoint is configured; local data remains saved.'}
         school_types = {'school_profile','academic_year','academic_term','school_setup_progress','school_classes','school_subjects','school_grading','school_students','school_admissions','school_teachers','school_fees','school_attendance','school_examinations','school_exam_results','school_timetable'}
-        school_entries = [entry for entry in pending if entry.entity_type in school_types]
         try:
+            pulled, conflicts = pull_school_cloud_changes(session, company_id, cloud_url)
+            school_entries = [entry for entry in pending if entry.entity_type in school_types and entry.conflict_status != 'REMOTE_NEWER']
             synced = sync_school_outbox_entries(session, school_entries, cloud_url) if school_entries else 0
+            session.commit()
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
-            state = 'SYNCED' if remaining == 0 else ('PARTIAL' if synced else 'PENDING')
-            return {'syncedCount': synced, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) synchronized.' if synced else 'No records were synchronized; pending records are retained.'}
+            state = 'CONFLICT' if conflicts else ('SYNCED' if remaining == 0 else ('PARTIAL' if synced or pulled else 'PENDING'))
+            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded and {pulled} cloud change(s) downloaded.'}
         except Exception as exc:
             print(f'[school-sync] delivery failed: {type(exc).__name__}')
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
@@ -1921,12 +1984,9 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
     project_host = (parsed_project_url.hostname or '').lower()
     if project_host.endswith('.supabase.co') and project_host.removesuffix('.supabase.co') != project_ref.lower():
         raise HTTPException(422, 'The project URL and project reference must belong to the same Supabase project.')
-    publishable_key = payload.supabasePublishableKey.strip()
-    if not publishable_key:
-        raise HTTPException(422, 'Enter the Supabase publishable key from Project Settings → API Keys.')
     hostname = payload.databaseHost.strip()
     username = payload.databaseUser.strip()
-    database = payload.databaseName.strip() or 'postgres'
+    database = payload.databaseName.strip()
     if not hostname or not username or not database:
         raise HTTPException(422, 'Database host, database name and database user are required.')
     if payload.databasePort < 1 or payload.databasePort > 65535:
@@ -1934,36 +1994,14 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
     password = payload.databasePassword.strip()
     if not password:
         raise HTTPException(422, 'Database password is required for the connection test.')
-    # Verify the Supabase API key against the chosen project before opening
-    # PostgreSQL. Never include the key or upstream response body in errors.
-    from urllib.error import HTTPError, URLError
-    from urllib.request import Request as UrlRequest, urlopen
-    api_request = UrlRequest(
-        f'{project_url.rstrip("/")}/rest/v1/',
-        headers={
-            'apikey': publishable_key,
-            'Authorization': f'Bearer {publishable_key}',
-            'Accept': 'application/openapi+json',
-        },
-        method='GET',
-    )
-    try:
-        with urlopen(api_request, timeout=10) as response:
-            if response.status < 200 or response.status >= 300:
-                raise HTTPException(503, 'Supabase API key verification failed for this project.')
-    except HTTPError as exc:
-        raise HTTPException(503, 'Supabase API key verification failed for this project.') from exc
-    except (URLError, TimeoutError, OSError) as exc:
-        print(f'[cloud-api-key-test] Supabase API request failed: {type(exc).__name__}')
-        raise HTTPException(503, 'Could not verify the Supabase API key. Check the project URL and network connection.') from None
     dsn = urlunsplit(('postgresql', f'{quote(username, safe="")}:{quote(password, safe="")}@{hostname}:{payload.databasePort}', f'/{quote(database, safe="")}', 'sslmode=require', ''))
     try:
         import psycopg
         with psycopg.connect(dsn, connect_timeout=10) as connection:
             with connection.cursor() as cursor:
-                cursor.execute('SELECT 1')
-                cursor.fetchone()
-        return {'ok': True, 'projectRef': project_ref, 'database': 'postgresql'}
+                cursor.execute('SELECT current_database(), current_user, 1')
+                row = cursor.fetchone()
+        return {'ok': True, 'projectRef': project_ref, 'databaseName': row[0], 'databaseUser': row[1], 'selectOne': row[2]}
     except Exception as exc:
         # Do not return the driver error because it can contain connection details.
         print(f'[cloud-test] Supabase connection failed: {type(exc).__name__}')
@@ -2108,30 +2146,52 @@ def get_installation_id(session: Session) -> str:
         session.flush()
     return identity.installation_id
 
-def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info) -> None:
-    if os.getenv('PYTEST_CURRENT_TEST'):
-        return
+def developer_console_source_company_id(company_id: int) -> str:
+    """Use the workspace UUID so two local industry databases cannot collide centrally."""
+    workspace_id = os.getenv('YENKASA_WORKSPACE_ID', '').strip()
+    return f'{workspace_id}:{company_id}' if workspace_id else str(company_id)
+
+def telemetry_feedback_client(info) -> TelemetryClient:
+    data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
     api_url = (settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip()
     enrollment_token = (settings.yenkasa_telemetry_enrollment_token or os.getenv('YENKASA_TELEMETRY_ENROLLMENT_TOKEN', '')).strip()
-    if not api_url:
-        return
-    data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
-    client = TelemetryClient(TelemetryConfig(api_base_url=api_url, application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite', enrollment_token=enrollment_token))
-    company_identity = CompanyIdentity(source_company_id=str(company.id), company_name=company.trading_name or company.registered_name, country=company.country, industry=company.industry_profile or company.category, contact_email=company.email)
+    return TelemetryClient(TelemetryConfig(
+        api_base_url=api_url,
+        application_key='yenkasa-business-suite',
+        application_version=info.application_version,
+        queue_path=data_root / 'telemetry-outbox.sqlite',
+        enrollment_token=enrollment_token or None,
+    ))
+
+def ensure_developer_console_enrollment(client: TelemetryClient, company: Company, branch: Optional[Branch], info) -> bool:
+    if not client.config.api_base_url:
+        return False
+    source_company_id = developer_console_source_company_id(company.id)
+    company_identity = CompanyIdentity(source_company_id=source_company_id, company_name=company.trading_name or company.registered_name, country=company.country, industry=company.industry_profile or company.category, contact_email=company.email)
     branch_identity = BranchIdentity(source_branch_id=branch.id, branch_code=branch.code, branch_name=branch.name, location=branch.location) if branch else None
     platform_name = 'macos' if info.operating_system.lower() in {'darwin', 'macos'} else 'windows' if info.operating_system.lower().startswith('win') else info.operating_system.lower()
-    installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=str(company.id), branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
+    installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=source_company_id, branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
     if not client.installation_key:
-        if not enrollment_token:
-            return
+        if not client.config.enrollment_token:
+            return False
         client.enroll(company_identity, branch_identity, installation)
-    # Keep the central registry current after enrollment. School profiles do
-    # not have branches, so branch synchronization remains optional here.
     client.update_company(company_identity)
     if branch_identity:
         client.update_branch(branch_identity)
+    return True
+
+def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info) -> bool:
+    if os.getenv('PYTEST_CURRENT_TEST'):
+        return False
+    client = telemetry_feedback_client(info)
+    if not ensure_developer_console_enrollment(client, company, branch, info):
+        return False
+    source_company_id = developer_console_source_company_id(company.id)
+    platform_name = 'macos' if info.operating_system.lower() in {'darwin', 'macos'} else 'windows' if info.operating_system.lower().startswith('win') else info.operating_system.lower()
+    installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=source_company_id, branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
     client.send_heartbeat(installation)
     client.flush_pending_events()
+    return True
 
 @app.get('/api/device-information')
 def device_information(request: Request) -> dict:
@@ -2189,9 +2249,75 @@ def update_device(device_id: str, payload: dict, request: Request) -> dict:
         device.active = bool(payload['active']); session.commit(); session.refresh(device)
         branch = session.get(Branch, device.branch_id); return to_device_payload(device, branch.name if branch else 'Unknown branch')
 
-def telemetry_feedback_client(info) -> TelemetryClient:
-    data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
-    return TelemetryClient(TelemetryConfig(api_base_url=(settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip(), application_key='yenkasa-business-suite', application_version=info.application_version, queue_path=data_root / 'telemetry-outbox.sqlite'))
+def validate_feedback_payload(payload: FeedbackPayload) -> None:
+    if payload.category not in {'GENERAL_FEEDBACK', 'BUG', 'FEATURE_REQUEST', 'PERFORMANCE', 'SYSTEM_ERROR'}:
+        raise HTTPException(422, 'Choose a supported feedback category')
+    if payload.severity not in {'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'}:
+        raise HTTPException(422, 'Choose a supported feedback priority')
+    if not payload.subject.strip() or not payload.description.strip():
+        raise HTTPException(422, 'Enter a subject and describe what happened')
+    if len(payload.subject.strip()) > 160 or len(payload.description.strip()) > 2000 or len(payload.module.strip()) > 120:
+        raise HTTPException(422, 'Feedback subject, description or module is too long')
+
+def school_feedback_actor(request: Request, session: Session) -> tuple[Company, str, str, str]:
+    company = session.scalar(select(Company).where(Company.id == 1))
+    if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+        raise HTTPException(409, 'School Management workspace is required')
+    user_id = request.headers.get('x-user-id', '').strip()
+    if user_id:
+        user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == company.id, UserAccount.active == True))
+        if user is None or user.role not in SCHOOL_STAFF_ROLES:
+            raise HTTPException(403, 'This school account is not authorized to contact support')
+        return company, user.id, user.full_name, user.role
+    require_hq(request)
+    owner_id = owner_sessions.get(request.headers.get('x-owner-session', ''))
+    owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == company.id)) if owner_id else None
+    if owner is None:
+        raise HTTPException(403, 'School owner authentication is required')
+    return company, f'OWNER:{owner.id}', owner.full_name, 'SCHOOL_OWNER'
+
+def queue_feedback_for_developer_console(
+    client: TelemetryClient,
+    company: Company,
+    info,
+    installation_id: str,
+    actor_id: str,
+    actor_name: str,
+    actor_role: str,
+    payload: FeedbackPayload,
+) -> tuple[str, str]:
+    source_company_id = developer_console_source_company_id(company.id)
+    attachment_data: bytes | None = None
+    if payload.attachmentData:
+        try:
+            attachment_data = base64.b64decode(payload.attachmentData, validate=True)
+        except (ValueError, base64.binascii.Error):
+            raise HTTPException(422, 'The feedback attachment is invalid') from None
+        if payload.attachmentType not in {'image/png', 'image/jpeg', 'image/webp'} or len(attachment_data) > 5 * 1024 * 1024:
+            raise HTTPException(422, 'Attachments must be PNG, JPEG or WebP images no larger than 5 MB')
+    event_id = client.submit_feedback(FeedbackEvent(
+        title=payload.subject.strip(),
+        description=payload.description.strip(),
+        category=payload.category,
+        severity=payload.severity,
+        company_id=source_company_id,
+        branch_id=None,
+        reporting_user_id=actor_id,
+        reporting_user_name=actor_name,
+        reporting_user_role=actor_role,
+        installation_id=installation_id,
+        application_module=payload.module.strip() or 'School Management',
+        application_version=info.application_version,
+        device_metadata=info.telemetry_record(source_company_id, None),
+    ))
+    if attachment_data is not None:
+        client.upload_feedback_attachment(FeedbackAttachment(
+            report_id=event_id,
+            file_name=Path(payload.attachmentName or 'feedback-image').name,
+            content_type=payload.attachmentType,
+            data=attachment_data,
+        ))
+    return event_id, client.event_status(event_id) or 'PENDING'
 
 @app.get('/api/feedback')
 def list_feedback(request: Request) -> dict:
@@ -2220,10 +2346,7 @@ def reply_to_feedback(payload: FeedbackReplyPayload, request: Request) -> dict:
 @app.post('/api/feedback')
 def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
     actor = require_actor(request, BRANCH_ROLES, payload.branchId)
-    if payload.category not in {'GENERAL_FEEDBACK', 'BUG', 'FEATURE_REQUEST', 'PERFORMANCE', 'SYSTEM_ERROR'}:
-        raise HTTPException(422, 'Choose a supported feedback category')
-    if not payload.subject.strip() or not payload.description.strip():
-        raise HTTPException(422, 'Enter a subject and describe what happened')
+    validate_feedback_payload(payload)
     with Session(engine) as session:
         company = session.get(Company, actor.company_id)
         branch = session.scalar(select(Branch).where(Branch.id == actor.branch_id, Branch.company_id == actor.company_id))
@@ -2235,7 +2358,8 @@ def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
         try:
             sync_installation_to_developer_console(company, branch, info)
             client = telemetry_feedback_client(info)
-            event_id = client.submit_feedback(FeedbackEvent(title=payload.subject.strip(), description=payload.description.strip(), category=payload.category, severity=payload.severity, company_id=str(company.id), branch_id=branch.id, reporting_user_id=actor.id, reporting_user_name=actor.full_name, reporting_user_role=actor.role, installation_id=installation_id, application_module=payload.module.strip() or None, application_version=info.application_version, device_metadata=info.telemetry_record(str(company.id), branch.id)))
+            source_company_id = developer_console_source_company_id(company.id)
+            event_id = client.submit_feedback(FeedbackEvent(title=payload.subject.strip(), description=payload.description.strip(), category=payload.category, severity=payload.severity, company_id=source_company_id, branch_id=branch.id, reporting_user_id=actor.id, reporting_user_name=actor.full_name, reporting_user_role=actor.role, installation_id=installation_id, application_module=payload.module.strip() or None, application_version=info.application_version, device_metadata=info.telemetry_record(source_company_id, branch.id)))
             if payload.attachmentData:
                 client.upload_feedback_attachment(FeedbackAttachment(report_id=event_id, file_name=payload.attachmentName, content_type=payload.attachmentType, data=__import__('base64').b64decode(payload.attachmentData)))
             sent = client.flush_pending_events()
@@ -2243,6 +2367,148 @@ def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
         except Exception as error:
             print(f'[telemetry] feedback queued locally: {type(error).__name__}')
             return {'queued': True, 'sent': False, 'eventId': '', 'message': 'Feedback saved locally. It will be sent automatically when the connection is available.'}
+
+@app.get('/api/school/feedback/status')
+def school_feedback_status(request: Request) -> dict:
+    with Session(engine) as session:
+        company, _, _, _ = school_feedback_actor(request, session)
+        installation_id = get_installation_id(session)
+        session.commit()
+        session.refresh(company)
+        session.expunge(company)
+    info = detect_device_information(settings.yenkasa_app_version, installation_id)
+    client = telemetry_feedback_client(info)
+    enrolled = bool(client.installation_key)
+    if not enrolled:
+        try:
+            enrolled = ensure_developer_console_enrollment(client, company, None, info)
+        except Exception as error:
+            print(f'[telemetry] school support enrollment deferred: {type(error).__name__}')
+    if enrolled:
+        try:
+            client.flush_pending_events()
+        except Exception as error:
+            print(f'[telemetry] school support flush deferred: {type(error).__name__}')
+    return {
+        'configured': bool(client.config.api_base_url),
+        'enrolled': bool(client.installation_key),
+        'pendingCount': client.pending_event_count(),
+        'state': 'CONNECTED' if client.installation_key else 'NOT_ENROLLED' if client.config.api_base_url else 'NOT_CONFIGURED',
+    }
+
+@app.get('/api/school/feedback')
+def list_school_feedback(request: Request) -> dict:
+    with Session(engine) as session:
+        company, actor_id, _, _ = school_feedback_actor(request, session)
+        installation_id = get_installation_id(session)
+        session.commit()
+        session.refresh(company)
+        session.expunge(company)
+    info = detect_device_information(settings.yenkasa_app_version, installation_id)
+    client = telemetry_feedback_client(info)
+    try:
+        if not ensure_developer_console_enrollment(client, company, None, info):
+            raise RuntimeError('Developer Console enrollment is not configured')
+        client.flush_pending_events()
+        result = client.fetch_feedback(actor_id)
+        result.update({'stale': False, 'pendingCount': client.pending_event_count()})
+        return result
+    except Exception as error:
+        print(f'[telemetry] school feedback history deferred: {type(error).__name__}')
+        return {'reports': [], 'stale': True, 'pendingCount': client.pending_event_count(), 'message': 'Developer Console is temporarily unavailable. Pending reports remain saved on this device.'}
+
+@app.post('/api/school/feedback')
+def submit_school_feedback(payload: FeedbackPayload, request: Request) -> dict:
+    validate_feedback_payload(payload)
+    with Session(engine) as session:
+        company, actor_id, actor_name, actor_role = school_feedback_actor(request, session)
+        installation_id = get_installation_id(session)
+        session.add(AuditLog(id=str(uuid4()), company_id=company.id, branch_id='', actor_user_id=actor_id, action='school_feedback_submitted', target_user_id='', created_at=now_iso()))
+        session.commit()
+        session.refresh(company)
+        session.expunge(company)
+    info = detect_device_information(settings.yenkasa_app_version, installation_id)
+    client = telemetry_feedback_client(info)
+    event_id, _ = queue_feedback_for_developer_console(client, company, info, installation_id, actor_id, actor_name, actor_role, payload)
+    try:
+        ensure_developer_console_enrollment(client, company, None, info)
+        client.flush_pending_events()
+    except Exception as error:
+        print(f'[telemetry] school feedback retained locally: {type(error).__name__}')
+    delivery_status = client.event_status(event_id) or 'PENDING'
+    sent = delivery_status == 'SENT'
+    return {
+        'queued': True,
+        'sent': sent,
+        'deliveryStatus': delivery_status,
+        'pendingCount': client.pending_event_count(),
+        'eventId': event_id,
+        'message': 'Feedback delivered to the Yenkasa Developer Console.' if sent else 'Feedback saved securely on this device and will retry automatically when the Developer Console is available.',
+    }
+
+@app.post('/api/school/feedback/reply')
+def reply_to_school_feedback(payload: SchoolFeedbackReplyPayload, request: Request) -> dict:
+    if not payload.reportId.strip() or not payload.message.strip() or len(payload.message.strip()) > 2000:
+        raise HTTPException(422, 'Select a report and enter a reply no longer than 2,000 characters')
+    with Session(engine) as session:
+        company, actor_id, actor_name, _ = school_feedback_actor(request, session)
+        installation_id = get_installation_id(session)
+        session.commit()
+        session.refresh(company)
+        session.expunge(company)
+    info = detect_device_information(settings.yenkasa_app_version, installation_id)
+    client = telemetry_feedback_client(info)
+    event_id = client.reply_to_feedback(FeedbackMessage(report_id=payload.reportId.strip(), message=payload.message.strip(), author_id=actor_id, author_name=actor_name))
+    try:
+        ensure_developer_console_enrollment(client, company, None, info)
+        client.flush_pending_events()
+    except Exception as error:
+        print(f'[telemetry] school feedback reply retained locally: {type(error).__name__}')
+    delivery_status = client.event_status(event_id) or 'PENDING'
+    return {
+        'queued': True,
+        'sent': delivery_status == 'SENT',
+        'deliveryStatus': delivery_status,
+        'pendingCount': client.pending_event_count(),
+        'eventId': event_id,
+        'message': 'Reply delivered to the Yenkasa Developer Console.' if delivery_status == 'SENT' else 'Reply saved on this device and queued for delivery.',
+    }
+
+def sanitize_diagnostic_message(value: str) -> str:
+    sanitized = re.sub(r'(?i)(password|token|secret|api[_ -]?key)\s*[:=]\s*[^\s,;]+', r'\1=[redacted]', value)
+    sanitized = re.sub(r'(?i)(?:postgres(?:ql)?|mysql)://[^\s]+', '[redacted-database-url]', sanitized)
+    return sanitized.strip()[:1000]
+
+@app.post('/api/school/diagnostics/report')
+def report_school_diagnostic(payload: SchoolDiagnosticPayload, request: Request) -> dict:
+    if payload.severity not in {'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'}:
+        raise HTTPException(422, 'Choose a supported diagnostic priority')
+    message = sanitize_diagnostic_message(payload.message)
+    if not message:
+        raise HTTPException(422, 'Diagnostic message is required')
+    with Session(engine) as session:
+        company, _, _, _ = school_feedback_actor(request, session)
+        installation_id = get_installation_id(session)
+        session.commit()
+        session.refresh(company)
+        session.expunge(company)
+    info = detect_device_information(settings.yenkasa_app_version, installation_id)
+    client = telemetry_feedback_client(info)
+    event_id = client.report_error(ErrorEvent(
+        title=payload.title.strip()[:160] or 'School Management application error',
+        message=message,
+        severity=payload.severity,
+        component=payload.component.strip()[:120] or 'School Management',
+        company_id=developer_console_source_company_id(company.id),
+        branch_id=None,
+    ))
+    try:
+        ensure_developer_console_enrollment(client, company, None, info)
+        client.flush_pending_events()
+    except Exception as error:
+        print(f'[telemetry] school diagnostic retained locally: {type(error).__name__}')
+    delivery_status = client.event_status(event_id) or 'PENDING'
+    return {'queued': True, 'sent': delivery_status == 'SENT', 'deliveryStatus': delivery_status, 'eventId': event_id}
 
 @app.post('/api/branches')
 def create_branch(payload: BranchPayload, request: Request) -> dict:
@@ -4043,6 +4309,100 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                 synced += 1
         connection.commit()
     return synced
+
+def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str) -> tuple[int, int]:
+    """Apply newer tenant-scoped cloud records locally without overwriting pending edits."""
+    import psycopg
+
+    def cloud_iso(value) -> str:
+        return value.isoformat() if hasattr(value, 'isoformat') else str(value or '')
+
+    def remote_is_newer(remote, local: str) -> bool:
+        remote_text = cloud_iso(remote)
+        if not local: return True
+        try:
+            return datetime.fromisoformat(remote_text.replace('Z', '+00:00')) > datetime.fromisoformat(local.replace('Z', '+00:00'))
+        except ValueError:
+            return remote_text > local
+
+    def pending_edit(entity_id: str) -> SyncOutboxModel | None:
+        return session.scalar(select(SyncOutboxModel).where(
+            SyncOutboxModel.company_id == company_id,
+            SyncOutboxModel.entity_id == entity_id,
+            SyncOutboxModel.status == 'PENDING',
+        ).limit(1))
+
+    pulled = 0
+    conflicts = 0
+    company_key = str(company_id)
+    with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT id, school_name, school_type, school_levels_json, registration_number, motto, country, region, district, address, telephone, email, logo_ref, setup_status, created_at, updated_at FROM school_profiles WHERE company_id=%s', (company_key,))
+            for row in cursor.fetchall():
+                local = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+                if local is not None and not remote_is_newer(row[15], local.updated_at): continue
+                pending = pending_edit(local.id if local else row[0])
+                if pending:
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                if local is None:
+                    local = SchoolProfile(id=row[0], company_id=company_id, created_at=cloud_iso(row[14])); session.add(local)
+                (local.school_name, local.school_type, local.school_levels_json, local.registration_number,
+                 local.motto, local.country, local.region, local.district, local.address, local.telephone,
+                 local.email, local.logo_ref, local.setup_status, local.updated_at) = (*row[1:14], cloud_iso(row[15]))
+                company = session.get(Company, company_id)
+                if company:
+                    company.registered_name = local.school_name; company.trading_name = local.school_name
+                    company.category = 'Education'; company.industry_profile = 'SCHOOL_MANAGEMENT'
+                pulled += 1
+
+            cursor.execute('SELECT id, step_key, status, completed_at, created_at, updated_at FROM school_setup_progress WHERE company_id=%s ORDER BY created_at', (company_key,))
+            for row in cursor.fetchall():
+                local = session.scalar(select(SchoolSetupProgress).where(SchoolSetupProgress.company_id == company_id, SchoolSetupProgress.step_key == row[1]))
+                if local is not None and not remote_is_newer(row[5], local.updated_at): continue
+                pending = pending_edit(local.id if local else row[0])
+                if pending:
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                if local is None: local = SchoolSetupProgress(id=row[0], company_id=company_id, step_key=row[1]); session.add(local)
+                local.status = row[2]; local.completed_at = cloud_iso(row[3]); local.updated_at = cloud_iso(row[5]); pulled += 1
+
+            cursor.execute('SELECT id, name, start_date, end_date, period_type, active, created_at, updated_at FROM academic_years WHERE company_id=%s ORDER BY start_date', (company_key,))
+            for row in cursor.fetchall():
+                local = session.get(AcademicYear, row[0])
+                if local is not None and not remote_is_newer(row[7], local.updated_at): continue
+                pending = pending_edit(row[0])
+                if pending:
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                if local is None: local = AcademicYear(id=row[0], company_id=company_id, created_at=cloud_iso(row[6])); session.add(local)
+                local.name = row[1]; local.start_date = row[2].isoformat(); local.end_date = row[3].isoformat()
+                local.period_type = row[4]; local.active = row[5]; local.updated_at = cloud_iso(row[7]); pulled += 1
+
+            session.flush()
+            cursor.execute('SELECT id, academic_year_id, name, start_date, end_date, sort_order, active, is_current, created_at, updated_at FROM academic_terms WHERE company_id=%s ORDER BY start_date', (company_key,))
+            for row in cursor.fetchall():
+                if session.get(AcademicYear, row[1]) is None: continue
+                local = session.get(AcademicTerm, row[0])
+                if local is not None and not remote_is_newer(row[9], local.updated_at): continue
+                pending = pending_edit(row[0])
+                if pending:
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                if local is None: local = AcademicTerm(id=row[0], company_id=company_id, academic_year_id=row[1], created_at=cloud_iso(row[8])); session.add(local)
+                local.academic_year_id = row[1]; local.name = row[2]; local.start_date = row[3].isoformat(); local.end_date = row[4].isoformat()
+                local.sort_order = row[5]; local.active = row[6]; local.is_current = row[7]; local.updated_at = cloud_iso(row[9]); pulled += 1
+
+            cursor.execute('SELECT id, resource, record_key, data_json, active, created_at, updated_at FROM school_records WHERE company_id=%s ORDER BY created_at', (company_key,))
+            for row in cursor.fetchall():
+                local = session.get(SchoolRecord, row[0])
+                if local is None:
+                    local = session.scalar(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == row[1], SchoolRecord.record_key == row[2]))
+                if local is not None and not remote_is_newer(row[6], local.updated_at): continue
+                pending = pending_edit(local.id if local else row[0])
+                if pending:
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                if local is None: local = SchoolRecord(id=row[0], company_id=company_id, created_at=cloud_iso(row[5])); session.add(local)
+                local.resource = row[1]; local.record_key = row[2]; local.data_json = row[3]
+                local.active = row[4]; local.updated_at = cloud_iso(row[6]); pulled += 1
+    session.commit()
+    return pulled, conflicts
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()

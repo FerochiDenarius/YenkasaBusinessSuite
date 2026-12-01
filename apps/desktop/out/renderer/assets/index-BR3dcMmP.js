@@ -7043,7 +7043,7 @@ var m = reactDomExports;
 }
 const root = createRoot(document.getElementById("root"));
 void __vitePreload(async () => {
-  const { CoreLauncherApp } = await import("./CoreLauncherApp-C8B8ahwZ.js").then((n2) => n2.O);
+  const { CoreLauncherApp } = await import("./CoreLauncherApp-D0IpDPi5.js").then((n2) => n2.V);
   return { CoreLauncherApp };
 }, true ? [] : void 0, import.meta.url).then(({ CoreLauncherApp }) => root.render(/* @__PURE__ */ jsxRuntimeExports.jsx(React.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(CoreLauncherApp, {}) })));
 export {

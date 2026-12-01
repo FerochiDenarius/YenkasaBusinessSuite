@@ -1,17 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-BQUSQJWq.js","./index-CEIlwDqi.js","./index-DKXwVTE_.css","./CoreLauncherApp-C8B8ahwZ.js","./OwnerLoginPage-Dlh2URIU.js","./school-management-DPbbN2k1.css"])))=>i.map(i=>d[i]);
-import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-CEIlwDqi.js";
-import { c as createLucideIcon, h as companyApi, d as Settings, i as defaultDocumentTemplates, o as ownerApi, j as ShieldCheck, C as Check, S as Save, E as EyeOff, k as Eye, K as KeyRound, D as Download, l as branchApi, m as authApi, n as staffApi, p as deviceApi, W as Wifi, q as salesApi, r as CircleCheck, t as paymentsApi, u as materialReleaseApi, R as RotateCcw, v as inventoryApi, F as Factory, w as purchasingApi, x as Cloud, y as syncApi, z as reportsApi, A as feedbackApi, B as customersApi, H as productionApi, J as industryApi, G as GraduationCap, L as IndustryDatabaseConfigurationPage, M as IndustryLauncherPage, g as CloudDatabaseSetupPage, N as installationApi } from "./CoreLauncherApp-C8B8ahwZ.js";
-import { T as Trash2, U as Users, f as LockKeyhole, P as Pencil, R as RefreshCw, a as Plus, X, b as CreditCard, c as ClipboardCheck, C as CalendarDays, M as MessageSquare, L as LayoutDashboard, g as Crown, e as LogOut, d as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-Dlh2URIU.js";
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const ArrowLeft = createLucideIcon("ArrowLeft", [
-  ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
-  ["path", { d: "M19 12H5", key: "x3x0zl" }]
-]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-B3VEflbh.js","./index-BR3dcMmP.js","./index-OTBHcQop.css","./CoreLauncherApp-D0IpDPi5.js","./OwnerLoginPage-DPlpySIJ.js","./school-management-OZBUNVHb.css"])))=>i.map(i=>d[i]);
+import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-BR3dcMmP.js";
+import { c as createLucideIcon, k as companyApi, d as Settings, l as defaultDocumentTemplates, o as ownerApi, U as Users, f as ShieldCheck, C as Check, S as Save, E as EyeOff, m as Eye, K as KeyRound, D as Download, n as branchApi, A as ArrowLeft, L as LogIn, p as authApi, q as staffApi, r as deviceApi, W as Wifi, t as salesApi, e as CircleCheck, u as paymentsApi, v as materialReleaseApi, R as RotateCcw, w as inventoryApi, F as Factory, x as Settings2, y as purchasingApi, z as Cloud, B as syncApi, H as reportsApi, J as feedbackApi, M as customersApi, N as productionApi, O as industryApi, G as GraduationCap, P as IndustryDatabaseConfigurationPage, Q as IndustryLauncherPage, j as CloudDatabaseSetupPage, T as installationApi } from "./CoreLauncherApp-D0IpDPi5.js";
+import { T as Trash2, g as LockKeyhole, P as Pencil, R as RefreshCw, a as Plus, X, c as CreditCard, d as ClipboardCheck, C as CalendarDays, M as MessageSquare, b as Paperclip, S as Send, L as LayoutDashboard, h as Crown, f as LogOut, e as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-DPlpySIJ.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -346,17 +336,6 @@ const ListFilter = createLucideIcon("ListFilter", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const LogIn = createLucideIcon("LogIn", [
-  ["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4", key: "u53s6r" }],
-  ["polyline", { points: "10 17 15 12 10 7", key: "1ail0h" }],
-  ["line", { x1: "15", x2: "3", y1: "12", y2: "12", key: "v6grx8" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const MapPin = createLucideIcon("MapPin", [
   [
     "path",
@@ -467,22 +446,6 @@ const Palette = createLucideIcon("Palette", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Paperclip = createLucideIcon("Paperclip", [
-  ["path", { d: "M13.234 20.252 21 12.3", key: "1cbrk9" }],
-  [
-    "path",
-    {
-      d: "m16 6-8.414 8.586a2 2 0 0 0 0 2.828 2 2 0 0 0 2.828 0l8.414-8.586a4 4 0 0 0 0-5.656 4 4 0 0 0-5.656 0l-8.415 8.585a6 6 0 1 0 8.486 8.486",
-      key: "1pkts6"
-    }
-  ]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const PenLine = createLucideIcon("PenLine", [
   ["path", { d: "M12 20h9", key: "t2du7b" }],
   [
@@ -533,34 +496,6 @@ const Receipt = createLucideIcon("Receipt", [
 const Search = createLucideIcon("Search", [
   ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
   ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Send = createLucideIcon("Send", [
-  [
-    "path",
-    {
-      d: "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z",
-      key: "1ffxy3"
-    }
-  ],
-  ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Settings2 = createLucideIcon("Settings2", [
-  ["path", { d: "M20 7h-9", key: "3s1dr2" }],
-  ["path", { d: "M14 17H5", key: "gfn3mx" }],
-  ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }],
-  ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -10199,7 +10134,7 @@ function BatchPreview({ batch, onClose, onReverse }) {
     ] })
   ] }) });
 }
-reactExports.lazy(() => __vitePreload(() => import("./school-management-BQUSQJWq.js"), true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
+reactExports.lazy(() => __vitePreload(() => import("./school-management-B3VEflbh.js"), true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
 const inventory = [
   {
     sku: "BLK-001",
@@ -10579,21 +10514,41 @@ function Dashboard() {
   const canRenderSetup = !branchSession && setupUnlocked && setupItems.some(([, label]) => label === active) || branchSession && active === "Staff Accounts" && branchSession.role === "BRANCH_MANAGER";
   const selectIndustry = async (profile) => {
     try {
+      const bridge = window.desktopBridge;
+      if (!bridge?.workspace) {
+        throw new Error("Workspace service is unavailable.");
+      }
+      const switching = await bridge.workspace.open(profile);
+      if (switching) return;
+      const workspace = await bridge.workspace.current();
+      if (!workspace || workspace.industryId !== profile) {
+        throw new Error("The selected industry workspace is not active.");
+      }
       const selected = await industryApi.select(profile);
       setIndustryProfile(selected.industryProfile);
       setInitialSetupMode(!selected.organizationConfigured);
-      setInstallationStatus((current) => ({ ...current, companyFound: selected.organizationConfigured }));
-      if (selected.organizationConfigured && true && window.desktopBridge?.industry) {
-        const packages = await window.desktopBridge.industry.installed();
+      setInstallationStatus((current) => ({
+        ...current,
+        companyFound: selected.organizationConfigured
+      }));
+      if (selected.organizationConfigured && true && bridge.industry) {
+        const packages = await bridge.industry.installed();
         if (packages.some((item) => item.industryId === profile)) {
-          await window.desktopBridge.industry.launchInstalled(profile);
+          await bridge.industry.launchInstalled(profile);
           return;
         }
       }
-      if (selected.organizationConfigured) setActive(profile === "SCHOOL_MANAGEMENT" ? "School Setup" : "Owner Login");
-      else setDatabaseStage(true);
+      if (selected.organizationConfigured) {
+        setActive(
+          profile === "SCHOOL_MANAGEMENT" ? "School Setup" : "Owner Login"
+        );
+      } else {
+        setDatabaseStage(true);
+      }
     } catch (reason) {
-      window.alert(reason instanceof Error ? reason.message : "Unable to select this industry.");
+      window.alert(
+        reason instanceof Error ? reason.message : "Unable to select this industry."
+      );
     }
   };
   if (databaseStage && industryProfile) return /* @__PURE__ */ jsxRuntimeExports.jsx(IndustryDatabaseConfigurationPage, { industry: industryProfile, cloudConfigured, onContinue: async () => {

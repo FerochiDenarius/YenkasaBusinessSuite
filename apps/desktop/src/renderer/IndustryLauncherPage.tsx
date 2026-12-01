@@ -34,6 +34,9 @@ export function IndustryLauncherPage({
   const [releases, setReleases] = useState<IndustryReleaseManifest[]>([]);
   const [installed, setInstalled] = useState<Array<{ industryId: IndustryProfile; version: string; entryPoint: string }>>([]);
   const [releaseError, setReleaseError] = useState('');
+  const [registryRetry, setRegistryRetry] = useState(0);
+  const [registryBusy, setRegistryBusy] = useState(false);
+  useEffect(() => { if (selectedIndustry) setSelected(selectedIndustry); }, [selectedIndustry]);
   const [downloadSnapshot, setDownloadSnapshot] = useState<IndustryDownloadSnapshot | null>(null);
   const [installSnapshot, setInstallSnapshot] = useState<IndustryInstallSnapshot | null>(null);
   const localDevelopment = import.meta.env.DEV;
@@ -49,18 +52,25 @@ export function IndustryLauncherPage({
   useEffect(() => {
     if (localDevelopment || !window.desktopBridge?.industry) return;
     let alive = true;
-    void Promise.all([window.desktopBridge.industry.available(), window.desktopBridge.industry.installed()]).then(([available, existing]) => {
+    setRegistryBusy(true);
+    void window.desktopBridge.industry.installed().then(existing => {
+      if (alive) setInstalled(existing as typeof installed);
+    }).catch(reason => { if (alive) setReleaseError(String(reason)); });
+    void window.desktopBridge.industry.available().then((available) => {
       if (!alive) return;
       setReleases(available);
-      setInstalled(existing as typeof installed);
+      setReleaseError('');
     }).catch((reason) => {
       if (alive) setReleaseError(reason instanceof Error ? reason.message : 'Unable to load the signed package registry.');
+    }).finally(() => {
+      if (alive) setRegistryBusy(false);
     });
-    return window.desktopBridge.industry.onDownloadProgress((snapshot: PackageTransferSnapshot) => {
+    const unsubscribe = window.desktopBridge.industry.onDownloadProgress((snapshot: PackageTransferSnapshot) => {
       if (!alive || snapshot.industryId !== selected) return;
       setDownloadSnapshot({ state: snapshot.state === 'cancelled' ? 'failed' : snapshot.state, percent: snapshot.percent, transferredBytes: snapshot.transferredBytes, totalBytes: snapshot.totalBytes, bytesPerSecond: snapshot.bytesPerSecond, secondsRemaining: snapshot.secondsRemaining, error: snapshot.error ?? (snapshot.state === 'cancelled' ? 'Download cancelled.' : undefined) });
     });
-  }, [localDevelopment, selected]);
+    return () => { alive = false; unsubscribe(); };
+  }, [localDevelopment, selected, registryRetry]);
   const continueSetup = async () => {
     if (!canContinue) return;
     if (!localDevelopment && !installedPackage) {
@@ -139,7 +149,7 @@ export function IndustryLauncherPage({
           })}
           {comingSoon.map(({ name, description, icon: Icon }) => <div key={name} className="suite-welcome-option coming-soon" aria-disabled="true"><Icon size={43} /><span><strong>{name}</strong><small>{description}</small></span><i>Coming Soon</i><b /></div>)}
         </div>
-        {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status">{releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</div>}
+        {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status"><span>{releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</span>{releaseError && <button type="button" disabled={registryBusy} onClick={() => { setReleaseError(''); setRegistryRetry((current) => current + 1); }}>{registryBusy ? 'Retrying…' : 'Retry connection'}</button>}</div>}
         <button type="button" className="suite-welcome-continue" disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Opening…' : !localDevelopment && !installedPackage ? 'Download & Install' : 'Continue'} <ChevronRight size={22} /></button>
         <div className="suite-welcome-footer-note">{localDevelopment ? 'Local development: industry source is loaded directly; package download and installation are skipped.' : online ? 'An internet connection is needed for the initial industry package download.' : 'Offline mode: installed industry applications remain available locally.'}</div>
       </section>

@@ -9,7 +9,8 @@ import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import { OwnerLoginPage } from '../../renderer/OwnerLoginPage';
 import { SchoolSetupPage } from './SchoolSetupPage';
 import { SchoolResourcePage } from './SchoolResourcePage';
-import { ownerApi, schoolSetupApi, schoolSyncApi, type SchoolSyncStatus } from '../../renderer/api';
+import { SchoolFeedbackPage } from './SchoolFeedbackPage';
+import { ownerApi, schoolFeedbackApi, schoolSetupApi, schoolSyncApi, type SchoolSyncStatus } from '../../renderer/api';
 
 const schoolNavigation = [
   { label: 'Dashboard', icon: LayoutDashboard },
@@ -79,6 +80,27 @@ export function SchoolManagementApp({
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, [ownerSession]);
 
+  useEffect(() => {
+    if (!owner) return undefined;
+    let reporting = false;
+    const report = (message: string, component: string) => {
+      const clean = message.trim().slice(0, 1000);
+      if (!clean || reporting || clean.includes('ResizeObserver loop')) return;
+      reporting = true;
+      void schoolFeedbackApi.reportDiagnostic({ title: 'School Management application error', message: clean, severity: 'HIGH', component })
+        .catch(() => undefined)
+        .finally(() => { reporting = false; });
+    };
+    const onError = (event: ErrorEvent) => report(event.message || 'Unexpected School Management renderer error', 'School Management renderer');
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      report(reason instanceof Error ? `${reason.name}: ${reason.message}` : 'Unhandled School Management operation failure', 'School Management async operation');
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onUnhandledRejection); };
+  }, [owner]);
+
   const signOut = () => { onLogout(); setOwner(null); setActive('School Login'); };
   const syncNow = async () => {
     setSyncBusy(true); setSyncMessage('');
@@ -113,6 +135,7 @@ export function SchoolManagementApp({
         {active === 'School Setup' && (!ownerRequired || owner) ? <><SchoolSetupPage ownerRequired={ownerRequired} onOwnerCreated={(session) => { setOwner(session); setOwnerRequired(true); onAuthenticated(session); }} onCancel={() => setActive(setupComplete ? 'Dashboard' : 'School Setup')} onComplete={() => { setSetupComplete(true); setSetupNotice(''); setActive('Dashboard'); }} />{setupNotice && <div className="school-setup-gate-notice" role="status">{setupNotice}</div>}</>
           : active === 'School Login' || (!owner && active !== 'School Setup') ? <div className="school-login-wrap"><OwnerLoginPage variant="school" onAuthenticated={(session) => { setOwner(session); onAuthenticated(session); setActive(setupComplete ? 'Dashboard' : 'School Setup'); }} /></div>
           : active === 'Settings' ? <CloudDatabaseSetupPage onSaved={() => { void schoolSyncApi.status().then(setSyncStatus); setActive('Settings'); }} />
+          : active === 'Feedback & Support' ? <SchoolFeedbackPage />
           : (['Dashboard', 'Students', 'Admissions', 'Teachers & Staff', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports'].includes(active))
             ? <SchoolResourcePage module={active as 'Dashboard' | 'Students' | 'Admissions' | 'Teachers & Staff' | 'School Fees' | 'Attendance' | 'Examinations' | 'Timetable' | 'Reports'} />
             : <section className="school-module-coming"><div><GraduationCap size={30} /></div><h1>{active}</h1><p>This administrative area is not included in the School Setup and student examination workflow validation.</p><span>Not yet implemented</span>{active !== 'School Setup' && <button type="button" onClick={() => setActive('School Setup')}>Open School Setup</button>}</section>}

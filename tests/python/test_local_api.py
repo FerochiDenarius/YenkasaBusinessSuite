@@ -6,7 +6,11 @@ os.environ['APP_ENV'] = 'testing'
 os.environ['DEVICE_ACTIVATION_REQUIRED'] = 'false'
 from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).parents[2] / 'services' / 'local-api'))
-from app.main import app, settings, engine, SchoolProfile, SyncOutboxModel, Session
+from app.main import app, settings, engine, Company, SchoolProfile, SyncOutboxModel, Session
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+from app.main import Base
 
 OWNER_SETUP = {
     'username': 'secure.owner', 'email': 'secure@example.com', 'password': 'SecurePass123',
@@ -22,11 +26,99 @@ def owner_headers(client):
     login = client.post('/api/owner/login', json={'username': OWNER_SETUP['username'], 'password': OWNER_SETUP['password']})
     assert login.status_code == 200
     return {'X-Owner-Session': login.json()['token']}
+@pytest.fixture
+def isolated_school_engine(monkeypatch):
+    test_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    Base.metadata.create_all(test_engine)
+
+    monkeypatch.setattr("app.main.engine", test_engine)
+    monkeypatch.setitem(globals(), "engine", test_engine)
+
+    try:
+        yield test_engine
+    finally:
+        test_engine.dispose()
 
 def test_health():
     response = TestClient(app).get('/health')
     assert response.status_code == 200
     assert response.json()['status'] == 'ok'
+
+def test_school_feedback_is_branch_free_queued_and_privacy_sanitized(
+    monkeypatch, isolated_school_engine
+):
+    from types import SimpleNamespace
+
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None:
+            company = Company(
+                id=1, registered_name='Validation School', trading_name='Validation School', category='Education',
+                email='validation@example.invalid', phone='+233 20 000 0000', country='Ghana', address='Accra',
+                currency='GHS', timezone='Africa/Accra', brand_color='#123B70',
+            )
+            session.add(company)
+        company.industry_profile = 'SCHOOL_MANAGEMENT'
+        session.commit()
+
+    class FakeTelemetryClient:
+        def __init__(self):
+            self.config = SimpleNamespace(api_base_url='https://developer-console.test', enrollment_token='test-token')
+            self.installation_key = 'installation-credential'
+            self.events = {}
+            self.feedback = []
+            self.diagnostics = []
+        def submit_feedback(self, event):
+            event_id = 'school-feedback-event'
+            self.events[event_id] = 'PENDING'
+            self.feedback.append(event)
+            return event_id
+        def report_error(self, event):
+            event_id = 'school-diagnostic-event'
+            self.events[event_id] = 'PENDING'
+            self.diagnostics.append(event)
+            return event_id
+        def upload_feedback_attachment(self, _attachment): return 'attachment-event'
+        def flush_pending_events(self):
+            for event_id in self.events: self.events[event_id] = 'SENT'
+            return len(self.events)
+        def event_status(self, event_id): return self.events.get(event_id)
+        def pending_event_count(self): return sum(status != 'SENT' for status in self.events.values())
+        def fetch_feedback(self, _actor_id): return {'reports': []}
+
+    fake = FakeTelemetryClient()
+    monkeypatch.setattr('app.main.telemetry_feedback_client', lambda _info: fake)
+    monkeypatch.setattr('app.main.ensure_developer_console_enrollment', lambda *_args: True)
+    monkeypatch.setenv('YENKASA_WORKSPACE_ID', 'school-workspace-test')
+    client = TestClient(app)
+    headers = owner_headers(client)
+
+    unauthenticated = client.post('/api/school/feedback', json={'subject': 'No auth', 'description': 'Rejected'})
+    assert unauthenticated.status_code == 403
+    response = client.post('/api/school/feedback', headers=headers, json={
+        'category': 'BUG', 'severity': 'HIGH', 'module': 'Academic Year & Terms',
+        'subject': 'Next button validation', 'description': 'The Next button did not continue after valid dates.',
+    })
+    assert response.status_code == 200
+    assert response.json()['sent'] is True
+    assert response.json()['deliveryStatus'] == 'SENT'
+    assert fake.feedback[0].branch_id is None
+    assert fake.feedback[0].company_id == 'school-workspace-test:1'
+    assert fake.feedback[0].device_metadata['company_id'] == 'school-workspace-test:1'
+
+    diagnostic = client.post('/api/school/diagnostics/report', headers=headers, json={
+        'title': 'Renderer failure', 'message': 'token=do-not-send postgresql://user:password@example/db',
+        'severity': 'HIGH', 'component': 'School Management renderer',
+    })
+    assert diagnostic.status_code == 200
+    assert diagnostic.json()['sent'] is True
+    assert 'do-not-send' not in fake.diagnostics[0].message
+    assert 'user:password' not in fake.diagnostics[0].message
 
 def test_initial_cloud_setup_is_available_before_company_registration():
     client = TestClient(app)
@@ -161,6 +253,27 @@ def test_cloud_configuration_is_independent_and_rejects_invalid_connection_witho
         'databasePassword': 'DoNotLeakThisPassword',
     })
     assert unprotected_read_only_test.status_code == 422
+
+def test_cloud_connection_runs_read_only_postgres_probe_without_publishable_key(monkeypatch):
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def execute(self, statement): assert statement == 'SELECT current_database(), current_user, 1'
+        def fetchone(self): return ('customer_school_db', 'postgres.customer-project', 1)
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def cursor(self): return Cursor()
+    monkeypatch.setattr('psycopg.connect', lambda *_args, **_kwargs: Connection())
+    response = TestClient(app).post('/api/cloud/test', json={
+        'projectUrl': 'https://school-project.supabase.co', 'projectRef': 'school-project',
+        'databaseHost': 'pooler.supabase.com', 'databasePort': 5432,
+        'databaseName': 'customer_school_db', 'databaseUser': 'postgres.customer-project',
+        'databasePassword': 'NeverReturned',
+    })
+    assert response.status_code == 200
+    assert response.json() == {'ok': True, 'projectRef': 'school-project', 'databaseName': 'customer_school_db', 'databaseUser': 'postgres.customer-project', 'selectOne': 1}
+    assert 'NeverReturned' not in response.text
 
 def test_branches_require_headquarters_role_and_persist():
     client = TestClient(app)
@@ -1027,8 +1140,8 @@ def test_fresh_industry_selection_persists_school_and_rejects_industry_switch():
     selected = client.put('/api/industry/selection', headers={'X-Role': 'HQ_ADMIN'}, json={'industryProfile': 'SCHOOL_MANAGEMENT'})
     assert selected.status_code == 200
     assert selected.json() == {'industryProfile': 'SCHOOL_MANAGEMENT', 'organizationConfigured': False}
-    assert client.get('/api/industry/selection').json()['industryProfile'] == 'SCHOOL_MANAGEMENT'
-    assert client.get('/api/company').json()['industryProfile'] == 'SCHOOL_MANAGEMENT'
+    assert client.get('/api/industry/selection').json() == {'industryProfile': 'SCHOOL_MANAGEMENT', 'organizationConfigured': False}
+    assert client.get('/api/company').json() is None
     conflict = client.put('/api/industry/selection', headers={'X-Role': 'HQ_ADMIN'}, json={'industryProfile': 'BLOCK_FACTORY_MANUFACTURING'})
     assert conflict.status_code == 409
 
@@ -1039,9 +1152,31 @@ def test_fresh_industry_selection_persists_school_and_rejects_industry_switch():
     }
     saved = client.put('/api/school/profile', headers={'X-Role': 'HQ_ADMIN'}, json=profile)
     assert saved.status_code == 200
+    assert client.get('/api/company').json()['registeredName'] == 'Restart Academy'
+    assert client.get('/api/industry/selection').json()['organizationConfigured'] is False
     reloaded = client.get('/api/school/setup', headers={'X-Role': 'HQ_ADMIN'})
     assert reloaded.json()['profile']['schoolName'] == 'Restart Academy'
     assert reloaded.json()['progress'][0]['status'] == 'COMPLETED'
+
+def test_legacy_pending_industry_company_is_not_reported_as_registered_and_is_preserved(isolated_school_engine):
+    from app.main import Company, IndustrySelection
+    with Session(engine) as session:
+        placeholder = Company(
+            id=1, registered_name='School profile pending', trading_name='School', category='Education',
+            email='', phone='', country='Ghana', address='', currency='GHS', timezone='Africa/Accra',
+            brand_color='#123B70', industry_profile='SCHOOL_MANAGEMENT',
+        )
+        session.add(placeholder)
+        session.add(IndustrySelection(industry_profile='SCHOOL_MANAGEMENT', selected_at='2026-12-01T00:00:00Z'))
+        session.commit()
+
+    client = TestClient(app)
+    assert client.get('/api/company').json() is None
+    assert client.get('/api/industry/selection').json() == {
+        'industryProfile': 'SCHOOL_MANAGEMENT', 'organizationConfigured': False,
+    }
+    with Session(engine) as session:
+        assert session.get(Company, 1) is not None
 
 def test_academic_years_and_configurable_periods_validate_persist_and_queue_sync():
     from app.main import AcademicTerm, AcademicYear, Company, SchoolProfile, SchoolSetupProgress, SyncOutboxModel
@@ -1096,3 +1231,33 @@ def test_academic_years_and_configurable_periods_validate_persist_and_queue_sync
         academic_outbox = session.query(SyncOutboxModel).filter(SyncOutboxModel.entity_type.in_(['academic_year', 'academic_term'])).all()
         assert {entry.entity_type for entry in academic_outbox} == {'academic_year', 'academic_term'}
         assert all(entry.company_id == 1 for entry in academic_outbox)
+
+def test_school_record_endpoints_enforce_module_permissions_for_staff_roles():
+    from uuid import uuid4
+    from app.main import Branch, Company, UserAccount
+
+    branch_id = str(uuid4())
+    teacher_id = str(uuid4())
+    accountant_id = str(uuid4())
+    with Session(engine) as session:
+        company = session.query(Company).order_by(Company.id).first()
+        if company is None:
+            company = Company(id=1, registered_name='Permissions School', trading_name='Permissions School', category='Education', email='school@example.test', phone='+233200000000', country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra', brand_color='#0B2D6B', industry_profile='SCHOOL_MANAGEMENT')
+            session.add(company)
+        company.industry_profile = 'SCHOOL_MANAGEMENT'
+        session.add(Branch(id=branch_id, company_id=company.id, name='Main Campus', code=f'SCH-{branch_id[:6]}', location='Accra', manager='School Admin'))
+        session.add_all([
+            UserAccount(id=teacher_id, company_id=company.id, branch_id=branch_id, username=f'teacher-{teacher_id[:6]}', full_name='Test Teacher', role='TEACHER', password_hash='', active=True),
+            UserAccount(id=accountant_id, company_id=company.id, branch_id=branch_id, username=f'accountant-{accountant_id[:6]}', full_name='Test Accountant', role='ACCOUNTANT', password_hash='', active=True),
+        ])
+        session.commit()
+
+    client = TestClient(app)
+    teacher_headers = {'X-User-Id': teacher_id, 'X-Branch-Id': branch_id}
+    accountant_headers = {'X-User-Id': accountant_id, 'X-Branch-Id': branch_id}
+    # A 409 means authorization succeeded and the subsequent setup-completion gate ran.
+    assert client.get('/api/school/records/attendance', headers=teacher_headers).status_code == 409
+    assert client.get('/api/school/records/fees', headers=accountant_headers).status_code == 409
+    assert client.get('/api/school/records/fees', headers=teacher_headers).status_code == 403
+    assert client.get('/api/school/records/attendance', headers=accountant_headers).status_code == 403
+    assert client.post('/api/school/records/fees', headers=teacher_headers, json={'data': {'studentNumber': 'X', 'feeName': 'Test', 'amount': 1}}).status_code == 403

@@ -1,10 +1,10 @@
-import { ipcMain, safeStorage, app, BrowserWindow, dialog } from "electron";
-import { spawn } from "node:child_process";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { ipcMain, safeStorage, BrowserWindow, dialog, app, Menu } from "electron";
+import { execFileSync, spawn } from "node:child_process";
+import { createReadStream, mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { readFile, stat, statfs, readdir, writeFile, rename, mkdir, rm, open, chmod } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join, resolve, relative, sep, isAbsolute, dirname } from "node:path";
-import { verify, createHash } from "node:crypto";
+import { verify, createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import * as tar from "tar";
 import __cjs_mod__ from "node:module";
@@ -20,6 +20,76 @@ MCowBQYDK2VwAyEAnj1cc6tc89f0hRj8HV7gw5Yj24dezgBzWCmjknDUclE=
 -----END PUBLIC KEY-----
 `
 };
+const industryPackageCatalog = [
+  {
+    industryId: "SCHOOL_MANAGEMENT",
+    packageName: "school-management",
+    packageVersion: "0.1.0",
+    minimumCoreVersion: "0.1.0",
+    supportedOperatingSystems: ["windows", "macos"],
+    downloadUrl: null,
+    packageSizeBytes: null,
+    sha256: null,
+    signature: { algorithm: "Ed25519", value: null, publicKeyId: null },
+    requiredDependencies: ["yenkasa-core-auth", "local-sqlite-api", "sync-outbox"],
+    databaseMigrationVersion: "0008_school_management_setup",
+    frontendEntryPoint: "apps/desktop/src/industries/school-management/index.ts",
+    backendEntryPoint: "services/local-api/app/main.py",
+    localDevelopmentSource: "apps/desktop/src/industries/school-management",
+    releaseStatus: "LOCAL_SOURCE"
+  },
+  {
+    industryId: "BLOCK_FACTORY_MANUFACTURING",
+    packageName: "block-factory",
+    packageVersion: "0.1.0",
+    minimumCoreVersion: "0.1.0",
+    supportedOperatingSystems: ["windows", "macos"],
+    downloadUrl: null,
+    packageSizeBytes: null,
+    sha256: null,
+    signature: { algorithm: "Ed25519", value: null, publicKeyId: null },
+    requiredDependencies: ["yenkasa-core-auth", "local-sqlite-api", "sync-outbox"],
+    databaseMigrationVersion: "0007_manufacturing_engine",
+    frontendEntryPoint: "apps/desktop/src/renderer/Dashboard.tsx",
+    backendEntryPoint: "services/local-api/app/main.py",
+    localDevelopmentSource: "apps/desktop/src/renderer",
+    releaseStatus: "LOCAL_SOURCE"
+  },
+  {
+    industryId: "AGRICULTURE_FARMING_STOCK",
+    packageName: "farm-management",
+    packageVersion: "0.1.0",
+    minimumCoreVersion: "0.1.0",
+    supportedOperatingSystems: ["windows", "macos"],
+    downloadUrl: null,
+    packageSizeBytes: null,
+    sha256: null,
+    signature: { algorithm: "Ed25519", value: null, publicKeyId: null },
+    requiredDependencies: [],
+    databaseMigrationVersion: "",
+    frontendEntryPoint: "",
+    backendEntryPoint: "",
+    localDevelopmentSource: null,
+    releaseStatus: "COMING_SOON"
+  },
+  {
+    industryId: "BEVERAGE_WATER_MANUFACTURING",
+    packageName: "drinks-manufacturing",
+    packageVersion: "0.1.0",
+    minimumCoreVersion: "0.1.0",
+    supportedOperatingSystems: ["windows", "macos"],
+    downloadUrl: null,
+    packageSizeBytes: null,
+    sha256: null,
+    signature: { algorithm: "Ed25519", value: null, publicKeyId: null },
+    requiredDependencies: [],
+    databaseMigrationVersion: "",
+    frontendEntryPoint: "",
+    backendEntryPoint: "",
+    localDevelopmentSource: null,
+    releaseStatus: "COMING_SOON"
+  }
+];
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_EXTRACTED_BYTES = 3 * 1024 * 1024 * 1024;
@@ -34,16 +104,15 @@ class IndustryPackageManager {
   packageRoot;
   downloadRoot;
   async availablePackages() {
-    const releasesResponse = await fetch(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "YenkasaBusinessSuite-PackageManager/1.0" },
-      signal: AbortSignal.timeout(2e4)
+    const releasesResponse = await fetchWithRetry(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "YenkasaBusinessSuite-PackageManager/1.0" }
     });
     if (!releasesResponse.ok) throw new Error(`GitHub release registry request failed (${releasesResponse.status}).`);
     const releases = await releasesResponse.json();
     const release = releases.find((item) => item.prerelease && item.tag_name?.startsWith("industry-packages-"));
     const registryAsset = release?.assets?.find((asset) => asset.name === "industry-registry.json");
     if (!registryAsset) throw new Error("No signed industry package registry has been published yet.");
-    const registryResponse = await fetch(registryAsset.browser_download_url, { signal: AbortSignal.timeout(2e4) });
+    const registryResponse = await fetchWithRetry(registryAsset.browser_download_url);
     if (!registryResponse.ok) throw new Error(`Signed package registry download failed (${registryResponse.status}).`);
     const bytes = await readBoundedResponse(registryResponse, MAX_MANIFEST_BYTES);
     const registry = JSON.parse(bytes.toString("utf8"));
@@ -307,6 +376,19 @@ class IndustryPackageManager {
     this.options.onProgress({ industryId: job.manifest.industryId, state: job.state, percent: totalBytes ? Math.floor(transferred * 100 / totalBytes) : 0, transferredBytes: transferred, totalBytes, bytesPerSecond, secondsRemaining: bytesPerSecond && bytesPerSecond > 0 ? Math.ceil((totalBytes - transferred) / bytesPerSecond) : null, ...job.error ? { error: job.error } : {} });
   }
 }
+async function fetchWithRetry(url, init = {}, attempts = 4) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(2e4) });
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await new Promise((resolve2) => setTimeout(resolve2, 500 * 2 ** attempt));
+    }
+  }
+  const cause = lastError instanceof Error && "cause" in lastError ? lastError.cause : void 0;
+  throw new Error(`Could not reach the industry package registry after ${attempts} attempts${cause?.code ? ` (${cause.code})` : ""}. Check the internet connection and retry.`);
+}
 function canonicalIndustryJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalIndustryJson).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => `${JSON.stringify(key)}:${canonicalIndustryJson(item)}`).join(",")}}`;
@@ -362,11 +444,73 @@ function compareVersions(required, current) {
 function isSemver(value) {
   return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);
 }
+class WorkspaceManager {
+  constructor(root) {
+    this.root = root;
+    mkdirSync(root, { recursive: true });
+    this.file = join(root, "workspaces.json");
+    this.registry = existsSync(this.file) ? JSON.parse(readFileSync(this.file, "utf8")) : { schemaVersion: 1, activeId: null, workspaces: [] };
+    if (this.registry.schemaVersion !== 1 || !Array.isArray(this.registry.workspaces)) throw new Error("Unsupported workspace registry.");
+    const ids = /* @__PURE__ */ new Set();
+    const industries = /* @__PURE__ */ new Set();
+    for (const workspace of this.registry.workspaces) {
+      this.path(workspace);
+      if (ids.has(workspace.id) || industries.has(workspace.industryId)) throw new Error("Duplicate workspace registry entries require recovery.");
+      ids.add(workspace.id);
+      industries.add(workspace.industryId);
+    }
+    if (this.registry.activeId && !ids.has(this.registry.activeId)) throw new Error("Active workspace is missing.");
+  }
+  registry;
+  file;
+  list() {
+    return structuredClone(this.registry.workspaces);
+  }
+  active() {
+    return this.list().find((item) => item.id === this.registry.activeId);
+  }
+  path(workspace) {
+    const path = resolve(this.root, workspace.directory);
+    const rel = relative(this.root, path);
+    if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) throw new Error("Invalid workspace directory.");
+    return path;
+  }
+  adopt(industryId, directory, backupPath) {
+    const existing = this.registry.workspaces.find((item) => item.industryId === industryId);
+    if (existing) {
+      if (resolve(this.path(existing)) !== resolve(this.root, directory)) throw new Error(`Two existing ${industryId} workspaces need manual reconciliation. Neither was modified.`);
+      return existing;
+    }
+    if (!backupPath || !existsSync(backupPath)) throw new Error("A verified backup is required before adopting an existing workspace.");
+    return this.add(industryId, directory, backupPath);
+  }
+  ensure(industryId) {
+    if (!/^[A-Z][A-Z0-9_]{1,80}$/.test(industryId)) throw new Error("Invalid industry identifier.");
+    return this.registry.workspaces.find((item) => item.industryId === industryId) ?? this.add(industryId, `workspaces/${industryId}`);
+  }
+  add(industryId, directory, backupPath) {
+    const workspace = { id: randomUUID(), industryId, directory, createdAt: (/* @__PURE__ */ new Date()).toISOString(), backupPath };
+    mkdirSync(this.path(workspace), { recursive: true });
+    this.registry.workspaces.push(workspace);
+    this.save();
+    return workspace;
+  }
+  activate(workspace) {
+    this.registry.activeId = workspace.id;
+    this.save();
+  }
+  save() {
+    const temporary = `${this.file}.tmp`;
+    writeFileSync(temporary, JSON.stringify(this.registry, null, 2), { mode: 384 });
+    renameSync(temporary, this.file);
+  }
+}
 let localApi;
 let localApiPort = 8765;
 let industryPackages;
 function cloudConfigPath() {
-  return join(app.getPath("userData"), "cloud-database-config.json");
+  const workspace = workspaces?.active();
+  return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, "launcher"), "cloud-database-config.json");
 }
 async function readStoredCloudConfig() {
   try {
@@ -375,7 +519,6 @@ async function readStoredCloudConfig() {
       return {
         projectUrl: raw.projectUrl ?? "",
         projectRef: raw.projectRef ?? "",
-        encryptedPublishableKey: raw.encryptedPublishableKey ?? "",
         databaseHost: raw.databaseHost,
         databasePort: Number(raw.databasePort ?? 5432),
         databaseName: raw.databaseName,
@@ -388,10 +531,9 @@ async function readStoredCloudConfig() {
     return {
       projectUrl: raw.projectUrl ?? "",
       projectRef: raw.projectRef ?? "",
-      encryptedPublishableKey: raw.encryptedPublishableKey ?? "",
       databaseHost: parsed.hostname,
       databasePort: Number(parsed.port || 6543),
-      databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, "")) || "postgres",
+      databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, "")),
       databaseUser: decodeURIComponent(parsed.username),
       encryptedPassword: raw.encryptedPassword
     };
@@ -403,14 +545,6 @@ async function decryptCloudPassword(config) {
   if (!config?.encryptedPassword || !safeStorage.isEncryptionAvailable()) return "";
   try {
     return safeStorage.decryptString(Buffer.from(config.encryptedPassword, "base64"));
-  } catch {
-    return "";
-  }
-}
-async function decryptPublishableKey(config) {
-  if (!config?.encryptedPublishableKey || !safeStorage.isEncryptionAvailable()) return "";
-  try {
-    return safeStorage.decryptString(Buffer.from(config.encryptedPublishableKey, "base64"));
   } catch {
     return "";
   }
@@ -431,19 +565,17 @@ async function cloudApiRequest(path, payload, testOnly = false) {
 async function testCloudConfig(input) {
   const current = await readStoredCloudConfig();
   const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
-  const supabasePublishableKey = input.supabasePublishableKey?.trim() || await decryptPublishableKey(current);
-  return cloudApiRequest("/api/cloud/test", { ...input, supabasePublishableKey, databasePassword: password }, true);
+  return cloudApiRequest("/api/cloud/test", { ...input, databasePassword: password }, true);
 }
 ipcMain.handle("cloud:get-config", async () => {
   const config = await readStoredCloudConfig();
   return {
     projectUrl: config?.projectUrl ?? "",
     projectRef: config?.projectRef ?? "",
-    publishableKeyConfigured: Boolean(config?.encryptedPublishableKey),
     databaseHost: config?.databaseHost ?? "",
     databasePort: config?.databasePort ?? 5432,
-    databaseName: config?.databaseName ?? "postgres",
-    databaseUser: config?.databaseUser ?? "postgres",
+    databaseName: config?.databaseName ?? "",
+    databaseUser: config?.databaseUser ?? "",
     passwordConfigured: Boolean(config?.encryptedPassword)
   };
 });
@@ -458,21 +590,22 @@ ipcMain.handle("cloud:save-config", async (_event, input) => {
     throw new Error("The operating-system credential store is unavailable on this device.");
   }
   const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
-  const publishableKey = input.supabasePublishableKey?.trim() || await decryptPublishableKey(current);
   if (!password) throw new Error("Database password is required.");
-  if (!publishableKey) throw new Error("Supabase publishable key is required.");
   const stored = {
     projectUrl: input.projectUrl.trim(),
     projectRef: input.projectRef.trim(),
-    encryptedPublishableKey: safeStorage.encryptString(publishableKey).toString("base64"),
     databaseHost: input.databaseHost.trim(),
     databasePort: Number(input.databasePort),
     databaseName: input.databaseName.trim(),
     databaseUser: input.databaseUser.trim(),
     encryptedPassword: safeStorage.encryptString(password).toString("base64")
   };
-  await mkdir(app.getPath("userData"), { recursive: true });
-  await writeFile(cloudConfigPath(), JSON.stringify(stored, null, 2), { encoding: "utf8", mode: 384 });
+  const configPath = cloudConfigPath();
+  await mkdir(join(configPath, ".."), { recursive: true });
+  const temporaryPath = `${configPath}.tmp`;
+  await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: "utf8", mode: 384 });
+  await chmod(temporaryPath, 384);
+  await rename(temporaryPath, configPath);
   await chmod(cloudConfigPath(), 384);
   await restartLocalApi();
   return { ok: true, passwordConfigured: true };
@@ -558,6 +691,7 @@ ipcMain.handle("industry:install", async (event, industryId) => {
   });
 });
 ipcMain.handle("industry:launch-installed", async (event, industryId) => {
+  if (workspaces.active()?.industryId !== industryId) throw new Error("Open this industry workspace before launching its application.");
   const installed = await industryPackages?.installedPackages();
   const entry = installed?.find((item) => item.industryId === industryId);
   if (!entry) throw new Error(`No installed package is registered for ${industryId}.`);
@@ -567,7 +701,14 @@ ipcMain.handle("industry:launch-installed", async (event, industryId) => {
   await window.loadFile(entry.entryPoint);
   return true;
 });
+ipcMain.handle("workspace:current", () => {
+  const active = workspaces.active();
+  return active ? { ...active, databaseConfigured: existsSync(join(app.getPath("userData"), "active-industry.json")) } : null;
+});
+ipcMain.handle("workspace:list", () => workspaces.list());
+ipcMain.handle("workspace:open", async (_event, industryId) => switchOrganizationWorkspace(industryId));
 ipcMain.handle("industry:rollback", async (event, industryId) => {
+  if (workspaces.active()?.industryId !== industryId) throw new Error("Open this industry workspace before changing its package version.");
   if (!industryPackages) throw new Error("Industry package service is not ready.");
   const previous = await industryPackages.rollbackInstalledPackage(industryId);
   await writeFile(join(app.getPath("userData"), "active-industry.json"), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 384 });
@@ -613,12 +754,25 @@ async function startLocalApi() {
     cwd: servicePath,
     env: {
       ...process.env,
+      // Never inherit another workspace's operational database or sync target.
+      DATABASE_URL: "",
+      CLOUD_DATABASE_URL: "",
+      SYNC_BACKEND_URL: "",
+      SUPABASE_URL: "",
+      SUPABASE_PROJECT_REF: "",
+      SUPABASE_PUBLISHABLE_KEY: "",
+      SUPABASE_ANON_KEY: "",
+      SUPABASE_SERVICE_ROLE_KEY: "",
+      LOCAL_DATABASE_URL: "",
+      YENKASA_WORKSPACE_ID: workspaces.active()?.id ?? "",
+      YENKASA_WORKSPACE_INDUSTRY: workspaces.active()?.industryId ?? "",
       APP_ENV: isPackaged ? "production" : process.env.APP_ENV ?? "development",
       DEVICE_ACTIVATION_REQUIRED: isPackaged ? "true" : process.env.DEVICE_ACTIVATION_REQUIRED ?? "true",
       LOCAL_API_HOST: "127.0.0.1",
       LOCAL_API_PORT: String(localApiPort),
       ...cloudEnvironment(),
-      ...isPackaged ? { YENKASA_DATA_DIR: join(app.getPath("userData"), "data") } : {}
+      ...telemetryEnvironment(),
+      YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()) : join(suiteDataPath, "launcher"), "data")
     },
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -637,8 +791,8 @@ async function startLocalApi() {
 }
 function cloudEnvironment() {
   try {
-    const raw = readFileSync(cloudConfigPath(), "utf8");
-    const config = JSON.parse(raw);
+    const config = JSON.parse(readFileSync(cloudConfigPath(), "utf8"));
+    if (!config) return {};
     const password = decryptCloudPasswordSync(config);
     if (!password) return {};
     const parsed = new URL("postgresql://localhost");
@@ -651,20 +805,36 @@ function cloudEnvironment() {
     return {
       SUPABASE_URL: config.projectUrl,
       SUPABASE_PROJECT_REF: config.projectRef,
-      SUPABASE_PUBLISHABLE_KEY: decryptCloudPublishableKeySync(config),
       CLOUD_DATABASE_URL: parsed.toString().replace("postgresql://", "postgresql+psycopg://")
     };
   } catch {
     return {};
   }
 }
-function decryptCloudPublishableKeySync(config) {
-  if (!config?.encryptedPublishableKey || !safeStorage.isEncryptionAvailable()) return "";
-  try {
-    return safeStorage.decryptString(Buffer.from(config.encryptedPublishableKey, "base64"));
-  } catch {
-    return "";
+function telemetryEnvironment() {
+  const inheritedUrl = process.env.YENKASA_TELEMETRY_API_URL?.trim() ?? "";
+  const inheritedToken = process.env.YENKASA_TELEMETRY_ENROLLMENT_TOKEN?.trim() ?? "";
+  if (inheritedUrl) return {
+    YENKASA_TELEMETRY_API_URL: inheritedUrl,
+    YENKASA_TELEMETRY_ENROLLMENT_TOKEN: inheritedToken
+  };
+  const candidates = [
+    join(suiteDataPath, "telemetry-client.json"),
+    ...app.isPackaged ? [join(process.resourcesPath, "telemetry-client.json")] : []
+  ];
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(readFileSync(candidate, "utf8"));
+      const apiUrl = parsed.apiUrl?.trim() ?? "";
+      if (!apiUrl.startsWith("https://")) continue;
+      return {
+        YENKASA_TELEMETRY_API_URL: apiUrl,
+        YENKASA_TELEMETRY_ENROLLMENT_TOKEN: parsed.enrollmentToken?.trim() ?? ""
+      };
+    } catch {
+    }
   }
+  return {};
 }
 function decryptCloudPasswordSync(config) {
   if (!config?.encryptedPassword || !safeStorage.isEncryptionAvailable()) return "";
@@ -675,11 +845,13 @@ function decryptCloudPasswordSync(config) {
   }
 }
 async function stopLocalApi() {
-  if (localApi && !localApi.killed) {
+  if (localApi && localApi.exitCode === null && localApi.signalCode === null) {
     const processToStop = localApi;
-    await new Promise((resolve2) => {
-      const timeout = setTimeout(resolve2, 2e3);
+    await new Promise((resolve2, reject) => {
+      const force = setTimeout(() => processToStop.kill("SIGKILL"), 5e3);
+      const timeout = setTimeout(() => reject(new Error("The previous workspace backend did not stop. Workspace switch cancelled.")), 1e4);
       processToStop.once("exit", () => {
+        clearTimeout(force);
         clearTimeout(timeout);
         resolve2();
       });
@@ -698,9 +870,22 @@ async function waitForLocalApiReady(timeoutMs = 15e3) {
   let lastError;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`http://127.0.0.1:${localApiPort}/health`);
-      if (response.ok) return;
-      lastError = new Error(`Local API health check returned ${response.status}.`);
+      const response = await fetch(
+        `http://127.0.0.1:${localApiPort}/health`
+      );
+      if (response.ok) {
+        const health = await response.json();
+        const expectedWorkspace = workspaces.active();
+        if (health.workspaceId === (expectedWorkspace?.id ?? "") && health.industryId === (expectedWorkspace?.industryId ?? "")) {
+          return;
+        }
+        throw new Error(
+          `Backend workspace mismatch: expected ${expectedWorkspace?.industryId ?? "launcher"}, received ${health.industryId ?? "unknown"}`
+        );
+      }
+      lastError = new Error(
+        `Local API health check returned ${response.status}.`
+      );
     } catch (error) {
       lastError = error;
     }
@@ -726,6 +911,21 @@ async function createWindow() {
       preload: join(__dirname, "../preload/index.mjs")
     }
   });
+  window.webContents.on("before-input-event", (event, input) => {
+    if (input.type === "keyDown" && input.key.toLowerCase() === "i" && input.shift && (process.platform === "darwin" ? input.meta : input.control)) {
+      event.preventDefault();
+      void window.loadFile(join(__dirname, "../renderer/index.html"), { query: { chooseWorkspace: "1" } });
+    }
+  });
+  window.webContents.on("did-fail-load", (_event, code, description, url) => {
+    console.error("[Renderer load failure]", code, description, url);
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    console.error("[Renderer crashed]", details);
+  });
+  window.webContents.on("console-message", (...args) => {
+    console.log("[Renderer console]", ...args.slice(1));
+  });
   const activePackage = app.isPackaged ? await getActiveIndustryEntry() : null;
   if (activePackage) {
     await window.loadFile(activePackage);
@@ -738,19 +938,104 @@ async function createWindow() {
 async function getActiveIndustryEntry() {
   try {
     const active = JSON.parse(await readFile(join(app.getPath("userData"), "active-industry.json"), "utf8"));
+    if (active.industryId !== workspaces.active()?.industryId) return null;
     const installed = await industryPackages?.installedPackages();
     return installed?.find((item) => item.industryId === active.industryId)?.entryPoint ?? null;
   } catch {
     return null;
   }
 }
-if (process.argv.includes("--clean-install-test")) {
+if (process.env.YENKASA_CLEAN_INSTALL_DIR) {
+  const cleanProfilePath = resolve(process.env.YENKASA_CLEAN_INSTALL_DIR);
+  mkdirSync(cleanProfilePath, { recursive: true });
+  app.setPath("userData", cleanProfilePath);
+  console.info("[installer-test] isolated profile:", app.getPath("userData"));
+} else if (process.argv.includes("--clean-install-test")) {
   app.setPath("userData", join(app.getPath("temp"), "YenkasaBusinessSuite-clean-install-test"));
   console.info("[installer-test] isolated profile:", app.getPath("userData"));
 }
+const suiteDataPath = app.getPath("userData");
+if (!app.requestSingleInstanceLock()) app.exit(0);
+const workspaces = new WorkspaceManager(suiteDataPath);
+for (const directory of [".", ...industryPackageCatalog.map((item) => `organizations/${item.industryId}`)]) {
+  const path = resolve(suiteDataPath, directory);
+  if (!existsSync(join(path, "data", "yenkasa-local.db")) || workspaces.list().some((item) => workspaces.path(item) === path)) continue;
+  const service = app.isPackaged ? join(process.resourcesPath, "local-api") : join(__dirname, "../../../..", "services/local-api");
+  const executable = app.isPackaged ? join(service, process.platform === "win32" ? "local-api.exe" : "local-api") : join(service, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  const args = app.isPackaged ? ["--inspect-workspace", path] : [join(service, "workspace_storage.py"), path];
+  const inspected = JSON.parse(execFileSync(executable, args, { encoding: "utf8", timeout: 3e4 }));
+  if (inspected.industryId && inspected.backupPath) {
+    const workspace = workspaces.adopt(inspected.industryId, directory, inspected.backupPath);
+    if (!workspaces.active()) workspaces.activate(workspace);
+  }
+}
+const activeWorkspace = workspaces.active();
+const runtimePath = activeWorkspace ? workspaces.path(activeWorkspace) : join(suiteDataPath, "launcher");
+mkdirSync(runtimePath, { recursive: true });
+app.setPath("userData", runtimePath);
+app.setPath("sessionData", runtimePath);
+let switchingWorkspace = false;
+async function switchOrganizationWorkspace(industryId) {
+  if (!industryPackageCatalog.some((item) => item.industryId === industryId && item.releaseStatus !== "COMING_SOON")) throw new Error("This industry is not available.");
+  if (workspaces.active()?.industryId === industryId) return false;
+  if (switchingWorkspace) throw new Error("A workspace switch is already in progress.");
+  if (app.isPackaged && !(await industryPackages?.installedPackages())?.some((item) => item.industryId === industryId)) throw new Error("Install the industry package from the launcher first.");
+  switchingWorkspace = true;
+  const previous = workspaces.active();
+  try {
+    await stopLocalApi();
+    const workspace = workspaces.ensure(industryId);
+    workspaces.activate(workspace);
+    await startLocalApi();
+    await waitForLocalApiReady();
+    const selectionResponse = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`);
+    if (!selectionResponse.ok) throw new Error("The selected workspace could not be read.");
+    const selection = await selectionResponse.json();
+    if (selection.industryProfile && selection.industryProfile !== industryId) throw new Error(`Workspace database belongs to ${selection.industryProfile}, not ${industryId}.`);
+    if (!selection.industryProfile) {
+      const response = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Role": "HQ_ADMIN" }, body: JSON.stringify({ industryProfile: industryId }) });
+      if (!response.ok) throw new Error("Unable to initialize the selected workspace.");
+    }
+    process.env.LOCAL_API_PORT = String(localApiPort);
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) throw new Error("The application window is unavailable.");
+    if (app.isPackaged) await window.loadFile(join(__dirname, "../renderer/index.html"));
+    else await window.webContents.reload();
+    return true;
+  } catch (error) {
+    await stopLocalApi();
+    if (previous) workspaces.activate(previous);
+    try {
+      await startLocalApi();
+      await waitForLocalApiReady();
+    } catch (recoveryError) {
+      console.error("[workspace] failed to recover previous backend", recoveryError);
+    }
+    switchingWorkspace = false;
+    throw error;
+  } finally {
+    switchingWorkspace = false;
+  }
+}
 app.whenReady().then(async () => {
+  if (app.isPackaged) {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      ...process.platform === "darwin" ? [{ role: "appMenu" }] : [],
+      { label: "Workspaces", submenu: [
+        { label: "Choose industry…", accelerator: "CmdOrCtrl+Shift+I", click: () => {
+          const window = BrowserWindow.getAllWindows()[0];
+          if (window) void window.loadFile(join(__dirname, "../renderer/index.html"), { query: { chooseWorkspace: "1" } });
+        } },
+        ...industryPackageCatalog.filter((item) => item.releaseStatus !== "COMING_SOON").map((item) => ({ label: item.packageName, click: () => {
+          void switchOrganizationWorkspace(item.industryId).catch((error) => dialog.showErrorBox("Unable to switch workspace", String(error.message)));
+        } }))
+      ] },
+      { role: "editMenu" },
+      { role: "windowMenu" }
+    ]));
+  }
   industryPackages = new IndustryPackageManager({
-    rootPath: app.getPath("userData"),
+    rootPath: suiteDataPath,
     platform: process.platform,
     architecture: process.arch,
     coreVersion: app.getVersion(),
@@ -760,6 +1045,14 @@ app.whenReady().then(async () => {
   });
   await startLocalApi();
   await waitForLocalApiReady();
+  if (activeWorkspace) {
+    const selection = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`).then((response) => response.json());
+    if (selection.industryProfile && selection.industryProfile !== activeWorkspace.industryId) throw new Error("Workspace database industry does not match its registry.");
+    if (!selection.industryProfile) {
+      const response = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Role": "HQ_ADMIN" }, body: JSON.stringify({ industryProfile: activeWorkspace.industryId }) });
+      if (!response.ok) throw new Error("Unable to initialize the selected workspace.");
+    }
+  }
   process.env.LOCAL_API_PORT = String(localApiPort);
   await createWindow();
   app.on("activate", () => {

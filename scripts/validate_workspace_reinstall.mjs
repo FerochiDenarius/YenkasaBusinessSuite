@@ -1,0 +1,24 @@
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const executable=process.argv[2];
+const prior=JSON.parse(await readFile('Validation Reports/Workspaces/fresh-results.json','utf8'));
+const port=9233;
+const child=spawn(executable,[`--remote-debugging-port=${port}`],{env:{...process.env,YENKASA_CLEAN_INSTALL_DIR:prior.profile},stdio:['ignore','pipe','pipe']});
+let logs=''; child.stdout.on('data',d=>logs+=d); child.stderr.on('data',d=>logs+=d);
+let browser;
+for(let i=0;i<100;i++){try{browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);break}catch{await new Promise(r=>setTimeout(r,500))}}
+if(!browser)throw new Error('Reinstalled application did not start. '+logs.slice(-1000));
+const page=browser.contexts()[0].pages()[0];
+await page.getByRole('heading',{name:'School Setup',exact:true}).waitFor({timeout:30000});
+const current=await page.evaluate(()=>window.desktopBridge.workspace.current());
+const list=await page.evaluate(()=>window.desktopBridge.workspace.list());
+assert.equal(current.industryId,'SCHOOL_MANAGEMENT'); assert.equal(list.length,2);
+const api=await page.evaluate(()=>window.desktopBridge.apiBaseUrl);
+const setup=await (await page.request.get(`${api}/api/school/setup`,{headers:{'X-Role':'HQ_ADMIN'}})).json();
+assert.equal(setup.profile.schoolName,'Workspace Test Academy');
+await page.screenshot({path:'Validation Reports/Workspaces/reinstall-school-restored.png',fullPage:true});
+const result={result:'PASS',scenario:'Reinstalled application opens existing School workspace',workspaceCount:list.length,schoolName:setup.profile.schoolName,profile:prior.profile};
+await writeFile('Validation Reports/Workspaces/reinstall-results.json',JSON.stringify(result,null,2)); console.log(JSON.stringify(result));
+await browser.close(); child.kill();

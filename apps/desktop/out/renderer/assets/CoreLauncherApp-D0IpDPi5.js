@@ -1,5 +1,5 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-BQUSQJWq.js","./index-CEIlwDqi.js","./index-DKXwVTE_.css","./OwnerLoginPage-Dlh2URIU.js","./school-management-DPbbN2k1.css","./block-factory-kcVQ29vs.js"])))=>i.map(i=>d[i]);
-import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-CEIlwDqi.js";
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-B3VEflbh.js","./index-BR3dcMmP.js","./index-OTBHcQop.css","./OwnerLoginPage-DPlpySIJ.js","./school-management-OZBUNVHb.css","./block-factory-DJhY2bry.js"])))=>i.map(i=>d[i]);
+import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-BR3dcMmP.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -81,6 +81,16 @@ const createLucideIcon = (iconName, iconNode) => {
   Component.displayName = `${iconName}`;
   return Component;
 };
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const ArrowLeft = createLucideIcon("ArrowLeft", [
+  ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
+  ["path", { d: "M19 12H5", key: "x3x0zl" }]
+]);
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -371,6 +381,17 @@ const LoaderCircle = createLucideIcon("LoaderCircle", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const LogIn = createLucideIcon("LogIn", [
+  ["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4", key: "u53s6r" }],
+  ["polyline", { points: "10 17 15 12 10 7", key: "1ail0h" }],
+  ["line", { x1: "15", x2: "3", y1: "12", y2: "12", key: "v6grx8" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Pause = createLucideIcon("Pause", [
   ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1", key: "zuxfzm" }],
   ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1", key: "1okwgv" }]
@@ -410,6 +431,18 @@ const Save = createLucideIcon("Save", [
   ],
   ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", key: "1ydtos" }],
   ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Settings2 = createLucideIcon("Settings2", [
+  ["path", { d: "M20 7h-9", key: "3s1dr2" }],
+  ["path", { d: "M14 17H5", key: "gfn3mx" }],
+  ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }],
+  ["circle", { cx: "7", cy: "7", r: "3", key: "dfmy0x" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -487,6 +520,18 @@ const TestTubeDiagonal = createLucideIcon("TestTubeDiagonal", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Users = createLucideIcon("Users", [
+  ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", key: "1yyitq" }],
+  ["circle", { cx: "9", cy: "7", r: "4", key: "nufk8" }],
+  ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87", key: "kshegd" }],
+  ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75", key: "1da9ce" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const WifiOff = createLucideIcon("WifiOff", [
   ["path", { d: "M12 20h.01", key: "zekei9" }],
   ["path", { d: "M8.5 16.429a5 5 0 0 1 7 0", key: "1bycff" }],
@@ -526,11 +571,10 @@ const Wine = createLucideIcon("Wine", [
 const initialForm = {
   projectUrl: "",
   projectRef: "",
-  supabasePublishableKey: "",
   databaseHost: "",
   databasePort: "5432",
-  databaseName: "postgres",
-  databaseUser: "postgres",
+  databaseName: "",
+  databaseUser: "",
   databasePassword: ""
 };
 function normalizeProjectUrl(value) {
@@ -541,9 +585,7 @@ function normalizeProjectUrl(value) {
 function CloudDatabaseSetupPage({ onSaved }) {
   const [form, setForm] = reactExports.useState(initialForm);
   const [passwordConfigured, setPasswordConfigured] = reactExports.useState(false);
-  const [publishableKeyConfigured, setPublishableKeyConfigured] = reactExports.useState(false);
   const [showPassword, setShowPassword] = reactExports.useState(false);
-  const [showPublishableKey, setShowPublishableKey] = reactExports.useState(false);
   const [tested, setTested] = reactExports.useState(false);
   const [testing, setTesting] = reactExports.useState(false);
   const [saving, setSaving] = reactExports.useState(false);
@@ -560,7 +602,6 @@ function CloudDatabaseSetupPage({ onSaved }) {
       setForm({
         projectUrl: config.projectUrl,
         projectRef: config.projectRef,
-        supabasePublishableKey: "",
         databaseHost: config.databaseHost,
         databasePort: String(config.databasePort),
         databaseName: config.databaseName,
@@ -568,7 +609,6 @@ function CloudDatabaseSetupPage({ onSaved }) {
         databasePassword: ""
       });
       setPasswordConfigured(config.passwordConfigured);
-      setPublishableKeyConfigured(config.publishableKeyConfigured);
     }).catch(() => setError("Unable to load the saved cloud configuration."));
   }, []);
   const update = (key, value) => {
@@ -585,7 +625,6 @@ function CloudDatabaseSetupPage({ onSaved }) {
       return error2 instanceof Error ? error2.message : "Enter the Supabase project URL, for example https://your-project.supabase.co.";
     }
     if (!form.projectRef.trim()) return "Enter the project reference shown in Supabase Project Settings.";
-    if (!form.supabasePublishableKey.trim() && !publishableKeyConfigured) return "Enter the Supabase publishable key from Project Settings → API Keys.";
     if (!form.databaseHost.trim()) return "Enter the PostgreSQL host from Supabase Connect.";
     const port = Number(form.databasePort);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return "Enter a valid database port between 1 and 65535.";
@@ -634,8 +673,7 @@ function CloudDatabaseSetupPage({ onSaved }) {
     try {
       await window.desktopBridge.cloud.saveConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) });
       setPasswordConfigured(true);
-      setPublishableKeyConfigured(true);
-      setForm((current) => ({ ...current, databasePassword: "", supabasePublishableKey: "" }));
+      setForm((current) => ({ ...current, databasePassword: "" }));
       setMessage("Cloud configuration saved securely on this computer.");
       onSaved?.();
     } catch (reason) {
@@ -653,7 +691,7 @@ function CloudDatabaseSetupPage({ onSaved }) {
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "setup-title-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Cloud, { size: 31 }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Connect to Supabase" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Configure the central PostgreSQL database used for branch synchronization, backups and headquarters reporting." })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Connect this organization to its own PostgreSQL database. Your local SQLite workspace remains available offline." })
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "cloud-setup-grid", children: [
@@ -668,8 +706,8 @@ function CloudDatabaseSetupPage({ onSaved }) {
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Go to supabase.com and create or sign in to the authorized deployment account." })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Create a project" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Create the central project for YenkasaBusinessSuite and choose the required region." })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Create a project and database" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Choose your own Supabase project and database for this organization." })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Copy connection details" }),
@@ -698,13 +736,6 @@ function CloudDatabaseSetupPage({ onSaved }) {
           "Project Reference (Project ID)",
           /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "cloud-project-ref", value: form.projectRef, onChange: (event) => update("projectRef", event.target.value), placeholder: "abcdefghijklmnop" })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
-          "Supabase Publishable Key",
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "cloud-password-field", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "cloud-publishable-key", type: showPublishableKey ? "text" : "password", value: form.supabasePublishableKey, onChange: (event) => update("supabasePublishableKey", event.target.value), placeholder: publishableKeyConfigured ? "Saved securely — enter only to replace" : "sb_publishable_…" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": showPublishableKey ? "Hide publishable key" : "Show publishable key", onClick: () => setShowPublishableKey((current) => !current), children: showPublishableKey ? /* @__PURE__ */ jsxRuntimeExports.jsx(EyeOff, { size: 17 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Eye, { size: 17 }) })
-          ] })
-        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "cloud-field-grid", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
             "Database Host",
@@ -716,7 +747,7 @@ function CloudDatabaseSetupPage({ onSaved }) {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
             "Database Name",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "cloud-database-name", value: form.databaseName, onChange: (event) => update("databaseName", event.target.value), placeholder: "postgres" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { "data-testid": "cloud-database-name", value: form.databaseName, onChange: (event) => update("databaseName", event.target.value), placeholder: "Enter the database name from Supabase Connect" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
             "Database User",
@@ -730,7 +761,7 @@ function CloudDatabaseSetupPage({ onSaved }) {
             /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-label": showPassword ? "Hide database password" : "Show database password", onClick: () => setShowPassword((current) => !current), children: showPassword ? /* @__PURE__ */ jsxRuntimeExports.jsx(EyeOff, { size: 17 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Eye, { size: 17 }) })
           ] })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "cloud-connection-note", children: "Test Connection checks the project URL and publishable key against the Supabase API, then checks the Session Pooler connection. Use the exact host and username shown in Supabase Connect (normally port 5432). The database password and publishable key are encrypted in the operating system credential store; the application constructs the SSL connection internally." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "cloud-connection-note", children: "Use the exact PostgreSQL Session Pooler host, port, database name and username shown in Supabase Connect. Test Connection performs a read-only PostgreSQL query over SSL. Your database password is encrypted by the operating-system credential store." }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "cloud-test-row", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "outline", type: "button", "data-testid": "cloud-test", disabled: testing, onClick: testConnection, children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(TestTubeDiagonal, { size: 16 }),
@@ -751,88 +782,119 @@ function CloudDatabaseSetupPage({ onSaved }) {
     ] })
   ] });
 }
-const names$1 = {
-  SCHOOL_MANAGEMENT: "School Management",
-  BLOCK_FACTORY_MANUFACTURING: "Block Factory Manufacturing"
+const labels$1 = {
+  SCHOOL_MANAGEMENT: { name: "School Management", organization: "school", login: "School Login", staff: "Staff Login" },
+  BLOCK_FACTORY_MANUFACTURING: { name: "Block Factory Manufacturing", organization: "factory", login: "Owner Login", staff: "Branch / Staff Login" }
 };
-function IndustryDatabaseConfigurationPage({ industry, cloudConfigured, onContinue }) {
+function IndustryDatabaseConfigurationPage({
+  industry,
+  cloudConfigured,
+  organizationConfigured = false,
+  installationStatus = null,
+  onContinue,
+  onCloudSaved = () => void 0,
+  onBack = () => void 0
+}) {
   const [configureCloud, setConfigureCloud] = reactExports.useState(false);
-  const [cloudReady, setCloudReady] = reactExports.useState(cloudConfigured);
-  const [online] = reactExports.useState(navigator.onLine);
+  const info = labels$1[industry];
+  const online = navigator.onLine;
+  const organizationExists = organizationConfigured || Boolean(installationStatus?.companyFound);
+  const connected = Boolean(installationStatus?.cloudConnected);
   if (configureCloud) return /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "industry-database-stage", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "industry-stage-back", type: "button", onClick: () => setConfigureCloud(false), children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronLeft, { size: 18 }),
-      " Back"
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowLeft, { size: 18 }),
+      " Back to ",
+      info.name,
+      " Welcome"
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(CloudDatabaseSetupPage, { onSaved: () => {
-      setCloudReady(true);
       setConfigureCloud(false);
+      onCloudSaved();
     } })
   ] });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "industry-database-stage", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "industry-stage-header", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-cube-logo", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Database, { size: 28 }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-cube-logo", children: /* @__PURE__ */ jsxRuntimeExports.jsx(GraduationCap, { size: 30 }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "YenkasaBusinessSuite" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
-          names$1[industry],
-          " · Initial setup"
-        ] })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: info.name })
       ] })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "industry-setup-steps compact", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "complete", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 18 }) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Select Business" })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("i", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronRight, {}) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "current", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "2" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Database Configuration" })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("i", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronRight, {}) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "3" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Business Setup" })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "industry-db-card", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "industry-db-card industry-welcome-card", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "industry-db-heading", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(Database, { size: 27 }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: /* @__PURE__ */ jsxRuntimeExports.jsx(GraduationCap, { size: 28 }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Database Configuration" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Your local database is ready. It keeps the application available offline." })
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("h1", { children: [
+            "Welcome to ",
+            info.name
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+            "Your ",
+            info.organization,
+            " workspace is stored separately and remains available offline."
+          ] })
         ] })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "industry-db-local", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 23 }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Local SQLite database" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Ready · Available on this device" })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Local SQLite workspace" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Workspace and local records are kept on this device." })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Configured" })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Ready" })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "industry-db-cloud", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(Cloud, { size: 22 }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Cloud database and synchronization" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: cloudReady ? "Cloud connection credentials are saved on this device." : "Optional. Connect PostgreSQL through Supabase to enable cloud synchronization." })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Cloud PostgreSQL" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: connected ? "Connection verified and available." : cloudConfigured ? "Configuration saved; cloud is currently unreachable or has not been checked." : "Configure your own Supabase PostgreSQL database to continue initial setup." })
           ] })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: online ? "cloud-state-online" : "cloud-state-offline", children: [
-          online ? /* @__PURE__ */ jsxRuntimeExports.jsx(Wifi, { size: 15 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(WifiOff, { size: 15 }),
-          online ? "Network available" : "Offline"
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: connected ? "cloud-state-online" : "cloud-state-offline", children: [
+          online && connected ? /* @__PURE__ */ jsxRuntimeExports.jsx(Wifi, { size: 15 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(WifiOff, { size: 15 }),
+          online && connected ? "Connected" : cloudConfigured ? "Offline" : "Not configured"
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => setConfigureCloud(true), children: cloudReady ? "Review connection" : "Configure cloud database" })
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", onClick: () => setConfigureCloud(true), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Settings2, { size: 15 }),
+          cloudConfigured ? "Change Database" : "Configure Database"
+        ] })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-db-actions", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "industry-continue", onClick: onContinue, children: [
-        "Continue to ",
-        industry === "SCHOOL_MANAGEMENT" ? "School Setup" : "Business Setup",
-        " ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronRight, { size: 20 })
-      ] }) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "industry-db-privacy", children: "Industry selection is saved locally. Cloud configuration is protected by the operating-system credential store." })
+      (cloudConfigured || organizationExists) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "industry-welcome-readiness", role: "status", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 19 }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: organizationExists ? "Organization found" : connected ? "Ready for organization setup" : "Database configuration required" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: organizationExists ? `Open ${info.name} authentication to continue.` : connected ? `The database connection is verified for this ${info.organization}.` : "Test and save a customer-owned PostgreSQL connection before setting up a new organization." })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-welcome-actions", children: organizationExists ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "industry-continue", onClick: onContinue, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(LogIn, { size: 17 }),
+            info.login,
+            /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronRight, { size: 18 })
+          ] }),
+          industry === "BLOCK_FACTORY_MANUFACTURING" && /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "industry-secondary-action", onClick: onContinue, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Users, { size: 17 }),
+            info.staff
+          ] })
+        ] }) : cloudConfigured && /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "industry-continue", onClick: onContinue, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 17 }),
+          "Set Up ",
+          industry === "SCHOOL_MANAGEMENT" ? "School" : "Factory",
+          /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronRight, { size: 18 })
+        ] }) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("footer", { className: "industry-welcome-footer", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", onClick: () => setConfigureCloud(true), children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Database, { size: 16 }),
+          "Database Configuration"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", onClick: onBack, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowLeft, { size: 16 }),
+          "Back to BusinessSuite Welcome"
+        ] })
+      ] })
     ] })
   ] });
 }
@@ -1232,6 +1294,11 @@ function IndustryLauncherPage({
   const [releases, setReleases] = reactExports.useState([]);
   const [installed, setInstalled] = reactExports.useState([]);
   const [releaseError, setReleaseError] = reactExports.useState("");
+  const [registryRetry, setRegistryRetry] = reactExports.useState(0);
+  const [registryBusy, setRegistryBusy] = reactExports.useState(false);
+  reactExports.useEffect(() => {
+    if (selectedIndustry) setSelected(selectedIndustry);
+  }, [selectedIndustry]);
   const [downloadSnapshot, setDownloadSnapshot] = reactExports.useState(null);
   const [installSnapshot, setInstallSnapshot] = reactExports.useState(null);
   const localDevelopment = false;
@@ -1246,17 +1313,31 @@ function IndustryLauncherPage({
   const canContinue = Boolean(installedPackage || releaseAsset);
   reactExports.useEffect(() => {
     if (!window.desktopBridge?.industry) return;
-    void Promise.all([window.desktopBridge.industry.available(), window.desktopBridge.industry.installed()]).then(([available, existing]) => {
-      setReleases(available);
-      setInstalled(existing);
+    let alive = true;
+    setRegistryBusy(true);
+    void window.desktopBridge.industry.installed().then((existing) => {
+      if (alive) setInstalled(existing);
     }).catch((reason) => {
-      setReleaseError(reason instanceof Error ? reason.message : "Unable to load the signed package registry.");
+      if (alive) setReleaseError(String(reason));
     });
-    return window.desktopBridge.industry.onDownloadProgress((snapshot) => {
-      if (snapshot.industryId !== selected) return;
+    void window.desktopBridge.industry.available().then((available) => {
+      if (!alive) return;
+      setReleases(available);
+      setReleaseError("");
+    }).catch((reason) => {
+      if (alive) setReleaseError(reason instanceof Error ? reason.message : "Unable to load the signed package registry.");
+    }).finally(() => {
+      if (alive) setRegistryBusy(false);
+    });
+    const unsubscribe = window.desktopBridge.industry.onDownloadProgress((snapshot) => {
+      if (!alive || snapshot.industryId !== selected) return;
       setDownloadSnapshot({ state: snapshot.state === "cancelled" ? "failed" : snapshot.state, percent: snapshot.percent, transferredBytes: snapshot.transferredBytes, totalBytes: snapshot.totalBytes, bytesPerSecond: snapshot.bytesPerSecond, secondsRemaining: snapshot.secondsRemaining, error: snapshot.error ?? (snapshot.state === "cancelled" ? "Download cancelled." : void 0) });
     });
-  }, [localDevelopment, selected]);
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [localDevelopment, selected, registryRetry]);
   const continueSetup = async () => {
     if (!canContinue) return;
     if (!installedPackage) {
@@ -1436,8 +1517,14 @@ function IndustryLauncherPage({
           ] }, name))
         ] }),
         !canContinue && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "suite-welcome-release-note", role: "status", children: [
-          releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest)),
-          online ? "" : " Connect to the internet when a package release is available."
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest)),
+            online ? "" : " Connect to the internet when a package release is available."
+          ] }),
+          releaseError && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: registryBusy, onClick: () => {
+            setReleaseError("");
+            setRegistryRetry((current) => current + 1);
+          }, children: registryBusy ? "Retrying…" : "Retry connection" })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "suite-welcome-continue", disabled: busy || !canContinue, onClick: () => void continueSetup(), children: [
           busy ? "Opening…" : !installedPackage ? "Download & Install" : "Continue",
@@ -1605,6 +1692,25 @@ const feedbackApi = {
   submit: (payload, session) => request("/api/feedback", {
     method: "POST",
     headers: { "X-User-Id": session.userId, "X-Branch-Id": session.branchId },
+    body: JSON.stringify(payload)
+  })
+};
+const schoolFeedbackApi = {
+  status: () => request("/api/school/feedback/status", { headers: ownerHeaders() }),
+  list: () => request("/api/school/feedback", { headers: ownerHeaders() }),
+  submit: (payload) => request("/api/school/feedback", {
+    method: "POST",
+    headers: ownerHeaders(),
+    body: JSON.stringify(payload)
+  }),
+  reply: (reportId, message) => request("/api/school/feedback/reply", {
+    method: "POST",
+    headers: ownerHeaders(),
+    body: JSON.stringify({ reportId, message })
+  }),
+  reportDiagnostic: (payload) => request("/api/school/diagnostics/report", {
+    method: "POST",
+    headers: ownerHeaders(),
     body: JSON.stringify(payload)
   })
 };
@@ -1892,12 +1998,14 @@ const materialReleaseApi = {
     });
   }
 };
-const SchoolManagementApp = reactExports.lazy(() => __vitePreload(() => import("./school-management-BQUSQJWq.js"), true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
-const BlockFactoryApplication = reactExports.lazy(() => __vitePreload(() => import("./block-factory-kcVQ29vs.js"), true ? __vite__mapDeps([5,1,2,3]) : void 0, import.meta.url).then((module) => ({ default: module.BlockFactoryApplication })));
+const SchoolManagementApp = reactExports.lazy(() => __vitePreload(() => import("./school-management-B3VEflbh.js"), true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
+const BlockFactoryApplication = reactExports.lazy(() => __vitePreload(() => import("./block-factory-DJhY2bry.js"), true ? __vite__mapDeps([5,1,2,3]) : void 0, import.meta.url).then((module) => ({ default: module.BlockFactoryApplication })));
 function CoreLauncherApp() {
   const [selectedIndustry, setSelectedIndustry] = reactExports.useState("");
   const [databaseStage, setDatabaseStage] = reactExports.useState(false);
   const [cloudConfigured, setCloudConfigured] = reactExports.useState(false);
+  const [organizationConfigured, setOrganizationConfigured] = reactExports.useState(false);
+  const [installationStatus, setInstallationStatus] = reactExports.useState(null);
   const [online, setOnline] = reactExports.useState(navigator.onLine);
   const [error, setError] = reactExports.useState("");
   const [industryLaunched, setIndustryLaunched] = reactExports.useState(false);
@@ -1912,14 +2020,14 @@ function CoreLauncherApp() {
     const syncNetwork = () => setOnline(navigator.onLine);
     window.addEventListener("online", syncNetwork);
     window.addEventListener("offline", syncNetwork);
-    void window.desktopBridge?.cloud.getConfig().then((config) => setCloudConfigured(Boolean(config.passwordConfigured))).catch(() => setCloudConfigured(false));
-    void Promise.all([industryApi.selection(), installationApi.status(), window.desktopBridge?.industry.installed()]).then(async ([selection, status, installed]) => {
+    void Promise.all([window.desktopBridge?.cloud.getConfig(), industryApi.selection(), installationApi.status()]).then(([config, selection, status]) => {
+      setCloudConfigured(Boolean(config?.passwordConfigured));
+      setInstallationStatus(status);
+      setOrganizationConfigured(selection.organizationConfigured);
       if (!selection.industryProfile) return;
       setSelectedIndustry(selection.industryProfile);
-      if (installed?.some((item) => item.industryId === selection.industryProfile)) {
-        if (status.companyFound) await window.desktopBridge?.industry.launchInstalled(selection.industryProfile);
-        else setDatabaseStage(true);
-      }
+      if (new URLSearchParams(window.location.search).has("chooseWorkspace")) return;
+      setDatabaseStage(true);
     }).catch(() => void 0);
     return () => {
       window.removeEventListener("online", syncNetwork);
@@ -1929,11 +2037,27 @@ function CoreLauncherApp() {
   const selectIndustry = async (industry) => {
     setError("");
     try {
+      const bridge = window.desktopBridge;
+      if (!bridge?.workspace) {
+        throw new Error("Workspace service is unavailable.");
+      }
+      const switching = await bridge.workspace.open(industry);
+      if (switching) return;
+      const workspace = await bridge.workspace.current();
+      if (!workspace || workspace.industryId !== industry) {
+        throw new Error(
+          "The selected industry workspace is not active."
+        );
+      }
       const selected = await industryApi.select(industry);
       setSelectedIndustry(selected.industryProfile);
+      setOrganizationConfigured(selected.organizationConfigured);
+      setInstallationStatus(await installationApi.status());
       setDatabaseStage(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to select this industry.");
+      setError(
+        reason instanceof Error ? reason.message : "Unable to select this industry."
+      );
     }
   };
   const finishDatabaseSetup = async () => {
@@ -1946,6 +2070,12 @@ function CoreLauncherApp() {
       setError(reason instanceof Error ? reason.message : "Unable to launch the installed industry.");
     }
   };
+  const returnToBusinessSuiteWelcome = () => {
+    setIndustryLaunched(false);
+    setDatabaseStage(false);
+    setSelectedIndustry("");
+    setError("");
+  };
   if (industryLaunched && selectedIndustry === "SCHOOL_MANAGEMENT") return /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.Suspense, { fallback: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-loading", children: "Opening School Management…" }), children: /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolManagementApp, { ownerSession, onAuthenticated: (session) => {
     setOwnerSession(session);
     sessionStorage.setItem("yenkasa-owner-session-data", JSON.stringify(session));
@@ -1956,7 +2086,21 @@ function CoreLauncherApp() {
   } }) });
   if (industryLaunched && selectedIndustry === "BLOCK_FACTORY_MANUFACTURING") return /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.Suspense, { fallback: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "industry-loading", children: "Opening Block Factory Manufacturing…" }), children: /* @__PURE__ */ jsxRuntimeExports.jsx(BlockFactoryApplication, {}) });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-    databaseStage && selectedIndustry ? /* @__PURE__ */ jsxRuntimeExports.jsx(IndustryDatabaseConfigurationPage, { industry: selectedIndustry, cloudConfigured, onContinue: () => void finishDatabaseSetup() }) : /* @__PURE__ */ jsxRuntimeExports.jsx(IndustryLauncherPage, { selectedIndustry, online, onContinue: (industry) => void selectIndustry(industry), onHelp: () => window.alert("Select an industry package, install it, then configure this computer.") }),
+    databaseStage && selectedIndustry ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      IndustryDatabaseConfigurationPage,
+      {
+        industry: selectedIndustry,
+        cloudConfigured,
+        organizationConfigured,
+        installationStatus,
+        onContinue: () => void finishDatabaseSetup(),
+        onCloudSaved: () => {
+          setCloudConfigured(true);
+          void installationApi.status().then(setInstallationStatus).catch(() => setInstallationStatus(null));
+        },
+        onBack: returnToBusinessSuiteWelcome
+      }
+    ) : /* @__PURE__ */ jsxRuntimeExports.jsx(IndustryLauncherPage, { selectedIndustry, online, onContinue: (industry) => void selectIndustry(industry), onHelp: () => window.alert("Select an industry package, install it, then configure this computer.") }),
     error && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "suite-launcher-error", role: "alert", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: error }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => setError(""), children: "Dismiss" })
@@ -1968,48 +2112,53 @@ const CoreLauncherApp$1 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.d
   CoreLauncherApp
 }, Symbol.toStringTag, { value: "Module" }));
 export {
-  feedbackApi as A,
-  customersApi as B,
+  ArrowLeft as A,
+  syncApi as B,
   Check as C,
   Download as D,
   EyeOff as E,
   Factory as F,
   GraduationCap as G,
-  productionApi as H,
+  reportsApi as H,
   Info as I,
-  industryApi as J,
+  feedbackApi as J,
   KeyRound as K,
-  IndustryDatabaseConfigurationPage as L,
-  IndustryLauncherPage as M,
-  installationApi as N,
-  CoreLauncherApp$1 as O,
+  LogIn as L,
+  customersApi as M,
+  productionApi as N,
+  industryApi as O,
+  IndustryDatabaseConfigurationPage as P,
+  IndustryLauncherPage as Q,
   RotateCcw as R,
   Save as S,
+  installationApi as T,
+  Users as U,
+  CoreLauncherApp$1 as V,
   Wifi as W,
   schoolSetupApi as a,
   academicYearsApi as b,
   createLucideIcon as c,
   Settings as d,
-  schoolSyncApi as e,
-  WifiOff as f,
-  CloudDatabaseSetupPage as g,
-  companyApi as h,
-  defaultDocumentTemplates as i,
-  ShieldCheck as j,
-  Eye as k,
-  branchApi as l,
-  authApi as m,
-  staffApi as n,
+  CircleCheck as e,
+  ShieldCheck as f,
+  schoolFeedbackApi as g,
+  schoolSyncApi as h,
+  WifiOff as i,
+  CloudDatabaseSetupPage as j,
+  companyApi as k,
+  defaultDocumentTemplates as l,
+  Eye as m,
+  branchApi as n,
   ownerApi as o,
-  deviceApi as p,
-  salesApi as q,
-  CircleCheck as r,
+  authApi as p,
+  staffApi as q,
+  deviceApi as r,
   schoolRecordsApi as s,
-  paymentsApi as t,
-  materialReleaseApi as u,
-  inventoryApi as v,
-  purchasingApi as w,
-  Cloud as x,
-  syncApi as y,
-  reportsApi as z
+  salesApi as t,
+  paymentsApi as u,
+  materialReleaseApi as v,
+  inventoryApi as w,
+  Settings2 as x,
+  purchasingApi as y,
+  Cloud as z
 };

@@ -11,6 +11,8 @@ extraResources:
     to: local-api
     filter:
       - local-api*
+  - from: packaging/telemetry-client.json
+    to: telemetry-client.json
 mac:
   artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
   target:
