@@ -37,6 +37,8 @@ type PackageManagerOptions = {
   releaseApiUrl?: string;
   trustedKeys?: Record<string, string>;
   allowedDownloadHosts?: ReadonlySet<string>;
+  /** Uses Electron's network stack in production so proxy, DNS and certificate settings match the desktop app. */
+  fetchImpl?: typeof fetch;
 };
 
 type DownloadJob = {
@@ -61,7 +63,8 @@ export class IndustryPackageManager {
   }
 
   async availablePackages(): Promise<IndustryReleaseManifest[]> {
-    const releasesResponse = await fetchWithRetry(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
+    const fetchImpl = this.options.fetchImpl ?? fetch;
+    const releasesResponse = await fetchWithRetry(fetchImpl, this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'YenkasaBusinessSuite-PackageManager/1.0' },
     });
     if (!releasesResponse.ok) throw new Error(`GitHub release registry request failed (${releasesResponse.status}).`);
@@ -69,7 +72,7 @@ export class IndustryPackageManager {
     const release = releases.find((item) => item.prerelease && item.tag_name?.startsWith('industry-packages-'));
     const registryAsset = release?.assets?.find((asset) => asset.name === 'industry-registry.json');
     if (!registryAsset) throw new Error('No signed industry package registry has been published yet.');
-    const registryResponse = await fetchWithRetry(registryAsset.browser_download_url);
+    const registryResponse = await fetchWithRetry(fetchImpl, registryAsset.browser_download_url);
     if (!registryResponse.ok) throw new Error(`Signed package registry download failed (${registryResponse.status}).`);
     const bytes = await readBoundedResponse(registryResponse, MAX_MANIFEST_BYTES);
     const registry = JSON.parse(bytes.toString('utf8')) as { schemaVersion?: number; packages?: IndustryReleaseManifest[] };
@@ -248,11 +251,11 @@ export class IndustryPackageManager {
     try {
       let offset = await stat(job.filePath).then((item) => item.size).catch(() => 0);
       if (offset >= job.asset.packageSizeBytes) { offset = 0; await rm(job.filePath, { force: true }); }
-      const response = await fetch(job.asset.downloadUrl, {
+      const response = await (this.options.fetchImpl ?? fetch)(job.asset.downloadUrl, {
         headers: { ...(offset ? { Range: `bytes=${offset}-` } : {}), 'User-Agent': 'YenkasaBusinessSuite-PackageManager/1.0' },
         redirect: 'follow', signal: job.controller.signal,
       });
-      const finalUrl = new URL(response.url);
+      const finalUrl = new URL(response.url || job.asset.downloadUrl);
       const allowedHosts = this.options.allowedDownloadHosts ?? ALLOWED_DOWNLOAD_HOSTS;
       if ((finalUrl.protocol !== 'https:' && !(this.options.allowedDownloadHosts && finalUrl.protocol === 'http:')) || !allowedHosts.has(finalUrl.hostname)) throw new Error('Package download redirected to an untrusted host.');
       if (offset && response.status === 200) { offset = 0; await rm(job.filePath, { force: true }); }
@@ -332,11 +335,11 @@ export class IndustryPackageManager {
   }
 }
 
-async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 4): Promise<Response> {
+async function fetchWithRetry(fetchImpl: typeof fetch, url: string, init: RequestInit = {}, attempts = 4): Promise<Response> {
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20_000) });
     } catch (error) {
       lastError = error;
       if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));

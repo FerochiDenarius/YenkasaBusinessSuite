@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, Menu, net } from 'electron';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -608,6 +608,7 @@ app.whenReady().then(async () => {
   }
   industryPackages = new IndustryPackageManager({
     rootPath: suiteDataPath, platform: process.platform, architecture: process.arch, coreVersion: app.getVersion(),
+    fetchImpl: net.fetch,
     onProgress: (snapshot: PackageTransferSnapshot) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
     },
