@@ -717,6 +717,10 @@ class SchoolRecordPayload(BaseModel):
     data: dict
     active: bool = True
 
+class AdmissionCompletePayload(BaseModel):
+    draftId: str = ''
+    data: dict
+
 class OwnerPayload(BaseModel):
     fullName: str
     role: str
@@ -1592,7 +1596,7 @@ SCHOOL_RECORD_RESOURCES = {
 }
 
 def validate_school_record(resource: str, data: dict) -> None:
-    if not isinstance(data, dict) or len(json.dumps(data, ensure_ascii=False)) > 256_000:
+    if not isinstance(data, dict) or len(json.dumps(data, ensure_ascii=False)) > 15_000_000:
         raise HTTPException(422, 'School record is invalid or too large')
     required = {
         'classes': ('name', 'educationalLevel'), 'subjects': ('name', 'code'),
@@ -1703,6 +1707,62 @@ def require_completed_school_setup(session: Session, company_id: int, resource: 
     if profile is None or profile.setup_status != 'COMPLETED':
         raise HTTPException(409, 'Complete School Setup before using this operational module')
 
+@app.get('/api/school/admissions/next-student-number')
+def next_school_student_number(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request, 'admissions_view')
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, 'admissions')
+        year = datetime.now(timezone.utc).year
+        prefix = f'STU-{year}-'
+        keys = session.scalars(select(SchoolRecord.record_key).where(
+            SchoolRecord.company_id == company_id,
+            SchoolRecord.resource == 'students',
+            SchoolRecord.record_key.like(f'{prefix}%'),
+        )).all()
+        used = {int(key[len(prefix):]) for key in keys if key[len(prefix):].isdigit()}
+        sequence = 1
+        while sequence in used: sequence += 1
+        return {'studentNumber': f'{prefix}{sequence:04d}'}
+
+@app.post('/api/school/admissions/complete')
+def complete_school_admission(payload: AdmissionCompletePayload, request: Request) -> dict:
+    company_id, branch_id = require_school_setup_access(request, 'admissions_manage')
+    data = dict(payload.data)
+    validate_school_record('students', data)
+    student_number = str(data.get('studentNumber', '')).strip().upper()
+    full_name = ' '.join(str(data.get('fullName', '')).split())
+    date_of_birth = str(data.get('dateOfBirth', '')).strip()
+    contacts = data.get('contacts') or []
+    if not full_name or not date_of_birth: raise HTTPException(422, 'Student full name and date of birth are required')
+    if not isinstance(contacts, list) or not any(str(item.get('fullName', '')).strip() and str(item.get('phone', '')).strip() for item in contacts if isinstance(item, dict)):
+        raise HTTPException(422, 'Add at least one parent or guardian with a phone number')
+    now = now_iso()
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, 'admissions')
+        validate_school_record_links(session, company_id, 'students', data)
+        duplicate_number = session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.record_key.ilike(student_number)))
+        if duplicate_number: raise HTTPException(409, 'This student ID already exists')
+        students = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active == True)).all()
+        for existing in students:
+            try: existing_data = json.loads(existing.data_json)
+            except json.JSONDecodeError: continue
+            if ' '.join(str(existing_data.get('fullName', '')).lower().split()) == full_name.lower() and str(existing_data.get('dateOfBirth', '')) == date_of_birth:
+                raise HTTPException(409, 'A student with the same name and date of birth already exists')
+        data.update({'status': 'ACTIVE', 'fullName': full_name, 'studentNumber': student_number})
+        student = SchoolRecord(id=str(uuid4()), company_id=company_id, resource='students', record_key=student_number, data_json=json.dumps(data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
+        session.add(student); session.flush()
+        admission_data = dict(data); admission_data.update({'status': 'COMPLETED', 'completedAt': now, 'studentRecordId': student.id, 'applicantName': full_name, 'level': 'ADMITTED', 'guardianName': str(contacts[0].get('fullName', ''))})
+        admission = session.scalar(select(SchoolRecord).where(SchoolRecord.id == payload.draftId, SchoolRecord.company_id == company_id, SchoolRecord.resource == 'admissions')) if payload.draftId else None
+        if admission is None:
+            admission = SchoolRecord(id=str(uuid4()), company_id=company_id, resource='admissions', record_key=f'ADM-{student_number}', created_at=now)
+            session.add(admission)
+        admission.data_json = json.dumps(admission_data, ensure_ascii=False); admission.active = True; admission.updated_at = now
+        session.flush(); student_result = school_record_payload(student); admission_result = school_record_payload(admission)
+        enqueue_outbox(session, company_id=company_id, branch_id=branch_id or '', entity_type='school_students', entity_id=student.id, operation='UPSERT', payload=student_result, idempotency_key=f'school-admission-student:{student.id}:{now}')
+        enqueue_outbox(session, company_id=company_id, branch_id=branch_id or '', entity_type='school_admissions', entity_id=admission.id, operation='UPSERT', payload=admission_result, idempotency_key=f'school-admission:{admission.id}:{now}')
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id or '', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_admission_completed', target_user_id=student.id, created_at=now))
+        session.commit()
+        return {'student': student_result, 'admission': admission_result}
 @app.get('/api/school/records/{resource}')
 def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')

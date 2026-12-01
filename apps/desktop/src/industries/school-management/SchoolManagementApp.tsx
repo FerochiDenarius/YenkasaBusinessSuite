@@ -10,6 +10,7 @@ import { OwnerLoginPage } from '../../renderer/OwnerLoginPage';
 import { SchoolSetupPage } from './SchoolSetupPage';
 import { SchoolResourcePage } from './SchoolResourcePage';
 import { SchoolFeedbackPage } from './SchoolFeedbackPage';
+import { AdmissionPage } from './AdmissionPage';
 import { ownerApi, schoolFeedbackApi, schoolSetupApi, schoolSyncApi, type SchoolSyncStatus } from '../../renderer/api';
 
 const schoolNavigation = [
@@ -136,7 +137,8 @@ export function SchoolManagementApp({
           : active === 'School Login' || (!owner && active !== 'School Setup') ? <div className="school-login-wrap"><OwnerLoginPage variant="school" onAuthenticated={(session) => { setOwner(session); onAuthenticated(session); setActive(setupComplete ? 'Dashboard' : 'School Setup'); }} /></div>
           : active === 'Settings' ? <CloudDatabaseSetupPage onSaved={() => { void schoolSyncApi.status().then(setSyncStatus); setActive('Settings'); }} />
           : active === 'Feedback & Support' ? <SchoolFeedbackPage />
-          : (['Dashboard', 'Students', 'Admissions', 'Teachers & Staff', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports'].includes(active))
+          : active === 'Admissions' ? <AdmissionPage />
+          : (['Dashboard', 'Students', 'Teachers & Staff', 'School Fees', 'Attendance', 'Examinations', 'Timetable', 'Reports'].includes(active))
             ? <SchoolResourcePage module={active as 'Dashboard' | 'Students' | 'Admissions' | 'Teachers & Staff' | 'School Fees' | 'Attendance' | 'Examinations' | 'Timetable' | 'Reports'} />
             : <section className="school-module-coming"><div><GraduationCap size={30} /></div><h1>{active}</h1><p>This administrative area is not included in the School Setup and student examination workflow validation.</p><span>Not yet implemented</span>{active !== 'School Setup' && <button type="button" onClick={() => setActive('School Setup')}>Open School Setup</button>}</section>}
       </section>

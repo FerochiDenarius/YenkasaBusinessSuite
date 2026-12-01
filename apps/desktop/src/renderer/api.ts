@@ -304,6 +304,13 @@ export const schoolRecordsApi = {
   update: (resource: string, id: string, payload: SchoolRecordDraft, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload) }),
   deactivate: (resource: string, id: string, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: schoolSetupHeaders(session) }),
 };
+export const schoolAdmissionsApi = {
+  nextStudentNumber: () => request<{ studentNumber: string }>('/api/school/admissions/next-student-number', { headers: schoolSetupHeaders() }),
+  complete: (payload: { draftId?: string; data: Record<string, unknown> }) => request<{ student: SchoolRecord; admission: SchoolRecord }>('/api/school/admissions/complete', {
+    method: 'POST', headers: schoolSetupHeaders(), body: JSON.stringify(payload),
+  }),
+};
+
 export type SchoolSyncStatus = { pendingCount: number; cloudConfigured: boolean; syncState: string; syncedCount?: number; message?: string };
 export const schoolSyncApi = {
   status: () => request<SchoolSyncStatus>('/api/school/sync/status', { headers: ownerHeaders() }),

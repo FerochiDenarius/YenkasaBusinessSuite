@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { OwnerSession } from '@yenkasa/contracts';
 import { SchoolManagementApp } from './SchoolManagementApp';
 import '../../renderer/styles.css';
+import './admission-page.css';
 
 function SchoolPackageRoot() {
   const [session, setSession] = useState<OwnerSession | null>(() => {
