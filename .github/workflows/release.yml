@@ -103,6 +103,7 @@ jobs:
         if: runner.os != 'Windows'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          YENKASA_TELEMETRY_API_URL: 'https://zzbdrzxyrwywrbmqietk.supabase.co/functions/v1/registration-api'
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -112,6 +113,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          YENKASA_TELEMETRY_API_URL: 'https://zzbdrzxyrwywrbmqietk.supabase.co/functions/v1/registration-api'
       - uses: actions/upload-artifact@v4
         with:
           name: release-installer-${{ matrix.id }}

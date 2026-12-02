@@ -68,8 +68,8 @@ export const trustedIndustrySigningKeys: Record<string, string> = {
  */
 export const industryPackageCatalog: IndustryPackageManifest[] = [
   {
-    industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.0',
-    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.1',
+    minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'],
     databaseMigrationVersion: '0008_school_management_setup',
@@ -78,8 +78,8 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     localDevelopmentSource: 'apps/desktop/src/industries/school-management', releaseStatus: 'LOCAL_SOURCE',
   },
   {
-    industryId: 'BLOCK_FACTORY_MANUFACTURING', packageName: 'block-factory', packageVersion: '0.1.0',
-    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    industryId: 'BLOCK_FACTORY_MANUFACTURING', packageName: 'block-factory', packageVersion: '0.1.1',
+    minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'],
     databaseMigrationVersion: '0007_manufacturing_engine',
@@ -88,15 +88,15 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     localDevelopmentSource: 'apps/desktop/src/renderer', releaseStatus: 'LOCAL_SOURCE',
   },
   {
-    industryId: 'AGRICULTURE_FARMING_STOCK', packageName: 'farm-management', packageVersion: '0.1.0',
-    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    industryId: 'AGRICULTURE_FARMING_STOCK', packageName: 'farm-management', packageVersion: '0.1.1',
+    minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: [], databaseMigrationVersion: '', frontendEntryPoint: '', backendEntryPoint: '',
     localDevelopmentSource: null, releaseStatus: 'COMING_SOON',
   },
   {
-    industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', packageVersion: '0.1.0',
-    minimumCoreVersion: '0.1.0', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', packageVersion: '0.1.1',
+    minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: [], databaseMigrationVersion: '', frontendEntryPoint: '', backendEntryPoint: '',
     localDevelopmentSource: null, releaseStatus: 'COMING_SOON',
