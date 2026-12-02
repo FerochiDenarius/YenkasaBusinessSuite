@@ -551,6 +551,10 @@ function OwnerSecuritySection() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [remainingRecoveryCodes, setRemainingRecoveryCodes] = useState(0);
+  const [recoveryEvents, setRecoveryEvents] = useState<
+    Array<{ eventType: string; createdAt: string }>
+  >([]);
   useEffect(() => {
     ownerApi
       .getSecurity()
@@ -563,6 +567,26 @@ function OwnerSecuritySection() {
           reason instanceof Error
             ? reason.message
             : 'Unable to load security settings.',
+        ),
+      );
+    ownerApi
+      .recoveryCodeStatus()
+      .then((result) => setRemainingRecoveryCodes(result.remainingCount))
+      .catch((reason) =>
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : 'Unable to load owner recovery-code status.',
+        ),
+      );
+    ownerApi
+      .recoveryEvents()
+      .then(setRecoveryEvents)
+      .catch((reason) =>
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : 'Unable to load recovery activity.',
         ),
       );
   }, []);
@@ -594,6 +618,10 @@ function OwnerSecuritySection() {
       }
       setValue(saved);
       setSavedValue(saved);
+      if (saved.recoveryCodes) {
+        setRecoveryCodes(saved.recoveryCodes);
+        setRemainingRecoveryCodes(saved.recoveryCodes.length);
+      }
       setPassword('');
       setStatus('Saved security settings to SQLite');
     } catch (reason) {
@@ -621,14 +649,53 @@ function OwnerSecuritySection() {
         : 'Two-factor authentication will be enabled after saving.',
     );
   };
-  const generateRecoveryCodes = () =>
-    setRecoveryCodes(
-      Array.from(
-        { length: 6 },
-        () =>
-          `${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      ),
+  const generateRecoveryCodes = async (revokeExisting = false) => {
+    if (
+      revokeExisting &&
+      !window.confirm('Revoke all unused owner recovery codes and generate new ones?')
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setStatus('');
+    try {
+      const result = await ownerApi.generateRecoveryCodes(revokeExisting);
+      setRecoveryCodes(result.codes);
+      setRemainingRecoveryCodes(result.remainingCount);
+      setStatus('New recovery codes generated. Save them now; they will not be shown again.');
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'Unable to generate owner recovery codes.',
+      );
+    } finally {
+      setSaving(false);
+    }
+    try {
+      setRecoveryEvents(await ownerApi.recoveryEvents());
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? `Codes were generated, but activity could not be refreshed: ${reason.message}`
+          : 'Codes were generated, but activity could not be refreshed.',
+      );
+    }
+  };
+  const saveRecoveryCodes = () => {
+    if (!recoveryCodes.length) return;
+    const file = new Blob(
+      [`Yenkasa owner recovery codes\nGenerated: ${new Date().toISOString()}\n\n${recoveryCodes.join('\n')}\n`],
+      { type: 'text/plain;charset=utf-8' },
     );
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'yenkasa-owner-recovery-codes.txt';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   return (
     <div className="owner-security-page">
       <section className="reference-card owner-section-heading">
@@ -715,26 +782,62 @@ function OwnerSecuritySection() {
             <button
               className="security-outline-button"
               type="button"
-              onClick={manageTwoFactor}
+              onClick={() => void generateRecoveryCodes(false)}
+              disabled={saving || remainingRecoveryCodes > 0}
             >
               <KeyRound size={16} />
-              Manage 2FA
+              Generate Recovery Codes
             </button>
             <button
               className="security-outline-button"
               type="button"
-              onClick={generateRecoveryCodes}
+              onClick={() => void generateRecoveryCodes(true)}
+              disabled={saving || remainingRecoveryCodes === 0}
             >
-              Recovery Codes
+              Revoke &amp; Regenerate
             </button>
           </div>
+          <p className="security-help">
+            {remainingRecoveryCodes} unused code(s). Codes work once on this installation.
+            Save generated codes securely; plaintext is shown only once.
+          </p>
           {recoveryCodes.length > 0 && (
-            <div className="recovery-codes">
-              {recoveryCodes.map((code) => (
-                <code key={code}>{code}</code>
-              ))}
+            <div>
+              <div className="recovery-codes">
+                {recoveryCodes.map((code) => (
+                  <code key={code}>{code}</code>
+                ))}
+              </div>
+              <div className="security-button-row">
+                <button
+                  type="button"
+                  className="security-outline-button"
+                  onClick={saveRecoveryCodes}
+                >
+                  <Download size={16} /> Save Codes
+                </button>
+                <button
+                  type="button"
+                  className="security-outline-button"
+                  onClick={() => window.print()}
+                >
+                  Print Codes
+                </button>
+              </div>
             </div>
           )}
+          <h4>Password Recovery Activity</h4>
+          <ul className="owner-recovery-events">
+            {recoveryEvents.map((event, index) => (
+              <li key={`${event.createdAt}-${event.eventType}-${index}`}>
+                {event.eventType.replaceAll('_', ' ').toLowerCase()} —{' '}
+                {event.createdAt
+                  ? new Date(event.createdAt).toLocaleString()
+                  : 'Unknown time'}
+              </li>
+            ))}
+            {recoveryEvents.length === 0 && <li>No recovery activity recorded.</li>}
+          </ul>
         </section>
         <section className="reference-card owner-security-card">
           <div className="security-card-title">

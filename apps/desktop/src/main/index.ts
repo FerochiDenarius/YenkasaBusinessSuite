@@ -278,8 +278,10 @@ async function findAvailableLocalApiPort(): Promise<number> {
   throw new Error('No local port is available for the Yenkasa backend.');
 }
 
-async function startLocalApi(): Promise<void> {
-  localApiPort = await findAvailableLocalApiPort();
+async function startLocalApi(reusePort = false): Promise<void> {
+  if (!reusePort) {
+    localApiPort = await findAvailableLocalApiPort();
+  }
   process.env.LOCAL_API_PORT = String(localApiPort);
   const isPackaged = app.isPackaged;
   const servicePath = isPackaged
@@ -416,7 +418,7 @@ async function stopLocalApi(): Promise<void> {
 
 async function restartLocalApi(): Promise<void> {
   await stopLocalApi();
-  await startLocalApi();
+  await startLocalApi(true);
   await waitForLocalApiReady();
 }
 
@@ -611,7 +613,7 @@ app.whenReady().then(async () => {
   }
   industryPackages = new IndustryPackageManager({
     rootPath: suiteDataPath, platform: process.platform, architecture: process.arch, coreVersion: app.getVersion(),
-    fetchImpl: net.fetch,
+    fetchImpl: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
     onProgress: (snapshot: PackageTransferSnapshot) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
     },

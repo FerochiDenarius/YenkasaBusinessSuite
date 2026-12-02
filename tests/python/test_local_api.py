@@ -1423,7 +1423,6 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
         session.add(foreign)
         session.commit()
         foreign_id = foreign.id
-
     assert client.get(f'/api/school/users/{foreign_id}', headers=owner).status_code == 404
 
     staff_record_id = str(uuid4())
@@ -1443,6 +1442,372 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
     assert duplicate_link.status_code == 409
     assert client.post('/api/owner/logout', headers=owner).status_code == 200
     assert client.get('/api/owner/auth/session', headers=owner).status_code in (401, 403)
+
+def _configure_recovery_test_school():
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None:
+            company = Company(
+                id=1, registered_name='Recovery Test School', trading_name='Recovery Test School',
+                category='Education', email='recovery@example.test', phone='+233200000000',
+                country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra',
+                brand_color='#0B2D6B',
+            )
+            session.add(company)
+        company.industry_profile = 'SCHOOL_MANAGEMENT'
+        session.commit()
+
+def test_staff_password_recovery_is_admin_approved_single_use_and_session_revoking(isolated_school_engine):
+    import json
+    from app.main import AccountRecoveryCode, PasswordRecoveryRequest, SyncOutboxModel, UserAccount, verify_password
+
+    _configure_recovery_test_school()
+    client = TestClient(app)
+    owner = owner_headers(client)
+    staff_payload = {
+        'fullName': 'Recovery Teacher',
+        'username': 'recovery.teacher',
+        'email': 'recovery.teacher@example.test',
+        'phone': '+233200000001',
+        'role': 'TEACHER',
+        'password': 'OldTeacherPass123',
+        'active': True,
+    }
+    created = client.post('/api/school/users', headers=owner, json=staff_payload)
+    assert created.status_code == 200, created.text
+    staff_id = created.json()['id']
+    login = client.post('/api/school/auth/login', json={
+        'username': staff_payload['username'],
+        'password': staff_payload['password'],
+    })
+    assert login.status_code == 200
+    staff_headers = {'X-School-User-Session': login.json()['token']}
+
+    request_result = client.post(
+        '/api/school/auth/password-recovery/request',
+        json={'identifier': staff_payload['username']},
+    )
+    unknown_result = client.post(
+        '/api/school/auth/password-recovery/request',
+        json={'identifier': 'not-a-real-account'},
+    )
+    assert request_result.status_code == 200
+    assert request_result.json() == unknown_result.json()
+    assert 'recovery.teacher' not in request_result.text
+
+    requests = client.get('/api/school/users/recovery-requests', headers=owner)
+    assert requests.status_code == 200
+    pending = next(item for item in requests.json() if item['userId'] == staff_id)
+    assert pending['status'] == 'PENDING'
+    assert client.post(
+        f"/api/school/users/recovery-requests/{pending['id']}/approve",
+        headers=staff_headers,
+    ).status_code == 403
+
+    approved = client.post(
+        f"/api/school/users/recovery-requests/{pending['id']}/approve",
+        headers=owner,
+    )
+    assert approved.status_code == 200, approved.text
+    recovery_code = approved.json()['recoveryCode']
+    assert len(approved.json()['expiresAt']) > 0
+
+    wrong_code = client.post('/api/school/auth/password-recovery/reset', json={
+        'code': 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD',
+        'password': 'NewTeacherPass123',
+    })
+    assert wrong_code.status_code == 400
+    reset = client.post('/api/school/auth/password-recovery/reset', json={
+        'code': recovery_code,
+        'password': 'NewTeacherPass123',
+    })
+    assert reset.status_code == 200, reset.text
+    assert client.get('/api/school/auth/session', headers=staff_headers).status_code == 401
+    assert client.post('/api/school/auth/login', json={
+        'username': staff_payload['username'],
+        'password': staff_payload['password'],
+    }).status_code == 401
+    replacement = client.post('/api/school/auth/login', json={
+        'username': staff_payload['username'],
+        'password': 'NewTeacherPass123',
+    })
+    assert replacement.status_code == 200
+    reused = client.post('/api/school/auth/password-recovery/reset', json={
+        'code': recovery_code,
+        'password': 'AnotherTeacherPass123',
+    })
+    assert reused.status_code == 400
+
+    with Session(isolated_school_engine) as session:
+        account = session.get(UserAccount, staff_id)
+        code_row = session.query(AccountRecoveryCode).filter_by(request_id=pending['id']).one()
+        stored_request = session.get(PasswordRecoveryRequest, pending['id'])
+        assert account is not None and verify_password('NewTeacherPass123', account.password_hash)
+        assert code_row.code_hash != recovery_code.replace('-', '')
+        assert code_row.consumed_at
+        assert stored_request is not None and stored_request.status == 'CONSUMED'
+        outbox = session.query(SyncOutboxModel).all()
+        queued_payloads = [entry.payload_json for entry in outbox]
+        assert any(entry.entity_type == 'school_account_credentials' for entry in outbox)
+        assert any(entry.entity_type == 'account_recovery_code' for entry in outbox)
+        assert any(entry.entity_type == 'password_recovery_request' for entry in outbox)
+        assert any(entry.entity_type == 'account_security_event' for entry in outbox)
+        assert recovery_code not in '\n'.join(queued_payloads)
+        assert 'OldTeacherPass123' not in '\n'.join(queued_payloads)
+        assert 'NewTeacherPass123' not in '\n'.join(queued_payloads)
+        credentials = [
+            json.loads(entry.payload_json)
+            for entry in outbox
+            if entry.entity_type == 'school_account_credentials'
+        ]
+        assert credentials and all(item['passwordHash'] != 'NewTeacherPass123' for item in credentials)
+
+def test_owner_recovery_codes_are_hashed_single_use_and_invalidate_sessions(isolated_school_engine):
+    from app.main import AccountRecoveryCode, Owner, verify_password
+
+    _configure_recovery_test_school()
+    client = TestClient(app)
+    setup = client.put(
+        '/api/owner/security',
+        headers={'X-Role': 'HQ_ADMIN'},
+        json=OWNER_SETUP,
+    )
+    assert setup.status_code == 200, setup.text
+    codes = setup.json()['recoveryCodes']
+    assert len(codes) == 8
+    owner_session = setup.json()['ownerSession']
+    owner_headers_value = {'X-Owner-Session': owner_session['token']}
+    status = client.get('/api/owner/security/recovery-codes', headers=owner_headers_value)
+    assert status.status_code == 200
+    assert status.json()['remainingCount'] == 8
+
+    recovered = client.post('/api/owner/auth/recover', json={
+        'code': codes[0],
+        'password': 'RecoveredOwnerPass123',
+    })
+    assert recovered.status_code == 200, recovered.text
+    assert client.get('/api/owner/auth/session', headers=owner_headers_value).status_code == 403
+    assert client.post('/api/owner/login', json={
+        'username': OWNER_SETUP['username'],
+        'password': OWNER_SETUP['password'],
+    }).status_code == 401
+    login = client.post('/api/owner/login', json={
+        'username': OWNER_SETUP['username'],
+        'password': 'RecoveredOwnerPass123',
+    })
+    assert login.status_code == 200
+    reused = client.post('/api/owner/auth/recover', json={
+        'code': codes[0],
+        'password': 'AnotherOwnerPass123',
+    })
+    assert reused.status_code == 400
+
+    with Session(isolated_school_engine) as session:
+        owner = session.query(Owner).one()
+        rows = session.query(AccountRecoveryCode).filter_by(account_type='OWNER').all()
+        assert verify_password('RecoveredOwnerPass123', owner.password_hash)
+        assert len(rows) == 8
+        hashes = {row.code_hash for row in rows}
+        from app.main import hash_recovery_code
+        assert all(hash_recovery_code(code) in hashes for code in codes)
+        assert sum(bool(row.consumed_at) for row in rows) == 1
+
+def test_staff_recovery_expiry_rejection_and_deactivation_are_enforced(isolated_school_engine):
+    from app.main import AccountRecoveryCode, PasswordRecoveryRequest
+
+    _configure_recovery_test_school()
+    client = TestClient(app)
+    owner = owner_headers(client)
+    staff_template = {
+        'fullName': 'Recovery Test Staff',
+        'email': '',
+        'phone': '+233200000002',
+        'role': 'TEACHER',
+        'password': 'StaffPass123',
+        'active': True,
+    }
+
+    expired_account = client.post('/api/school/users', headers=owner, json={
+        **staff_template, 'username': 'expired.staff',
+    })
+    assert expired_account.status_code == 200
+    client.post('/api/school/auth/password-recovery/request', json={'identifier': 'expired.staff'})
+    request_item = next(
+        row for row in client.get('/api/school/users/recovery-requests', headers=owner).json()
+        if row['userId'] == expired_account.json()['id']
+    )
+    approved = client.post(
+        f"/api/school/users/recovery-requests/{request_item['id']}/approve",
+        headers=owner,
+    )
+    assert approved.status_code == 200
+    with Session(isolated_school_engine) as session:
+        code_row = session.query(AccountRecoveryCode).filter_by(request_id=request_item['id']).one()
+        code_row.expires_at = '2000-01-01T00:00:00+00:00'
+        session.commit()
+    expired_reset = client.post('/api/school/auth/password-recovery/reset', json={
+        'code': approved.json()['recoveryCode'],
+        'password': 'ExpiredResetPass123',
+    })
+    assert expired_reset.status_code == 400
+
+    inactive_account = client.post('/api/school/users', headers=owner, json={
+        **staff_template, 'username': 'inactive.staff',
+    })
+    assert inactive_account.status_code == 200
+    client.post('/api/school/auth/password-recovery/request', json={'identifier': 'inactive.staff'})
+    inactive_request = next(
+        row for row in client.get('/api/school/users/recovery-requests', headers=owner).json()
+        if row['userId'] == inactive_account.json()['id']
+    )
+    deactivated = client.patch(
+        f"/api/school/users/{inactive_account.json()['id']}",
+        headers=owner,
+        json={'active': False},
+    )
+    assert deactivated.status_code == 200
+    denied_approval = client.post(
+        f"/api/school/users/recovery-requests/{inactive_request['id']}/approve",
+        headers=owner,
+    )
+    assert denied_approval.status_code == 409
+    with Session(isolated_school_engine) as session:
+        invalidated = session.get(PasswordRecoveryRequest, inactive_request['id'])
+        assert invalidated is not None and invalidated.status == 'INVALIDATED'
+
+    rejected_account = client.post('/api/school/users', headers=owner, json={
+        **staff_template, 'username': 'rejected.staff',
+    })
+    assert rejected_account.status_code == 200
+    client.post('/api/school/auth/password-recovery/request', json={'identifier': 'rejected.staff'})
+    rejected_request = next(
+        row for row in client.get('/api/school/users/recovery-requests', headers=owner).json()
+        if row['userId'] == rejected_account.json()['id']
+    )
+    rejected = client.post(
+        f"/api/school/users/recovery-requests/{rejected_request['id']}/reject",
+        headers=owner,
+    )
+    assert rejected.status_code == 200
+    assert client.post(
+        f"/api/school/users/recovery-requests/{rejected_request['id']}/approve",
+        headers=owner,
+    ).status_code == 409
+
+def test_staff_recovery_code_attempts_are_rate_limited(isolated_school_engine):
+    _configure_recovery_test_school()
+    client = TestClient(app)
+    owner = owner_headers(client)
+    created = client.post('/api/school/users', headers=owner, json={
+        'fullName': 'Rate Limited Staff',
+        'username': 'rate.limited.staff',
+        'email': 'rate.limited@example.test',
+        'role': 'TEACHER',
+        'password': 'StaffPass123',
+    })
+    assert created.status_code == 200
+    client.post(
+        '/api/school/auth/password-recovery/request',
+        json={'identifier': 'rate.limited.staff'},
+    )
+    request_item = next(
+        row for row in client.get('/api/school/users/recovery-requests', headers=owner).json()
+        if row['userId'] == created.json()['id']
+    )
+    approved = client.post(
+        f"/api/school/users/recovery-requests/{request_item['id']}/approve",
+        headers=owner,
+    )
+    assert approved.status_code == 200
+    wrong_code_payload = {
+        'code': 'AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD',
+        'password': 'AnotherStaffPass123',
+    }
+    for _ in range(10):
+        assert client.post(
+            '/api/school/auth/password-recovery/reset',
+            json=wrong_code_payload,
+        ).status_code == 400
+    limited = client.post(
+        '/api/school/auth/password-recovery/reset',
+        json=wrong_code_payload,
+    )
+    assert limited.status_code == 429
+
+def test_remote_cloud_postgres_sync_requires_tls():
+    from app.main import secure_cloud_postgres_url
+
+    assert secure_cloud_postgres_url(
+        'postgresql://user:password@cloud.example.test/business'
+    ).endswith('?sslmode=require')
+    assert 'sslmode=require' in secure_cloud_postgres_url(
+        'postgresql://user:password@cloud.example.test/business?sslmode=disable'
+    )
+    assert 'sslmode=verify-full' in secure_cloud_postgres_url(
+        'postgresql://user:password@cloud.example.test/business?sslmode=verify-full'
+    )
+    assert 'sslmode=disable' in secure_cloud_postgres_url(
+        'postgresql://user:password@localhost/business?sslmode=disable'
+    )
+
+def test_concurrent_staff_recovery_consumes_a_code_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.main import AccountRecoveryCode, Base, PasswordRecoveryRequest
+
+    database_path = tmp_path / 'concurrent-recovery.sqlite'
+    test_engine = create_engine(
+        f'sqlite:///{database_path.as_posix()}',
+        connect_args={'check_same_thread': False, 'timeout': 20},
+    )
+    Base.metadata.create_all(test_engine)
+    monkeypatch.setattr('app.main.engine', test_engine)
+    monkeypatch.setitem(globals(), 'engine', test_engine)
+    try:
+        _configure_recovery_test_school()
+        client = TestClient(app)
+        owner = owner_headers(client)
+        created = client.post('/api/school/users', headers=owner, json={
+            'fullName': 'Concurrent Staff',
+            'username': 'concurrent.staff',
+            'email': 'concurrent.staff@example.test',
+            'role': 'TEACHER',
+            'password': 'StaffPass123',
+        })
+        assert created.status_code == 200
+        client.post('/api/school/auth/password-recovery/request', json={
+            'identifier': 'concurrent.staff',
+        })
+        request_item = next(
+            row for row in client.get('/api/school/users/recovery-requests', headers=owner).json()
+            if row['userId'] == created.json()['id']
+        )
+        approved = client.post(
+            f"/api/school/users/recovery-requests/{request_item['id']}/approve",
+            headers=owner,
+        )
+        assert approved.status_code == 200
+        reset_payload = {
+            'code': approved.json()['recoveryCode'],
+            'password': 'ConcurrentNewPass123',
+        }
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(
+                lambda _: TestClient(app).post(
+                    '/api/school/auth/password-recovery/reset',
+                    json=reset_payload,
+                ),
+                range(2),
+            ))
+        assert sorted(response.status_code for response in responses) == [200, 400]
+        with Session(test_engine) as session:
+            code = session.query(AccountRecoveryCode).filter_by(
+                request_id=request_item['id'],
+            ).one()
+            recovery_request = session.get(PasswordRecoveryRequest, request_item['id'])
+            assert code.consumed_at
+            assert recovery_request is not None and recovery_request.status == 'CONSUMED'
+    finally:
+        test_engine.dispose()
 
 def test_school_role_permissions_are_school_scoped_audited_and_escalation_safe(isolated_school_engine):
     from app.main import AuditLog, Company, RoleDefinition

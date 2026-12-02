@@ -7,6 +7,7 @@ import {
   Users,
   ShieldCheck,
   History,
+  KeyRound,
 } from 'lucide-react';
 import { NEW_USER_ROLES, NewUserPage, type NewUserData } from './NewUserPage';
 
@@ -15,6 +16,7 @@ import { SchoolPermissionsPage } from './SchoolPermissionsPage';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
 import {
   schoolUsersApi,
+  type SchoolPasswordRecoveryRequest,
   type SchoolUserAccount,
   type SchoolUserActivity,
 } from '../../renderer/api';
@@ -36,7 +38,7 @@ type SchoolUser = {
   lastLogin: string;
 };
 
-type Tab = 'users' | 'permissions' | 'activity';
+type Tab = 'users' | 'permissions' | 'activity' | 'recovery';
 
 const roles: UserRole[] = [
   'Headmaster',
@@ -51,6 +53,7 @@ export function UserManagementPage() {
   const [activeTab, setActiveTab] = useState<Tab>('users');
   const { identity } = useSchoolAuth();
   const canManageRoles = hasSchoolPermission(identity, 'school_roles_manage');
+  const canManageUsers = hasSchoolPermission(identity, 'school_users_manage');
 
   const [users, setUsers] = useState<SchoolUser[]>([]);
   const [showNewUser, setShowNewUser] = useState(false);
@@ -72,6 +75,16 @@ export function UserManagementPage() {
   const [activity, setActivity] = useState<SchoolUserActivity[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState('');
+  const [recoveryRequests, setRecoveryRequests] = useState<
+    SchoolPasswordRecoveryRequest[]
+  >([]);
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [issuedRecoveryCode, setIssuedRecoveryCode] = useState<{
+    username: string;
+    code: string;
+    expiresAt: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -145,6 +158,69 @@ export function UserManagementPage() {
       active = false;
     };
   }, [activeTab]);
+
+  const loadRecoveryRequests = useCallback(async () => {
+    setRecoveryLoading(true);
+    setRecoveryError('');
+    try {
+      setRecoveryRequests(await schoolUsersApi.recoveryRequests());
+    } catch (error) {
+      setRecoveryError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load password recovery requests.',
+      );
+    } finally {
+      setRecoveryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'recovery' && canManageUsers) {
+      void loadRecoveryRequests();
+    }
+  }, [activeTab, canManageUsers, loadRecoveryRequests]);
+
+  async function approveRecoveryRequest(item: SchoolPasswordRecoveryRequest) {
+    if (
+      !window.confirm(
+        `Confirm you independently verified ${item.fullName}'s identity before issuing a reset code.`,
+      )
+    ) {
+      return;
+    }
+    setRecoveryError('');
+    setActionNotice('');
+    try {
+      const result = await schoolUsersApi.approveRecoveryRequest(item.id);
+      setIssuedRecoveryCode({
+        username: item.username,
+        code: result.recoveryCode,
+        expiresAt: result.expiresAt,
+      });
+      await loadRecoveryRequests();
+    } catch (error) {
+      setRecoveryError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to approve the recovery request.',
+      );
+    }
+  }
+
+  async function rejectRecoveryRequest(item: SchoolPasswordRecoveryRequest) {
+    setRecoveryError('');
+    try {
+      await schoolUsersApi.rejectRecoveryRequest(item.id);
+      await loadRecoveryRequests();
+    } catch (error) {
+      setRecoveryError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to reject the recovery request.',
+      );
+    }
+  }
 
   async function createUser(data: NewUserData) {
     await schoolUsersApi.create({
@@ -295,6 +371,17 @@ export function UserManagementPage() {
           >
             <ShieldCheck size={17} />
             Roles & Permissions
+          </button>
+        )}
+
+        {canManageUsers && (
+          <button
+            type="button"
+            className={activeTab === 'recovery' ? 'active' : ''}
+            onClick={() => setActiveTab('recovery')}
+          >
+            <KeyRound size={17} />
+            Password Recovery
           </button>
         )}
 
@@ -663,6 +750,109 @@ export function UserManagementPage() {
       {/* Roles and permissions tab */}
 
       {activeTab === 'permissions' && <SchoolPermissionsPage />}
+
+      {activeTab === 'recovery' && canManageUsers && (
+        <div className="um-card">
+          <div className="um-heading">
+            <div>
+              <h2>Password Recovery Requests</h2>
+              <p>
+                Verify the staff member independently before approving. Recovery
+                codes are shown once and expire after 15 minutes.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="um-primary"
+              disabled={recoveryLoading}
+              onClick={() => void loadRecoveryRequests()}
+            >
+              Refresh
+            </button>
+          </div>
+          {recoveryError && (
+            <p className="nu-error" role="alert">
+              {recoveryError}
+            </p>
+          )}
+          {issuedRecoveryCode && (
+            <div className="um-card" role="status">
+              <h3>Give this code directly to {issuedRecoveryCode.username}</h3>
+              <p>
+                It expires{' '}
+                {new Date(issuedRecoveryCode.expiresAt).toLocaleString()}. Do not
+                send it through Developer Console or include it in a report.
+              </p>
+              <code>{issuedRecoveryCode.code}</code>
+            </div>
+          )}
+          <div className="um-table-wrapper">
+            <table className="um-table">
+              <thead>
+                <tr>
+                  <th>Staff member</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Request date</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recoveryRequests.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.fullName}</td>
+                    <td>{item.username}</td>
+                    <td>{item.role.replace(/_/g, ' ')}</td>
+                    <td>
+                      {item.requestedAt
+                        ? new Date(item.requestedAt).toLocaleString()
+                        : '—'}
+                    </td>
+                    <td>{item.status}</td>
+                    <td>
+                      {item.status === 'PENDING' ? (
+                        <div className="um-actions">
+                          <button
+                            type="button"
+                            onClick={() => void approveRecoveryRequest(item)}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void rejectRecoveryRequest(item)}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!recoveryLoading && recoveryRequests.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>
+                      <div className="um-empty">
+                        <KeyRound size={40} />
+                        <h3>No recovery requests</h3>
+                        <p>New staff requests will appear here.</p>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {recoveryLoading && (
+                  <tr>
+                    <td colSpan={6}>Loading password recovery requests…</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Activity log tab */}
 

@@ -32,6 +32,7 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
   const [error, setError] = useState('');
   const [levels, setLevels] = useState<string[]>(['PRIMARY']);
   const [ownerForm, setOwnerForm] = useState({ fullName: '', phone: '', email: '', username: '', password: '', confirmPassword: '' });
+  const [ownerRecoveryCodes, setOwnerRecoveryCodes] = useState<string[]>([]);
   const [ownerReady, setOwnerReady] = useState(ownerRequired || Boolean(sessionStorage.getItem('yenkasa-owner-session')));
   const assessments = Array.isArray(draft.assessments) ? draft.assessments as Array<{ name: string; weight: number }> : [];
   const gradeBoundaries = Array.isArray(draft.gradeBoundaries) ? draft.gradeBoundaries as Array<Record<string, unknown>> : [];
@@ -99,7 +100,8 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
       sessionStorage.setItem('yenkasa-owner-session', security.ownerSession.token);
       sessionStorage.setItem('yenkasa-owner-session-data', JSON.stringify(security.ownerSession));
       window.dispatchEvent(new Event('yenkasa-owner-session-changed'));
-      setOwnerReady(true); setMessage('School Owner account created and authenticated.'); onOwnerCreated?.(security.ownerSession);
+      setOwnerRecoveryCodes(security.recoveryCodes ?? []);
+      setOwnerReady(true); setMessage(security.recoveryCodes?.length ? 'School Owner account created. Save the recovery codes below; they are shown only once.' : 'School Owner account created and authenticated.'); onOwnerCreated?.(security.ownerSession);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not create the School Owner account.'); }
     finally { setBusy(false); }
   };
@@ -118,6 +120,7 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
         <Review title="Grading & Assessments" value={counts('grading') ? 'Assessment weights and grade boundaries saved' : 'Missing'} onEdit={() => onEdit(5)} />
       </div>
       {!ownerReady && <section className="school-owner-bootstrap"><h3>Create School Owner Login</h3><p>Set up the first administrator account before opening operational records.</p><div className="school-config-form"><Field label="Full Name" value={ownerForm.fullName} onChange={(v)=>setOwnerForm((x)=>({...x,fullName:v}))}/><Field label="Telephone" value={ownerForm.phone} onChange={(v)=>setOwnerForm((x)=>({...x,phone:v}))}/><Field label="Email" type="email" value={ownerForm.email} onChange={(v)=>setOwnerForm((x)=>({...x,email:v}))}/><Field label="Username" value={ownerForm.username} onChange={(v)=>setOwnerForm((x)=>({...x,username:v}))}/><Field label="Password (8+ characters)" type="password" value={ownerForm.password} onChange={(v)=>setOwnerForm((x)=>({...x,password:v}))}/><Field label="Confirm Password" type="password" value={ownerForm.confirmPassword} onChange={(v)=>setOwnerForm((x)=>({...x,confirmPassword:v}))}/></div><div className="school-config-actions"><button type="button" className="school-primary-button" disabled={busy} onClick={()=>void createOwner()}>{busy?'Creating account…':'Create School Owner Account'}</button></div></section>}
+      {ownerRecoveryCodes.length > 0 && <section className="school-owner-bootstrap"><h3>Save Owner Recovery Codes</h3><p>These codes are displayed once. Store them securely; each code works once on this installation.</p><div className="recovery-codes">{ownerRecoveryCodes.map((code) => <code key={code}>{code}</code>)}</div><div className="school-config-actions"><button type="button" className="school-outline-button" onClick={() => { const url = URL.createObjectURL(new Blob([ownerRecoveryCodes.join('\n')], { type: 'text/plain;charset=utf-8' })); const link = document.createElement('a'); link.href = url; link.download = 'yenkasa-owner-recovery-codes.txt'; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }}>Save Recovery Codes</button><button type="button" className="school-outline-button" onClick={() => window.print()}>Print Codes</button></div></section>}
       <div className="school-config-actions"><button className="school-primary-button" type="button" disabled={busy || !ownerReady} onClick={() => void finish()}><Check size={16} />{busy ? 'Validating…' : 'Complete Setup'}</button></div>
       {message && <p role="status" className="school-config-success">{message}</p>}{error && <p role="alert" className="school-config-error">{error}</p>}
     </section>;

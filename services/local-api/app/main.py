@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 from urllib.parse import quote, urlsplit, urlunsplit
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -356,6 +356,7 @@ class Owner(Base):
     photo_ref: Mapped[str] = mapped_column(Text, default='')
     username: Mapped[str] = mapped_column(String(120), default='brightkofi')
     password_hash: Mapped[str] = mapped_column(Text, default='')
+    password_version: Mapped[int] = mapped_column(Integer, default=1)
     two_factor_enabled: Mapped[bool] = mapped_column(default=True)
     email_notifications: Mapped[bool] = mapped_column(default=True)
     sms_notifications: Mapped[bool] = mapped_column(default=False)
@@ -389,6 +390,8 @@ class UserAccount(Base):
     full_name: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(40))
     password_hash: Mapped[str] = mapped_column(Text)
+    password_version: Mapped[int] = mapped_column(Integer, default=1)
+    active_version: Mapped[int] = mapped_column(Integer, default=1)
     phone: Mapped[str] = mapped_column(String(50), default='')
     staff_record_id: Mapped[str] = mapped_column(String(36), default='')
     staff_id: Mapped[str] = mapped_column(String(120), default='')
@@ -445,6 +448,57 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(120))
     target_user_id: Mapped[str] = mapped_column(String(36), default='')
     created_at: Mapped[str] = mapped_column(String(40), default='')
+
+class PasswordRecoveryRequest(Base):
+    __tablename__ = 'password_recovery_requests'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    industry_profile: Mapped[str] = mapped_column(String(60), default='SCHOOL_MANAGEMENT')
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(20), default='PENDING', index=True)
+    requested_at: Mapped[str] = mapped_column(String(40))
+    expires_at: Mapped[str] = mapped_column(String(40))
+    installation_id: Mapped[str] = mapped_column(String(36), default='')
+    approved_by: Mapped[str] = mapped_column(String(36), default='')
+    approved_at: Mapped[str] = mapped_column(String(40), default='')
+    rejected_by: Mapped[str] = mapped_column(String(36), default='')
+    rejected_at: Mapped[str] = mapped_column(String(40), default='')
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+class AccountRecoveryCode(Base):
+    __tablename__ = 'account_recovery_codes'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    industry_profile: Mapped[str] = mapped_column(String(60), default='SCHOOL_MANAGEMENT')
+    account_type: Mapped[str] = mapped_column(String(12), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    request_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_by: Mapped[str] = mapped_column(String(36), default='')
+    installation_id: Mapped[str] = mapped_column(String(36), default='')
+    created_at: Mapped[str] = mapped_column(String(40))
+    expires_at: Mapped[str] = mapped_column(String(40), default='')
+    consumed_at: Mapped[str] = mapped_column(String(40), default='')
+    revoked_at: Mapped[str] = mapped_column(String(40), default='')
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    __table_args__ = (
+        UniqueConstraint('company_id', 'industry_profile', 'code_hash', name='uq_recovery_code_scope_hash'),
+    )
+
+class AccountSecurityEvent(Base):
+    __tablename__ = 'account_security_events'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    industry_profile: Mapped[str] = mapped_column(String(60), default='SCHOOL_MANAGEMENT')
+    event_type: Mapped[str] = mapped_column(String(60), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), default='', index=True)
+    actor_user_id: Mapped[str] = mapped_column(String(36), default='')
+    request_id: Mapped[str] = mapped_column(String(36), default='')
+    source_hash: Mapped[str] = mapped_column(String(64), default='', index=True)
+    created_at: Mapped[str] = mapped_column(String(40), index=True)
 
 class SyncOutboxModel(Base):
     """Durable local hand-off for the future SQLite-to-cloud sync worker.
@@ -850,6 +904,16 @@ class OwnerLoginPayload(BaseModel):
     username: str
     password: str
 
+class StaffRecoveryRequestPayload(BaseModel):
+    identifier: str
+
+class PasswordRecoveryResetPayload(BaseModel):
+    code: str
+    password: str
+
+class OwnerRecoveryCodesPayload(BaseModel):
+    revokeExisting: bool = False
+
 class BranchPayload(BaseModel):
     name: str
     code: str
@@ -1162,7 +1226,7 @@ class SyncRunPayload(BaseModel):
     branchId: str
 
 app = FastAPI(title='YenkasaBusinessSuite Local API')
-app.add_middleware(CORSMiddleware, allow_origins=['null', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174', 'file://'], allow_methods=['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allow_headers=['Content-Type', 'X-Role', 'X-Owner-Session', 'X-Cloud-Test', 'X-User-Id', 'X-Branch-Id', 'X-Device-Id'])
+app.add_middleware(CORSMiddleware, allow_origins=['null', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174', 'file://'], allow_methods=['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allow_headers=['Content-Type', 'X-Role', 'X-Owner-Session', 'X-School-User-Session', 'X-Cloud-Test', 'X-User-Id', 'X-Branch-Id', 'X-Device-Id'])
 
 def backup_sqlite_before_startup_changes() -> None:
     if not settings.local_database_url.startswith('sqlite:///'):
@@ -1211,6 +1275,8 @@ def ensure_user_columns() -> None:
         'staff_id': "VARCHAR(120) DEFAULT ''",
         'position': "VARCHAR(120) DEFAULT ''",
         'department': "VARCHAR(120) DEFAULT ''",
+        'password_version': 'INTEGER DEFAULT 1',
+        'active_version': 'INTEGER DEFAULT 1',
     }
     with engine.begin() as connection:
         for name, definition in additions.items():
@@ -1235,6 +1301,7 @@ def ensure_owner_columns() -> None:
         'sms_notifications': 'BOOLEAN DEFAULT 0',
         'recovery_phone': "VARCHAR(50) DEFAULT ''",
         'recovery_email': "VARCHAR(320) DEFAULT ''",
+        'password_version': 'INTEGER DEFAULT 1',
     }
     with engine.begin() as connection:
         for name, definition in additions.items():
@@ -2069,7 +2136,7 @@ def run_school_sync(request: Request) -> dict:
         pending = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')).all()
         if not cloud_url:
             return {'syncedCount': 0, 'pendingCount': len(pending), 'syncState': 'CLOUD_NOT_CONFIGURED', 'message': 'No central PostgreSQL sync endpoint is configured; local data remains saved.'}
-        school_types = {'school_profile','academic_year','academic_term','school_setup_progress','school_classes','school_subjects','school_grading','school_students','school_admissions','school_teachers','school_fees','school_attendance','school_examinations','school_exam_results','school_timetable'}
+        school_types = {'school_profile','academic_year','academic_term','school_setup_progress','school_classes','school_subjects','school_grading','school_students','school_admissions','school_teachers','school_fees','school_attendance','school_examinations','school_exam_results','school_timetable','school_account_credentials','password_recovery_request','account_recovery_code','account_security_event'}
         try:
             pulled, conflicts = pull_school_cloud_changes(session, company_id, cloud_url)
             school_entries = [entry for entry in pending if entry.entity_type in school_types and entry.conflict_status != 'REMOTE_NEWER']
@@ -2133,17 +2200,138 @@ def save_owner_security(payload: OwnerSecurityPayload, request: Request) -> dict
         owner.email = str(payload.email).strip()
         if payload.password:
             owner.password_hash = hash_password(payload.password)
+            owner.password_version = (owner.password_version or 0) + 1
         owner.two_factor_enabled = payload.twoFactorEnabled
         owner.email_notifications = payload.emailNotifications
         owner.sms_notifications = payload.smsNotifications
         owner.recovery_phone = payload.recoveryPhone.strip()
         owner.recovery_email = payload.recoveryEmail.strip().lower()
+        session.flush()
+        if owner.password_hash:
+            enqueue_school_credential(
+                session,
+                company_id=owner.company_id,
+                account_type='OWNER',
+                account_id=str(owner.id),
+                branch_id='',
+                role='OWNER',
+                password_hash=owner.password_hash,
+                password_version=owner.password_version or 1,
+                active=True,
+                active_version=1,
+            )
         session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id='HQ_OWNER', action='owner_security_updated', target_user_id='', created_at=now_iso()))
+        recovery_codes: list[str] = []
+        if not was_configured and owner.password_hash:
+            recovery_codes = issue_recovery_codes(
+                session,
+                company_id=owner.company_id,
+                account_type='OWNER',
+                user_id=str(owner.id),
+                created_by='HQ_OWNER',
+                industry_profile=current_industry_profile(session, owner.company_id),
+            )
+            record_account_security_event(
+                session,
+                company_id=owner.company_id,
+                event_type='OWNER_RECOVERY_CODES_GENERATED',
+                industry_profile=current_industry_profile(session, owner.company_id),
+                user_id=str(owner.id),
+                actor_user_id='HQ_OWNER',
+            )
         session.commit(); session.refresh(owner)
         response = to_owner_security_payload(owner)
         if not was_configured and owner.password_hash:
             response['ownerSession'] = create_owner_session(owner)
+            response['recoveryCodes'] = recovery_codes
         return response
+
+@app.get('/api/owner/security/recovery-codes')
+def owner_recovery_code_status(request: Request) -> dict:
+    owner_id = require_authenticated_owner(request)
+    with Session(engine) as session:
+        owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1))
+        if owner is None:
+            raise HTTPException(401, 'Owner session is no longer valid')
+        unused = session.scalar(select(func.count(AccountRecoveryCode.id)).where(
+            AccountRecoveryCode.company_id == owner.company_id,
+            AccountRecoveryCode.industry_profile == current_industry_profile(session, owner.company_id),
+            AccountRecoveryCode.account_type == 'OWNER',
+            AccountRecoveryCode.user_id == str(owner.id),
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+        )) or 0
+        latest = session.scalar(select(func.max(AccountRecoveryCode.created_at)).where(
+            AccountRecoveryCode.company_id == owner.company_id,
+            AccountRecoveryCode.industry_profile == current_industry_profile(session, owner.company_id),
+            AccountRecoveryCode.account_type == 'OWNER',
+            AccountRecoveryCode.user_id == str(owner.id),
+        )) or ''
+        return {'remainingCount': int(unused), 'lastGeneratedAt': latest}
+
+@app.post('/api/owner/security/recovery-codes')
+def generate_owner_recovery_codes(
+    payload: OwnerRecoveryCodesPayload,
+    request: Request,
+) -> dict:
+    owner_id = require_authenticated_owner(request)
+    with Session(engine) as session:
+        owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1))
+        if owner is None:
+            raise HTTPException(401, 'Owner session is no longer valid')
+        industry = current_industry_profile(session, owner.company_id)
+        unused = session.scalar(select(func.count(AccountRecoveryCode.id)).where(
+            AccountRecoveryCode.company_id == owner.company_id,
+            AccountRecoveryCode.industry_profile == industry,
+            AccountRecoveryCode.account_type == 'OWNER',
+            AccountRecoveryCode.user_id == str(owner.id),
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+        )) or 0
+        if unused and not payload.revokeExisting:
+            raise HTTPException(409, 'Unused recovery codes exist. Confirm revocation before generating new codes.')
+        now = now_iso()
+        if unused:
+            revoke_account_recovery_codes(session, select(AccountRecoveryCode).where(
+                AccountRecoveryCode.company_id == owner.company_id,
+                AccountRecoveryCode.industry_profile == industry,
+                AccountRecoveryCode.account_type == 'OWNER',
+                AccountRecoveryCode.user_id == str(owner.id),
+                AccountRecoveryCode.consumed_at == '',
+                AccountRecoveryCode.revoked_at == '',
+            ), now)
+        codes = issue_recovery_codes(
+            session,
+            company_id=owner.company_id,
+            account_type='OWNER',
+            user_id=str(owner.id),
+            created_by='HQ_OWNER',
+            industry_profile=industry,
+        )
+        record_account_security_event(
+            session,
+            company_id=owner.company_id,
+            event_type='OWNER_RECOVERY_CODES_REGENERATED' if unused else 'OWNER_RECOVERY_CODES_GENERATED',
+            industry_profile=industry,
+            user_id=str(owner.id),
+            actor_user_id='HQ_OWNER',
+        )
+        session.commit()
+        return {'codes': codes, 'remainingCount': len(codes), 'generatedAt': now}
+
+@app.get('/api/owner/security/recovery-events')
+def owner_recovery_security_events(request: Request) -> list[dict]:
+    owner_id = require_authenticated_owner(request)
+    with Session(engine) as session:
+        owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1))
+        if owner is None:
+            raise HTTPException(401, 'Owner session is no longer valid')
+        rows = session.scalars(select(AccountSecurityEvent).where(
+            AccountSecurityEvent.company_id == owner.company_id,
+            AccountSecurityEvent.industry_profile == current_industry_profile(session, owner.company_id),
+            AccountSecurityEvent.user_id == str(owner.id),
+        ).order_by(AccountSecurityEvent.created_at.desc()).limit(50)).all()
+        return [{'eventType': row.event_type, 'createdAt': row.created_at} for row in rows]
 
 @app.get('/api/owner/status')
 def owner_status() -> dict:
@@ -2183,6 +2371,15 @@ def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
         session.add(AuditLog(id=str(uuid4()), company_id=owner.company_id, branch_id='', actor_user_id='HQ_OWNER', action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
         session.commit()
         return {'token': token, 'ownerId': owner.id, 'companyId': owner.company_id, 'fullName': owner.full_name, 'username': owner.username, 'role': 'OWNER'}
+
+@app.post('/api/owner/auth/recover')
+def recover_owner_password(payload: PasswordRecoveryResetPayload, request: Request) -> dict:
+    return complete_recovery_password(
+        request,
+        code=payload.code,
+        password=payload.password,
+        account_type='OWNER',
+    )
 
 @app.post('/api/owner/logout')
 def owner_logout(request: Request) -> dict:
@@ -2498,6 +2695,108 @@ def school_login(payload: SchoolLoginPayload) -> dict:
         school_user_sessions[token] = user.id
         activated = bool(device and device.active and device.registration_status == 'REGISTERED')
         return {'token': token, 'userId': user.id, 'companyId': 1, 'branchId': '', 'username': user.username, 'fullName': user.full_name, 'role': user.role, 'permissions': permissions_for_user_record(user), 'installationId': installation_id, 'deviceActivationRequired': not activated, 'device': to_device_payload(device, '') if device else None}
+
+@app.post('/api/school/auth/password-recovery/request')
+def request_school_password_recovery(
+    payload: StaffRecoveryRequestPayload,
+    request: Request,
+) -> dict:
+    identifier = payload.identifier.strip().lower()
+    source_hash = recovery_source_hash(request)
+    generic_response = {
+        'message': 'If the account is eligible, a recovery request has been sent to an administrator.'
+    }
+    if not identifier or len(identifier) > 320:
+        return generic_response
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            return generic_response
+        industry = company.industry_profile
+        if recovery_source_is_limited(
+            session,
+            company_id=company.id,
+            industry_profile=industry,
+            source_hash=source_hash,
+            event_type='STAFF_RECOVERY_REQUESTED',
+        ):
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type='STAFF_RECOVERY_REQUEST_RATE_LIMITED',
+                source_hash=source_hash,
+            )
+            session.commit()
+            return generic_response
+
+        user = session.scalar(select(UserAccount).where(
+            UserAccount.company_id == company.id,
+            UserAccount.branch_id == '',
+            UserAccount.role.in_(SCHOOL_USER_ROLES),
+            UserAccount.active == True,
+            (func.lower(UserAccount.username) == identifier)
+            | (func.lower(UserAccount.email) == identifier),
+        ))
+        now = now_iso()
+        if user is not None:
+            existing = session.scalar(select(PasswordRecoveryRequest).where(
+                PasswordRecoveryRequest.company_id == company.id,
+                PasswordRecoveryRequest.branch_id == '',
+                PasswordRecoveryRequest.industry_profile == industry,
+                PasswordRecoveryRequest.user_id == user.id,
+                PasswordRecoveryRequest.status == 'PENDING',
+                PasswordRecoveryRequest.expires_at > now,
+            ))
+            if existing is None:
+                recovery_request = PasswordRecoveryRequest(
+                    id=str(uuid4()),
+                    company_id=company.id,
+                    branch_id='',
+                    industry_profile=industry,
+                    user_id=user.id,
+                    status='PENDING',
+                    requested_at=now,
+                    expires_at=(datetime.now(timezone.utc) + timedelta(hours=STAFF_RECOVERY_REQUEST_TTL_HOURS)).isoformat(),
+                    installation_id=get_installation_id(session),
+                    approved_by='',
+                    approved_at='',
+                    rejected_by='',
+                    rejected_at='',
+                    failed_attempts=0,
+                )
+                session.add(recovery_request)
+                enqueue_recovery_request(session, recovery_request)
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type='STAFF_RECOVERY_REQUESTED',
+                user_id=user.id,
+                source_hash=source_hash,
+            )
+        else:
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type='STAFF_RECOVERY_REQUESTED',
+                source_hash=source_hash,
+            )
+        session.commit()
+    return generic_response
+
+@app.post('/api/school/auth/password-recovery/reset')
+def reset_school_password_with_recovery_code(
+    payload: PasswordRecoveryResetPayload,
+    request: Request,
+) -> dict:
+    return complete_recovery_password(
+        request,
+        code=payload.code,
+        password=payload.password,
+        account_type='STAFF',
+    )
 
 @app.post('/api/school/auth/logout')
 def school_logout(request: Request) -> dict:
@@ -4446,6 +4745,164 @@ def list_school_users(request: Request) -> list[dict]:
             for user in session.scalars(school_user_query(company.id).order_by(UserAccount.created_at.desc()))
         ]
 
+@app.get('/api/school/users/recovery-requests')
+def list_school_password_recovery_requests(request: Request) -> list[dict]:
+    company_id, _, _ = require_school_user_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        rows = session.scalars(select(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.branch_id == '',
+            PasswordRecoveryRequest.industry_profile == company.industry_profile,
+        ).order_by(PasswordRecoveryRequest.requested_at.desc()).limit(100)).all()
+        user_ids = {row.user_id for row in rows}
+        users = {
+            user.id: user
+            for user in session.scalars(select(UserAccount).where(
+                UserAccount.company_id == company.id,
+                UserAccount.branch_id == '',
+                UserAccount.id.in_(user_ids),
+            ))
+        } if user_ids else {}
+        now = now_iso()
+        return [
+            {
+                'id': row.id,
+                'userId': row.user_id,
+                'fullName': users[row.user_id].full_name if row.user_id in users else 'Unavailable account',
+                'username': users[row.user_id].username if row.user_id in users else '',
+                'role': users[row.user_id].role if row.user_id in users else '',
+                'status': 'EXPIRED' if row.status == 'PENDING' and row.expires_at <= now else row.status,
+                'requestedAt': row.requested_at,
+                'expiresAt': row.expires_at,
+            }
+            for row in rows
+        ]
+
+@app.post('/api/school/users/recovery-requests/{request_id}/approve')
+def approve_school_password_recovery_request(request_id: str, request: Request) -> dict:
+    company_id, actor_id, _ = require_school_user_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        now = now_iso()
+        recovery_request = session.scalar(select(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.id == request_id,
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.branch_id == '',
+            PasswordRecoveryRequest.industry_profile == company.industry_profile,
+        ).with_for_update())
+        if recovery_request is None or recovery_request.status != 'PENDING' or recovery_request.expires_at <= now:
+            raise HTTPException(409, 'This recovery request is no longer pending')
+        user = session.scalar(select(UserAccount).where(
+            UserAccount.id == recovery_request.user_id,
+            UserAccount.company_id == company.id,
+            UserAccount.branch_id == '',
+            UserAccount.role.in_(SCHOOL_USER_ROLES),
+            UserAccount.active == True,
+        ))
+        if user is None:
+            recovery_request.status = 'INVALIDATED'
+            session.commit()
+            raise HTTPException(409, 'The account is no longer eligible for recovery')
+        if actor_id == user.id:
+            raise HTTPException(403, 'An administrator cannot approve their own recovery request')
+        updated = session.execute(update(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.id == recovery_request.id,
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.industry_profile == company.industry_profile,
+            PasswordRecoveryRequest.status == 'PENDING',
+            PasswordRecoveryRequest.expires_at > now,
+        ).values(status='APPROVED', approved_by=actor_id, approved_at=now))
+        if updated.rowcount != 1:
+            session.rollback()
+            raise HTTPException(409, 'This recovery request is no longer pending')
+        recovery_request.status = 'APPROVED'
+        recovery_request.approved_by = actor_id
+        recovery_request.approved_at = now
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=STAFF_RECOVERY_CODE_TTL_MINUTES)).isoformat()
+        enqueue_recovery_request(session, recovery_request)
+        revoke_account_recovery_codes(session, select(AccountRecoveryCode).where(
+            AccountRecoveryCode.company_id == company.id,
+            AccountRecoveryCode.industry_profile == company.industry_profile,
+            AccountRecoveryCode.account_type == 'STAFF',
+            AccountRecoveryCode.request_id == recovery_request.id,
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+        ), now)
+        code = issue_staff_recovery_code(
+            session,
+            company_id=company.id,
+            industry_profile=company.industry_profile,
+            user_id=user.id,
+            request_id=recovery_request.id,
+            created_by=actor_id,
+            expires_at=expires_at,
+        )
+        record_account_security_event(
+            session,
+            company_id=company.id,
+            industry_profile=company.industry_profile,
+            event_type='STAFF_RECOVERY_REQUEST_APPROVED',
+            user_id=user.id,
+            actor_user_id=actor_id,
+            request_id=recovery_request.id,
+        )
+        session.add(AuditLog(
+            id=str(uuid4()),
+            company_id=company.id,
+            branch_id='',
+            actor_user_id=actor_id,
+            action='school_password_recovery_code_issued',
+            target_user_id=user.id,
+            created_at=now,
+        ))
+        session.commit()
+        return {
+            'requestId': recovery_request.id,
+            'recoveryCode': code,
+            'expiresAt': expires_at,
+        }
+
+@app.post('/api/school/users/recovery-requests/{request_id}/reject')
+def reject_school_password_recovery_request(request_id: str, request: Request) -> dict:
+    company_id, actor_id, _ = require_school_user_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        now = now_iso()
+        updated = session.execute(update(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.id == request_id,
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.branch_id == '',
+            PasswordRecoveryRequest.industry_profile == company.industry_profile,
+            PasswordRecoveryRequest.status == 'PENDING',
+            PasswordRecoveryRequest.expires_at > now,
+        ).values(status='REJECTED', rejected_by=actor_id, rejected_at=now))
+        if updated.rowcount != 1:
+            session.rollback()
+            raise HTTPException(409, 'This recovery request is no longer pending')
+        recovery_request = session.get(PasswordRecoveryRequest, request_id)
+        if recovery_request is not None:
+            recovery_request.status = 'REJECTED'
+            recovery_request.rejected_by = actor_id
+            recovery_request.rejected_at = now
+            enqueue_recovery_request(session, recovery_request)
+        record_account_security_event(
+            session,
+            company_id=company.id,
+            industry_profile=company.industry_profile,
+            event_type='STAFF_RECOVERY_REQUEST_REJECTED',
+            actor_user_id=actor_id,
+            request_id=request_id,
+        )
+        session.commit()
+        return {'requestId': request_id, 'status': 'REJECTED'}
+
 @app.get('/api/school/users/activity')
 def list_school_user_activity(request: Request) -> list[dict]:
     company_id, _, _ = require_school_user_admin(request)
@@ -4550,6 +5007,18 @@ def create_school_user(payload: SchoolUserCreatePayload, request: Request) -> di
             created_at=now,
         )
         session.add(user)
+        enqueue_school_credential(
+            session,
+            company_id=company.id,
+            account_type='STAFF',
+            account_id=user.id,
+            branch_id='',
+            role=user.role,
+            password_hash=user.password_hash,
+            password_version=user.password_version or 1,
+            active=user.active,
+            active_version=user.active_version or 1,
+        )
         session.add(AuditLog(
             id=str(uuid4()),
             company_id=company.id,
@@ -4620,10 +5089,25 @@ def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: 
             user.permissions_json = json.dumps(role_permissions)
         if payload.active is not None:
             user.active = payload.active
-            if status_changed and not payload.active:
-                for token, session_user_id in list(school_user_sessions.items()):
-                    if session_user_id == user.id:
-                        school_user_sessions.pop(token, None)
+            if status_changed:
+                user.active_version = (user.active_version or 0) + 1
+                if not payload.active:
+                    invalidate_school_user_sessions(user.id)
+                    now = now_iso()
+                    revoke_account_recovery_codes(session, select(AccountRecoveryCode).where(
+                        AccountRecoveryCode.company_id == company.id,
+                        AccountRecoveryCode.industry_profile == company.industry_profile,
+                        AccountRecoveryCode.account_type == 'STAFF',
+                        AccountRecoveryCode.user_id == user.id,
+                        AccountRecoveryCode.consumed_at == '',
+                        AccountRecoveryCode.revoked_at == '',
+                    ), now)
+                    invalidate_account_recovery_requests(session, select(PasswordRecoveryRequest).where(
+                        PasswordRecoveryRequest.company_id == company.id,
+                        PasswordRecoveryRequest.industry_profile == company.industry_profile,
+                        PasswordRecoveryRequest.user_id == user.id,
+                        PasswordRecoveryRequest.status.in_(['PENDING', 'APPROVED']),
+                    ))
         audit_actions = []
         if profile_changed:
             audit_actions.append('school_user_updated')
@@ -4634,6 +5118,19 @@ def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: 
         if not audit_actions:
             audit_actions.append('school_user_updated')
         now = now_iso()
+        if role_changed or status_changed:
+            enqueue_school_credential(
+                session,
+                company_id=company.id,
+                account_type='STAFF',
+                account_id=user.id,
+                branch_id='',
+                role=user.role,
+                password_hash=user.password_hash,
+                password_version=user.password_version or 1,
+                active=user.active,
+                active_version=user.active_version or 1,
+            )
         for action in audit_actions:
             session.add(AuditLog(
                 id=str(uuid4()),
@@ -4661,9 +5158,35 @@ def reset_school_user_password(user_id: str, payload: SchoolUserPasswordPayload,
         if user is None:
             raise HTTPException(404, 'School user not found')
         user.password_hash = hash_password(payload.password)
-        for token, session_user_id in list(school_user_sessions.items()):
-            if session_user_id == user.id:
-                school_user_sessions.pop(token, None)
+        user.password_version = (user.password_version or 0) + 1
+        invalidate_school_user_sessions(user.id)
+        now = now_iso()
+        revoke_account_recovery_codes(session, select(AccountRecoveryCode).where(
+            AccountRecoveryCode.company_id == company.id,
+            AccountRecoveryCode.industry_profile == company.industry_profile,
+            AccountRecoveryCode.account_type == 'STAFF',
+            AccountRecoveryCode.user_id == user.id,
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+        ), now)
+        invalidate_account_recovery_requests(session, select(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.industry_profile == company.industry_profile,
+            PasswordRecoveryRequest.user_id == user.id,
+            PasswordRecoveryRequest.status.in_(['PENDING', 'APPROVED']),
+        ))
+        enqueue_school_credential(
+            session,
+            company_id=company.id,
+            account_type='STAFF',
+            account_id=user.id,
+            branch_id='',
+            role=user.role,
+            password_hash=user.password_hash,
+            password_version=user.password_version or 1,
+            active=user.active,
+            active_version=user.active_version or 1,
+        )
         session.add(AuditLog(
             id=str(uuid4()),
             company_id=company.id,
@@ -4671,7 +5194,7 @@ def reset_school_user_password(user_id: str, payload: SchoolUserPasswordPayload,
             actor_user_id=actor_id,
             action='school_user_password_reset',
             target_user_id=user.id,
-            created_at=now_iso(),
+            created_at=now,
         ))
         session.commit()
         session.refresh(user)
@@ -5172,14 +5695,42 @@ def to_sync_status_payload(session: Session, status: SyncStatusModel) -> dict:
         'updatedAt': status.updated_at,
     }
 
+def secure_cloud_postgres_url(cloud_url: str) -> str:
+    normalized = cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1)
+    parts = urlsplit(normalized)
+    if parts.scheme not in {'postgresql', 'postgres'} or not parts.hostname:
+        raise RuntimeError('The configured cloud sync endpoint is not a PostgreSQL URL')
+    local_hosts = {'localhost', '127.0.0.1', '::1'}
+    query = parts.query.split('&') if parts.query else []
+    ssl_modes = [
+        item.partition('=')[2].lower()
+        for item in query
+        if item.partition('=')[0].lower() == 'sslmode'
+    ]
+    if parts.hostname.lower() not in local_hosts and (
+        not ssl_modes or any(mode not in {'require', 'verify-ca', 'verify-full'} for mode in ssl_modes)
+    ):
+        query = [item for item in query if item.partition('=')[0].lower() != 'sslmode']
+        query.append('sslmode=require')
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, '&'.join(query), parts.fragment))
+
 def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel], cloud_url: str) -> int:
-    """Deliver only School Management setup records to central PostgreSQL."""
+    """Deliver School Management records and credential-recovery state to PostgreSQL."""
     import psycopg
 
     synced = 0
-    priority = {'school_profile': 0, 'academic_year': 1, 'academic_term': 2, 'school_setup_progress': 3}
+    priority = {
+        'school_account_credentials': 0,
+        'password_recovery_request': 1,
+        'account_recovery_code': 1,
+        'account_security_event': 1,
+        'school_profile': 2,
+        'academic_year': 3,
+        'academic_term': 4,
+        'school_setup_progress': 5,
+    }
     entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
-    with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
+    with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             if entries:
                 company = session.get(Company, int(entries[0].company_id))
@@ -5224,7 +5775,108 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                 )
             for entry in entries:
                 payload = json.loads(entry.payload_json or '{}')
-                if entry.entity_type == 'school_profile':
+                if entry.entity_type == 'school_account_credentials':
+                    cursor.execute(
+                        """
+                        INSERT INTO school_account_credentials
+                          (company_id, account_type, account_id, branch_id, role,
+                           password_hash, password_version, active, active_version,
+                           origin_installation_id, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (company_id, account_type, account_id) DO UPDATE SET
+                          role = CASE WHEN EXCLUDED.updated_at >= school_account_credentials.updated_at
+                            THEN EXCLUDED.role ELSE school_account_credentials.role END,
+                          password_hash = CASE WHEN EXCLUDED.password_version > school_account_credentials.password_version
+                            THEN EXCLUDED.password_hash ELSE school_account_credentials.password_hash END,
+                          password_version = GREATEST(school_account_credentials.password_version, EXCLUDED.password_version),
+                          active = CASE WHEN EXCLUDED.active_version > school_account_credentials.active_version
+                            THEN EXCLUDED.active ELSE school_account_credentials.active END,
+                          active_version = GREATEST(school_account_credentials.active_version, EXCLUDED.active_version),
+                          origin_installation_id = CASE WHEN EXCLUDED.updated_at >= school_account_credentials.updated_at
+                            THEN EXCLUDED.origin_installation_id ELSE school_account_credentials.origin_installation_id END,
+                          updated_at = GREATEST(school_account_credentials.updated_at, EXCLUDED.updated_at)
+                        """,
+                        (
+                            payload['companyId'], payload['accountType'], payload['accountId'],
+                            payload.get('branchId', ''), payload.get('role', ''),
+                            payload['passwordHash'], int(payload['passwordVersion']),
+                            bool(payload['active']), int(payload['activeVersion']),
+                            payload.get('originInstallationId', ''), payload['updatedAt'],
+                        ),
+                    )
+                elif entry.entity_type == 'password_recovery_request':
+                    cursor.execute(
+                        """
+                        INSERT INTO password_recovery_requests
+                          (id, company_id, branch_id, industry_profile, user_id, status,
+                           requested_at, expires_at, installation_id, approved_by,
+                           approved_at, rejected_by, rejected_at, failed_attempts)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (id) DO UPDATE SET
+                          status = CASE
+                            WHEN password_recovery_requests.status IN ('CONSUMED', 'INVALIDATED', 'REJECTED')
+                              THEN password_recovery_requests.status
+                            WHEN password_recovery_requests.status = 'PENDING'
+                              THEN EXCLUDED.status
+                            WHEN password_recovery_requests.status = 'APPROVED'
+                              AND EXCLUDED.status IN ('CONSUMED', 'INVALIDATED')
+                              THEN EXCLUDED.status
+                            ELSE password_recovery_requests.status END,
+                          approved_by = COALESCE(NULLIF(password_recovery_requests.approved_by, ''), EXCLUDED.approved_by),
+                          approved_at = COALESCE(password_recovery_requests.approved_at, EXCLUDED.approved_at),
+                          rejected_by = COALESCE(NULLIF(password_recovery_requests.rejected_by, ''), EXCLUDED.rejected_by),
+                          rejected_at = COALESCE(password_recovery_requests.rejected_at, EXCLUDED.rejected_at),
+                          failed_attempts = GREATEST(password_recovery_requests.failed_attempts, EXCLUDED.failed_attempts)
+                        """,
+                        (
+                            payload['id'], payload['companyId'], payload.get('branchId', ''),
+                            payload['industryProfile'], payload['userId'], payload['status'],
+                            payload['requestedAt'], payload['expiresAt'], payload['installationId'],
+                            payload.get('approvedBy', ''), payload.get('approvedAt') or None,
+                            payload.get('rejectedBy', ''), payload.get('rejectedAt') or None,
+                            int(payload.get('failedAttempts', 0)),
+                        ),
+                    )
+                elif entry.entity_type == 'account_recovery_code':
+                    cursor.execute(
+                        """
+                        INSERT INTO account_recovery_codes
+                          (id, company_id, branch_id, industry_profile, account_type, user_id,
+                           request_id, code_hash, created_by, installation_id, created_at,
+                           expires_at, consumed_at, revoked_at, failed_attempts)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (id) DO UPDATE SET
+                          consumed_at = COALESCE(account_recovery_codes.consumed_at, EXCLUDED.consumed_at),
+                          revoked_at = COALESCE(account_recovery_codes.revoked_at, EXCLUDED.revoked_at),
+                          failed_attempts = GREATEST(account_recovery_codes.failed_attempts, EXCLUDED.failed_attempts)
+                        """,
+                        (
+                            payload['id'], payload['companyId'], payload.get('branchId', ''),
+                            payload['industryProfile'], payload['accountType'], payload.get('userId', ''),
+                            payload.get('requestId', ''), payload['codeHash'], payload.get('createdBy', ''),
+                            payload.get('installationId', ''), payload['createdAt'],
+                            payload.get('expiresAt'), payload.get('consumedAt'), payload.get('revokedAt'),
+                            int(payload.get('failedAttempts', 0)),
+                        ),
+                    )
+                elif entry.entity_type == 'account_security_event':
+                    cursor.execute(
+                        """
+                        INSERT INTO account_security_events
+                          (id, company_id, branch_id, industry_profile, event_type, user_id,
+                           actor_user_id, request_id, source_hash, created_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (id) DO NOTHING
+                        """,
+                        (
+                            payload['id'], payload['companyId'], payload.get('branchId', ''),
+                            payload.get('industryProfile', ''), payload['eventType'],
+                            payload.get('userId', ''), payload.get('actorUserId', ''),
+                            payload.get('requestId', ''), payload.get('sourceHash', ''),
+                            payload['createdAt'],
+                        ),
+                    )
+                elif entry.entity_type == 'school_profile':
                     cursor.execute(
                         """
                         INSERT INTO school_profiles
@@ -5362,7 +6014,7 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
     pulled = 0
     conflicts = 0
     company_key = str(company_id)
-    with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
+    with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             cursor.execute('SELECT id, school_name, school_type, school_levels_json, registration_number, motto, country, region, district, address, telephone, email, logo_ref, setup_status, created_at, updated_at FROM school_profiles WHERE company_id=%s', (company_key,))
             for row in cursor.fetchall():
@@ -5434,6 +6086,186 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+RECOVERY_CODE_COUNT = 8
+STAFF_RECOVERY_CODE_TTL_MINUTES = 15
+STAFF_RECOVERY_REQUEST_TTL_HOURS = 24
+RECOVERY_CODE_MAX_FAILURES = 5
+RECOVERY_SOURCE_MAX_ATTEMPTS = 10
+RECOVERY_SOURCE_WINDOW_MINUTES = 15
+
+def normalize_recovery_code(code: str) -> str:
+    return re.sub(r'[-\s]', '', code).upper()
+
+def hash_recovery_code(code: str) -> str:
+    return hashlib.sha256(normalize_recovery_code(code).encode('utf-8')).hexdigest()
+
+def recovery_source_hash(request: Request, identifier: str = '') -> str:
+    client_host = request.client.host if request.client else ''
+    user_agent = request.headers.get('user-agent', '')[:200]
+    normalized_identifier = identifier.strip().lower()
+    value = f'{client_host}|{user_agent}|{normalized_identifier}'
+    return hashlib.sha256(value.encode('utf-8')).hexdigest()
+
+def record_account_security_event(
+    session: Session,
+    *,
+    company_id: int,
+    event_type: str,
+    industry_profile: str = 'SCHOOL_MANAGEMENT',
+    user_id: str = '',
+    actor_user_id: str = '',
+    request_id: str = '',
+    source_hash: str = '',
+) -> None:
+    created_at = now_iso()
+    event = AccountSecurityEvent(
+        id=str(uuid4()),
+        company_id=company_id,
+        branch_id='',
+        industry_profile=industry_profile,
+        event_type=event_type,
+        user_id=user_id,
+        actor_user_id=actor_user_id,
+        request_id=request_id,
+        source_hash=source_hash,
+        created_at=created_at,
+    )
+    session.add(event)
+    session.add(AuditLog(
+        id=str(uuid4()),
+        company_id=company_id,
+        branch_id='',
+        actor_user_id=actor_user_id or 'ANONYMOUS',
+        action=f'account_{event_type.lower()}',
+        target_user_id=user_id,
+        created_at=created_at,
+    ))
+    enqueue_outbox(
+        session,
+        company_id=company_id,
+        branch_id='',
+        entity_type='account_security_event',
+        entity_id=event.id,
+        operation='UPSERT',
+        payload={
+            'id': event.id,
+            'companyId': str(company_id),
+            'branchId': '',
+            'industryProfile': industry_profile,
+            'eventType': event_type,
+            'userId': user_id,
+            'actorUserId': actor_user_id,
+            'requestId': request_id,
+            'sourceHash': source_hash,
+            'createdAt': created_at,
+        },
+        idempotency_key=f'account-security-event:{event.id}',
+    )
+
+def recovery_source_is_limited(
+    session: Session,
+    *,
+    company_id: int,
+    industry_profile: str,
+    source_hash: str,
+    event_type: str,
+    limit: int = RECOVERY_SOURCE_MAX_ATTEMPTS,
+) -> bool:
+    threshold = (
+        datetime.now(timezone.utc)
+        - timedelta(minutes=RECOVERY_SOURCE_WINDOW_MINUTES)
+    ).isoformat()
+    count = session.scalar(select(func.count(AccountSecurityEvent.id)).where(
+        AccountSecurityEvent.company_id == company_id,
+        AccountSecurityEvent.industry_profile == industry_profile,
+        AccountSecurityEvent.event_type == event_type,
+        AccountSecurityEvent.source_hash == source_hash,
+        AccountSecurityEvent.created_at >= threshold,
+    )) or 0
+    return int(count) >= limit
+
+def issue_recovery_codes(
+    session: Session,
+    *,
+    company_id: int,
+    account_type: str,
+    user_id: str,
+    created_by: str,
+    request_id: str = '',
+    expires_at: str = '',
+    industry_profile: str = 'SCHOOL_MANAGEMENT',
+) -> list[str]:
+    installation_id = get_installation_id(session)
+    codes: list[str] = []
+    for _ in range(RECOVERY_CODE_COUNT):
+        raw_code = secrets.token_hex(16).upper()
+        code = '-'.join(raw_code[index:index + 8] for index in range(0, 32, 8))
+        codes.append(code)
+        recovery = AccountRecoveryCode(
+            id=str(uuid4()),
+            company_id=company_id,
+            branch_id='',
+            industry_profile=industry_profile,
+            account_type=account_type,
+            user_id=user_id,
+            request_id=request_id,
+            code_hash=hash_recovery_code(code),
+            created_by=created_by,
+            installation_id=installation_id,
+            created_at=now_iso(),
+            expires_at=expires_at,
+            consumed_at='',
+            revoked_at='',
+            failed_attempts=0,
+        )
+        session.add(recovery)
+        enqueue_recovery_code(session, recovery)
+    return codes
+
+def issue_staff_recovery_code(
+    session: Session,
+    *,
+    company_id: int,
+    industry_profile: str,
+    user_id: str,
+    request_id: str,
+    created_by: str,
+    expires_at: str,
+) -> str:
+    installation_id = get_installation_id(session)
+    raw_code = secrets.token_hex(16).upper()
+    code = '-'.join(raw_code[index:index + 8] for index in range(0, 32, 8))
+    recovery = AccountRecoveryCode(
+        id=str(uuid4()),
+        company_id=company_id,
+        branch_id='',
+        industry_profile=industry_profile,
+        account_type='STAFF',
+        user_id=user_id,
+        request_id=request_id,
+        code_hash=hash_recovery_code(code),
+        created_by=created_by,
+        installation_id=installation_id,
+        created_at=now_iso(),
+        expires_at=expires_at,
+        consumed_at='',
+        revoked_at='',
+        failed_attempts=0,
+    )
+    session.add(recovery)
+    enqueue_recovery_code(session, recovery)
+    return code
+
+def invalidate_owner_sessions(owner_id: int) -> None:
+    for token, session_owner_id in list(owner_sessions.items()):
+        if session_owner_id == owner_id:
+            owner_sessions.pop(token, None)
+
+def invalidate_school_user_sessions(user_id: str) -> None:
+    for token, session_user_id in list(school_user_sessions.items()):
+        if session_user_id == user_id:
+            school_user_sessions.pop(token, None)
+
 def enqueue_outbox(session: Session, *, company_id: int, branch_id: str, entity_type: str, entity_id: str, operation: str, payload: dict, idempotency_key: str) -> None:
     existing = session.scalar(select(SyncOutboxModel.id).where(SyncOutboxModel.idempotency_key == idempotency_key))
     if existing is None:
@@ -5443,6 +6275,120 @@ def enqueue_outbox(session: Session, *, company_id: int, branch_id: str, entity_
             payload_json=json.dumps(payload, default=str), idempotency_key=idempotency_key,
             status='PENDING', created_at=now_iso(),
         ))
+
+def enqueue_school_credential(
+    session: Session,
+    *,
+    company_id: int,
+    account_type: str,
+    account_id: str,
+    branch_id: str,
+    role: str,
+    password_hash: str,
+    password_version: int,
+    active: bool,
+    active_version: int,
+) -> None:
+    company = session.get(Company, company_id)
+    if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+        return
+    updated_at = now_iso()
+    payload = {
+        'accountType': account_type,
+        'accountId': account_id,
+        'branchId': branch_id,
+        'role': role,
+        'passwordHash': password_hash,
+        'passwordVersion': password_version,
+        'active': active,
+        'activeVersion': active_version,
+        'originInstallationId': get_installation_id(session),
+        'updatedAt': updated_at,
+    }
+    enqueue_outbox(
+        session,
+        company_id=company_id,
+        branch_id='',
+        entity_type='school_account_credentials',
+        entity_id=account_id,
+        operation='UPSERT',
+        payload=payload,
+        idempotency_key=f'credential:{account_type}:{account_id}:{password_version}:{active_version}:{updated_at}',
+    )
+
+def enqueue_recovery_request(session: Session, recovery: PasswordRecoveryRequest) -> None:
+    payload = {
+        'id': recovery.id,
+        'companyId': str(recovery.company_id),
+        'branchId': recovery.branch_id,
+        'industryProfile': recovery.industry_profile,
+        'userId': recovery.user_id,
+        'status': recovery.status,
+        'requestedAt': recovery.requested_at,
+        'expiresAt': recovery.expires_at,
+        'installationId': recovery.installation_id,
+        'approvedBy': recovery.approved_by,
+        'approvedAt': recovery.approved_at,
+        'rejectedBy': recovery.rejected_by,
+        'rejectedAt': recovery.rejected_at,
+        'failedAttempts': recovery.failed_attempts,
+    }
+    enqueue_outbox(
+        session,
+        company_id=recovery.company_id,
+        branch_id='',
+        entity_type='password_recovery_request',
+        entity_id=recovery.id,
+        operation='UPSERT',
+        payload=payload,
+        idempotency_key=f'recovery-request:{recovery.id}:{recovery.status}:{recovery.approved_at}:{recovery.rejected_at}:{recovery.failed_attempts}',
+    )
+
+def enqueue_recovery_code(session: Session, recovery: AccountRecoveryCode) -> None:
+    payload = {
+        'id': recovery.id,
+        'companyId': str(recovery.company_id),
+        'branchId': recovery.branch_id,
+        'industryProfile': recovery.industry_profile,
+        'accountType': recovery.account_type,
+        'userId': recovery.user_id,
+        'requestId': recovery.request_id,
+        'codeHash': recovery.code_hash,
+        'createdBy': recovery.created_by,
+        'installationId': recovery.installation_id,
+        'createdAt': recovery.created_at,
+        'expiresAt': recovery.expires_at or None,
+        'consumedAt': recovery.consumed_at or None,
+        'revokedAt': recovery.revoked_at or None,
+        'failedAttempts': recovery.failed_attempts,
+    }
+    enqueue_outbox(
+        session,
+        company_id=recovery.company_id,
+        branch_id='',
+        entity_type='account_recovery_code',
+        entity_id=recovery.id,
+        operation='UPSERT',
+        payload=payload,
+        idempotency_key=f'recovery-code:{recovery.id}:{recovery.consumed_at}:{recovery.revoked_at}:{recovery.failed_attempts}',
+    )
+
+def revoke_account_recovery_codes(
+    session: Session,
+    statement,
+    revoked_at: str,
+) -> None:
+    for recovery in session.scalars(statement).all():
+        recovery.revoked_at = revoked_at
+        enqueue_recovery_code(session, recovery)
+
+def invalidate_account_recovery_requests(
+    session: Session,
+    statement,
+) -> None:
+    for recovery_request in session.scalars(statement).all():
+        recovery_request.status = 'INVALIDATED'
+        enqueue_recovery_request(session, recovery_request)
 
 def record_stock_movement(session: Session, *, product: ProductCatalogItem, actor_user_id: str, movement_type: str, quantity: float, source_reference: str = '') -> StockMovementModel:
     previous = float(product.stock) - float(quantity)
@@ -5559,5 +6505,245 @@ def require_hq(request: Request, allow_initial_setup: bool = False) -> None:
             if owner is None or not owner.password_hash:
                 return
     raise HTTPException(403, 'Owner authentication is required to access Company Setup')
+
+def require_authenticated_owner(request: Request) -> int:
+    token = request.headers.get('x-owner-session', '').strip()
+    owner_id = owner_sessions.get(token)
+    if not token or owner_id is None:
+        raise HTTPException(401, 'Authenticated owner is required')
+    with Session(engine) as session:
+        owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1))
+        if owner is None or not owner.password_hash:
+            owner_sessions.pop(token, None)
+            raise HTTPException(401, 'Owner session is no longer valid')
+        return owner.id
+
+def current_industry_profile(session: Session, company_id: int) -> str:
+    company = session.get(Company, company_id)
+    return company.industry_profile if company and company.industry_profile else ''
+
+def complete_recovery_password(
+    request: Request,
+    *,
+    code: str,
+    password: str,
+    account_type: str,
+) -> dict:
+    if len(password) < 8 or len(password) > 1024:
+        raise HTTPException(422, 'Password must be between 8 and 1024 characters')
+    normalized_code = normalize_recovery_code(code)
+    code_has_valid_format = bool(re.fullmatch(r'[A-F0-9]{32}', normalized_code))
+
+    source_hash = recovery_source_hash(request)
+    event_type = (
+        'OWNER_RECOVERY_CODE_ATTEMPT'
+        if account_type == 'OWNER'
+        else 'STAFF_RECOVERY_CODE_ATTEMPT'
+    )
+    now = now_iso()
+    user_id = ''
+    owner_id: int | None = None
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None:
+            raise HTTPException(400, 'Recovery code is invalid or expired')
+        industry = current_industry_profile(session, company.id)
+        owner = None
+        if account_type == 'OWNER':
+            owner = session.scalar(select(Owner).where(Owner.company_id == company.id).order_by(Owner.id))
+            if owner is not None:
+                owner_id = owner.id
+                user_id = str(owner.id)
+        if recovery_source_is_limited(
+            session,
+            company_id=company.id,
+            industry_profile=industry,
+            source_hash=source_hash,
+            event_type=event_type,
+        ):
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type=f'{event_type}_RATE_LIMITED',
+                source_hash=source_hash,
+            )
+            session.commit()
+            raise HTTPException(429, 'Too many recovery attempts. Try again later.')
+
+        record_account_security_event(
+            session,
+            company_id=company.id,
+            industry_profile=industry,
+            event_type=event_type,
+            source_hash=source_hash,
+        )
+        if not code_has_valid_format:
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type=f'{event_type}_REJECTED',
+                source_hash=source_hash,
+            )
+            session.commit()
+            raise HTTPException(400, 'Recovery code is invalid or expired')
+
+        recovery = session.scalar(
+            select(AccountRecoveryCode)
+            .where(
+                AccountRecoveryCode.company_id == company.id,
+                AccountRecoveryCode.industry_profile == industry,
+                AccountRecoveryCode.branch_id == '',
+                AccountRecoveryCode.account_type == account_type,
+                AccountRecoveryCode.code_hash == hash_recovery_code(normalized_code),
+            )
+            .with_for_update()
+        )
+        installation_id = get_installation_id(session)
+        valid = bool(
+            recovery
+            and recovery.consumed_at == ''
+            and recovery.revoked_at == ''
+            and recovery.failed_attempts < RECOVERY_CODE_MAX_FAILURES
+            and (not recovery.expires_at or recovery.expires_at > now)
+            and recovery.installation_id == installation_id
+        )
+        if valid and recovery:
+            user_id = recovery.user_id
+
+        user = None
+        if valid and recovery and account_type == 'OWNER':
+            try:
+                owner_id = int(recovery.user_id)
+            except ValueError:
+                owner_id = None
+            owner = session.scalar(select(Owner).where(
+                Owner.id == owner_id,
+                Owner.company_id == company.id,
+            )) if owner_id is not None else None
+            valid = owner is not None and bool(owner.password_hash)
+        elif valid and recovery and account_type == 'STAFF':
+            user = session.scalar(select(UserAccount).where(
+                UserAccount.id == recovery.user_id,
+                UserAccount.company_id == company.id,
+                UserAccount.branch_id == '',
+                UserAccount.role.in_(SCHOOL_USER_ROLES),
+            ))
+            valid = user is not None and user.active
+        else:
+            valid = False
+
+        if not valid or recovery is None:
+            if recovery is not None:
+                recovery.failed_attempts += 1
+                if recovery.failed_attempts >= RECOVERY_CODE_MAX_FAILURES:
+                    recovery.revoked_at = now
+                if account_type == 'STAFF' and recovery.request_id:
+                    recovery_request = session.get(PasswordRecoveryRequest, recovery.request_id)
+                    if recovery_request is not None:
+                        recovery_request.failed_attempts += 1
+                        enqueue_recovery_request(session, recovery_request)
+                enqueue_recovery_code(session, recovery)
+            record_account_security_event(
+                session,
+                company_id=company.id,
+                industry_profile=industry,
+                event_type=f'{event_type}_REJECTED',
+                user_id=user_id,
+                request_id=recovery.request_id if recovery else '',
+                source_hash=source_hash,
+            )
+            session.commit()
+            raise HTTPException(400, 'Recovery code is invalid or expired')
+
+        consumed = session.execute(update(AccountRecoveryCode).where(
+            AccountRecoveryCode.id == recovery.id,
+            AccountRecoveryCode.company_id == company.id,
+            AccountRecoveryCode.industry_profile == industry,
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+            AccountRecoveryCode.failed_attempts < RECOVERY_CODE_MAX_FAILURES,
+            or_(AccountRecoveryCode.expires_at == '', AccountRecoveryCode.expires_at > now),
+            AccountRecoveryCode.installation_id == installation_id,
+        ).values(consumed_at=now))
+        if consumed.rowcount != 1:
+            session.rollback()
+            raise HTTPException(400, 'Recovery code is invalid or expired')
+        recovery.consumed_at = now
+        enqueue_recovery_code(session, recovery)
+
+        if account_type == 'OWNER' and owner is not None:
+            owner.password_hash = hash_password(password)
+            owner.password_version = (owner.password_version or 0) + 1
+            enqueue_school_credential(
+                session,
+                company_id=company.id,
+                account_type='OWNER',
+                account_id=str(owner.id),
+                branch_id='',
+                role='OWNER',
+                password_hash=owner.password_hash,
+                password_version=owner.password_version,
+                active=True,
+                active_version=1,
+            )
+        elif user is not None:
+            user.password_hash = hash_password(password)
+            user.password_version = (user.password_version or 0) + 1
+            enqueue_school_credential(
+                session,
+                company_id=company.id,
+                account_type='STAFF',
+                account_id=user.id,
+                branch_id='',
+                role=user.role,
+                password_hash=user.password_hash,
+                password_version=user.password_version,
+                active=user.active,
+                active_version=user.active_version or 1,
+            )
+        revoke_account_recovery_codes(session, select(AccountRecoveryCode).where(
+            AccountRecoveryCode.company_id == company.id,
+            AccountRecoveryCode.industry_profile == industry,
+            AccountRecoveryCode.account_type == account_type,
+            AccountRecoveryCode.user_id == user_id,
+            AccountRecoveryCode.id != recovery.id,
+            AccountRecoveryCode.consumed_at == '',
+            AccountRecoveryCode.revoked_at == '',
+        ), now)
+        invalidate_account_recovery_requests(session, select(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.company_id == company.id,
+            PasswordRecoveryRequest.industry_profile == industry,
+            PasswordRecoveryRequest.user_id == user_id,
+            PasswordRecoveryRequest.id != recovery.request_id,
+            PasswordRecoveryRequest.status.in_(['PENDING', 'APPROVED']),
+        ))
+        if account_type == 'STAFF' and recovery.request_id:
+            recovery_request = session.scalar(select(PasswordRecoveryRequest).where(
+                PasswordRecoveryRequest.id == recovery.request_id,
+                PasswordRecoveryRequest.company_id == company.id,
+                PasswordRecoveryRequest.status == 'APPROVED',
+            ))
+            if recovery_request is not None:
+                recovery_request.status = 'CONSUMED'
+                enqueue_recovery_request(session, recovery_request)
+        record_account_security_event(
+            session,
+            company_id=company.id,
+            industry_profile=industry,
+            event_type=f'{account_type}_PASSWORD_RECOVERY_COMPLETED',
+            user_id=user_id,
+            actor_user_id=user_id,
+            request_id=recovery.request_id,
+            source_hash=source_hash,
+        )
+        session.commit()
+
+    if account_type == 'OWNER' and owner_id is not None:
+        invalidate_owner_sessions(owner_id)
+    elif user_id:
+        invalidate_school_user_sessions(user_id)
+    return {'message': 'Password updated. Sign in with your new password.'}
 
 

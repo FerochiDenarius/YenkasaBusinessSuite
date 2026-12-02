@@ -42,3 +42,5 @@ __pycache__/
 # Operating system metadata
 .DS_Store
 ._*
+
+apps/desktop/release-*/

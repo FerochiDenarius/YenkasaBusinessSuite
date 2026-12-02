@@ -105,6 +105,20 @@ export interface SchoolUserActivity {
   action: string;
   createdAt: string;
 }
+export interface SchoolPasswordRecoveryRequest {
+  id: string;
+  userId: string;
+  fullName: string;
+  username: string;
+  role: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED' | 'CONSUMED';
+  requestedAt: string;
+  expiresAt: string;
+}
+export interface AccountSecurityEventSummary {
+  eventType: string;
+  createdAt: string;
+}
 export type SchoolUserDraft = Omit<
   SchoolUserAccount,
   'id' | 'branchId' | 'lastLogin' | 'createdAt' | 'permissions'
@@ -333,6 +347,16 @@ export const schoolAuthApi = {
       method: 'POST',
       headers: schoolUserHeaders(session),
     }),
+  requestPasswordRecovery: (identifier: string) =>
+    request<{ message: string }>('/api/school/auth/password-recovery/request', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    }),
+  resetPasswordWithRecoveryCode: (code: string, password: string) =>
+    request<{ message: string }>('/api/school/auth/password-recovery/reset', {
+      method: 'POST',
+      body: JSON.stringify({ code, password }),
+    }),
   activationStatus: (session: SchoolActivationSession) =>
     request<SchoolDeviceStatus>('/api/school/device-activation/status', {
       headers: schoolActivationHeaders(session),
@@ -387,6 +411,21 @@ export const schoolUsersApi = {
     request<SchoolUserActivity[]>('/api/school/users/activity', {
       headers: schoolAccountHeaders(),
     }),
+  recoveryRequests: () =>
+    request<SchoolPasswordRecoveryRequest[]>(
+      '/api/school/users/recovery-requests',
+      { headers: schoolAccountHeaders() },
+    ),
+  approveRecoveryRequest: (id: string) =>
+    request<{ requestId: string; recoveryCode: string; expiresAt: string }>(
+      `/api/school/users/recovery-requests/${encodeURIComponent(id)}/approve`,
+      { method: 'POST', headers: schoolAccountHeaders() },
+    ),
+  rejectRecoveryRequest: (id: string) =>
+    request<{ requestId: string; status: string }>(
+      `/api/school/users/recovery-requests/${encodeURIComponent(id)}/reject`,
+      { method: 'POST', headers: schoolAccountHeaders() },
+    ),
   resetPassword: (id: string, password: string) =>
     request<SchoolUserAccount>(
       `/api/school/users/${encodeURIComponent(id)}/reset-password`,
@@ -456,7 +495,12 @@ export const ownerApi = {
     recoveryPhone: string;
     recoveryEmail: string;
   }) =>
-    request<OwnerSecurity & { ownerSession?: OwnerSession }>(
+    request<
+      OwnerSecurity & {
+        ownerSession?: OwnerSession;
+        recoveryCodes?: string[];
+      }
+    >(
       '/api/owner/security',
       {
         method: 'PUT',
@@ -464,6 +508,30 @@ export const ownerApi = {
         body: JSON.stringify(security),
       },
     ),
+  recoveryCodeStatus: () =>
+    request<{ remainingCount: number; lastGeneratedAt: string }>(
+      '/api/owner/security/recovery-codes',
+      { headers: ownerHeaders() },
+    ),
+  generateRecoveryCodes: (revokeExisting = false) =>
+    request<{ codes: string[]; remainingCount: number; generatedAt: string }>(
+      '/api/owner/security/recovery-codes',
+      {
+        method: 'POST',
+        headers: ownerHeaders(),
+        body: JSON.stringify({ revokeExisting }),
+      },
+    ),
+  recoveryEvents: () =>
+    request<AccountSecurityEventSummary[]>(
+      '/api/owner/security/recovery-events',
+      { headers: ownerHeaders() },
+    ),
+  recoverPassword: (code: string, password: string) =>
+    request<{ message: string }>('/api/owner/auth/recover', {
+      method: 'POST',
+      body: JSON.stringify({ code, password }),
+    }),
   activity: () =>
     request<OwnerActivity[]>('/api/owner/activity', {
       headers: ownerHeaders(),
