@@ -4,6 +4,7 @@ import random
 import sqlite3
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,17 @@ class EventQueue:
             )""")
             db.execute("create index if not exists telemetry_outbox_ready_idx on telemetry_outbox(status, next_retry_at)")
 
-    def _connect(self): return sqlite3.connect(self.path)
+    @contextmanager
+    def _connect(self):
+        db = sqlite3.connect(self.path)
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def enqueue(self, event_type: str, payload: dict[str, Any], event_id: str | None = None) -> str:
         event_id = event_id or str(uuid.uuid4())

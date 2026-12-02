@@ -28,9 +28,12 @@ export function SchoolFeedbackPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const filteredReports = useMemo(() => reports.filter((report) => statusFilter === 'ALL' || report.status === statusFilter), [reports, statusFilter]);
+  const reportCounts = useMemo(() => Object.fromEntries(['ALL','NEW','IN_PROGRESS','RESOLVED','CLOSED'].map((value) => [value, value === 'ALL' ? reports.length : reports.filter((report) => report.status === value).length])), [reports]);
   const connectionLabel = useMemo(() => {
     if (!status) return 'Checking Developer Console…';
     if (!status.configured) return 'Developer Console configuration required';
@@ -112,7 +115,8 @@ export function SchoolFeedbackPage() {
           <label>Subject<input maxLength={160} value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))} placeholder="Briefly describe the issue" /></label>
           <label className="wide">Description<textarea maxLength={2000} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="What happened, what did you expect, and how can we reproduce it?" /><small>{form.description.length}/2,000</small></label>
         </div>
-        <div className="school-support-attachment"><Paperclip size={17} /><span>{attachment ? `${attachment.name} · ${Math.ceil(attachment.size / 1024)} KB` : 'Optional screenshot: PNG, JPEG or WebP, maximum 5 MB'}</span><button type="button" onClick={() => fileInput.current?.click()}>{attachment ? 'Replace' : 'Browse'}</button>{attachment && <><button className="remove" type="button" aria-label="Remove screenshot" onClick={() => setAttachment(null)}><X size={15} /></button><img src={attachment.preview} alt="Screenshot preview" /></>}<input hidden ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void chooseAttachment(event.target.files?.[0])} /></div>
+        <div className="school-support-attachment" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void chooseAttachment(event.dataTransfer.files?.[0]); }}><Paperclip size={17} /><span>{attachment ? `${attachment.name} · ${Math.ceil(attachment.size / 1024)} KB` : 'Optional screenshot: PNG, JPEG or WebP, maximum 5 MB'}</span><button type="button" onClick={() => fileInput.current?.click()}>{attachment ? 'Replace' : 'Browse'}</button>{attachment && <><button className="remove" type="button" aria-label="Remove screenshot" onClick={() => setAttachment(null)}><X size={15} /></button><img src={attachment.preview} alt="Screenshot preview" /></>}<input hidden ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void chooseAttachment(event.target.files?.[0])} /></div>
+                {status?.reportInformation && <div className="school-support-report-info"><strong>Report Information (Automatically Included)</strong><dl><div><dt>School</dt><dd>{status.reportInformation.organizationName}</dd></div><div><dt>Industry</dt><dd>{status.reportInformation.industry}</dd></div><div><dt>Installation</dt><dd>{status.reportInformation.installationId}</dd></div><div><dt>Device</dt><dd>{status.reportInformation.deviceName}</dd></div><div><dt>Operating System</dt><dd>{status.reportInformation.operatingSystem}</dd></div><div><dt>Application Version</dt><dd>{status.reportInformation.applicationVersion}</dd></div><div><dt>Signed-in User</dt><dd>{status.reportInformation.userName} ({status.reportInformation.userRole})</dd></div></dl></div>}
         <div className="school-support-privacy"><ShieldCheck size={19} /><span><strong>Privacy protected</strong>No student records, fees, attendance, examination results, passwords or database credentials are sent. Only this report and sanitized application/device diagnostics are included.</span></div>
         {error && <p className="school-support-error"><AlertTriangle size={15} /> {error}</p>}
         {notice && <p className="school-support-notice">{notice}</p>}
@@ -120,8 +124,8 @@ export function SchoolFeedbackPage() {
       </section>
 
       <section className="school-support-card school-support-history">
-        <h2>My reports</h2><p>Reports for this signed-in school owner and this installation.</p>
-        {loading ? <div className="school-support-empty">Loading reports…</div> : reports.length === 0 ? <div className="school-support-empty">No reports have been delivered from this workspace yet.</div> : <div className="school-support-report-list">{reports.map((report) => <button type="button" key={report.id} onClick={() => setSelected(report)}><span><b>{report.title}</b><small>{report.reference} · {new Date(report.submittedAt).toLocaleString()}</small></span><em>{label(report.status)}</em></button>)}</div>}
+        <h2>My Feedback</h2><p>View submitted reports and responses from the Yenkasa team.</p><div className="school-support-filters">{['ALL','NEW','IN_PROGRESS','RESOLVED','CLOSED'].map((value) => <button type="button" className={statusFilter===value?'active':''} onClick={()=>setStatusFilter(value)} key={value}>{label(value)} ({reportCounts[value]??0})</button>)}</div>
+        {loading ? <div className="school-support-empty">Loading reports…</div> : filteredReports.length === 0 ? <div className="school-support-empty">No reports match this status.</div> : <div className="school-support-report-list">{filteredReports.map((report) => <button type="button" key={report.id} onClick={() => setSelected(report)}><span><b>{report.title}</b><small>{report.reference} · {new Date(report.submittedAt).toLocaleString()}</small></span><em>{label(report.status)}</em></button>)}</div>}
       </section>
     </div>
 

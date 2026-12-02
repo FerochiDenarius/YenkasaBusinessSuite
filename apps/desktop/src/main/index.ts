@@ -285,11 +285,13 @@ async function startLocalApi(): Promise<void> {
   const servicePath = isPackaged
     ? join(process.resourcesPath, 'local-api')
     : join(__dirname, '../../../..', 'services/local-api');
-  const developmentPython = join(servicePath, '.venv', 'bin', 'python');
+  const developmentPython = join(servicePath, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const python = isPackaged
     ? join(servicePath, process.platform === 'win32' ? 'local-api.exe' : 'local-api')
     : (process.env.PYTHON ??
-      (existsSync(developmentPython) ? developmentPython : 'python3'));
+  (existsSync(developmentPython)
+  ? developmentPython
+  : (process.platform === 'win32' ? 'python' : 'python3')));
   const args = isPackaged
     ? []
     : [
@@ -418,7 +420,7 @@ async function restartLocalApi(): Promise<void> {
   await waitForLocalApiReady();
 }
 
-async function waitForLocalApiReady(timeoutMs = 15_000): Promise<void> {
+async function waitForLocalApiReady(timeoutMs = 60_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError: unknown;
 
@@ -545,7 +547,8 @@ for (const directory of ['.', ...industryPackageCatalog.map(item => `organizatio
   const inspected = JSON.parse(execFileSync(executable, args, { encoding: 'utf8', timeout: 30000 })) as { industryId: string | null; backupPath: string | null };
   if (inspected.industryId && inspected.backupPath) {
     const workspace = workspaces.adopt(inspected.industryId, directory, inspected.backupPath);
-    if (!workspaces.active()) workspaces.activate(workspace);
+    // Preserve the legacy database without making it the suite-wide default.
+    void workspace;
   }
 }
 const activeWorkspace = workspaces.active();
@@ -578,7 +581,7 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     process.env.LOCAL_API_PORT = String(localApiPort);
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('The application window is unavailable.');
-    if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'));
+    if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     else await window.webContents.reload();
     return true;
   } catch (error) {
@@ -595,7 +598,7 @@ app.whenReady().then(async () => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
       { label: 'Workspaces', submenu: [
-        { label: 'Choose industry…', accelerator: 'CmdOrCtrl+Shift+I', click: () => {
+        { label: 'Choose industry...', accelerator: 'CmdOrCtrl+Shift+I', click: () => {
           const window = BrowserWindow.getAllWindows()[0];
           if (window) void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { chooseWorkspace: '1' } });
         } },

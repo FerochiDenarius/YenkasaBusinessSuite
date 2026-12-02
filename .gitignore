@@ -17,3 +17,28 @@ coverage/
 .idea/
 .vscode/
 *.log
+
+# Python generated files
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.venv-build/
+.pytest-tmp-*/
+
+# Local source backups
+*.backup-*
+*.bak
+
+# Local credentials
+.env
+.env.*
+!.env.example
+
+# Local validation screenshots
+/admissions-current.png
+/admissions-page.png
+
+# Operating system metadata
+.DS_Store
+._*

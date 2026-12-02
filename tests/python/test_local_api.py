@@ -1261,3 +1261,406 @@ def test_school_record_endpoints_enforce_module_permissions_for_staff_roles():
     assert client.get('/api/school/records/fees', headers=teacher_headers).status_code == 403
     assert client.get('/api/school/records/attendance', headers=accountant_headers).status_code == 403
     assert client.post('/api/school/records/fees', headers=teacher_headers, json={'data': {'studentNumber': 'X', 'feeName': 'Test', 'amount': 1}}).status_code == 403
+
+def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe(isolated_school_engine):
+    from uuid import uuid4
+    from app.main import AuditLog, Company, SchoolRecord, UserAccount, verify_password
+
+    with Session(engine) as session:
+        company = Company(
+            id=1, registered_name='User Validation School', trading_name='User Validation School',
+            category='Education', email='school@example.test', phone='+233200000000',
+            country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra',
+            brand_color='#0B2D6B', industry_profile='SCHOOL_MANAGEMENT',
+        )
+        session.add(company)
+        session.commit()
+
+    client = TestClient(app)
+    owner = owner_headers(client)
+    owner_session = owner['X-Owner-Session']
+    restored_owner = client.get(
+        '/api/owner/auth/session',
+        headers={'X-Owner-Session': owner_session},
+    )
+    assert restored_owner.status_code == 200
+    assert restored_owner.json()['token'] == owner_session
+    payload = {
+        'fullName': 'Validation Teacher',
+        'username': 'Validation.Teacher',
+        'email': 'teacher@example.test',
+        'phone': '+233200000001',
+        'role': 'TEACHER',
+        'staffId': 'ST-001',
+        'position': 'Class Teacher',
+        'department': 'Teaching',
+        'password': 'TeacherPass123',
+        'active': True,
+    }
+
+    assert client.post('/api/school/users', json=payload).status_code == 401
+    created = client.post('/api/school/users', headers=owner, json=payload)
+    assert created.status_code == 200, created.text
+    account = created.json()
+    assert account['branchId'] == ''
+    assert account['username'] == 'validation.teacher'
+    assert account['role'] == 'TEACHER'
+    assert 'password' not in account and 'passwordHash' not in account
+    assert 'TeacherPass123' not in created.text
+
+    duplicate = client.post('/api/school/users', headers=owner, json={**payload, 'username': 'VALIDATION.TEACHER'})
+    assert duplicate.status_code == 409
+    invalid_role = client.post('/api/school/users', headers=owner, json={**payload, 'username': 'other.teacher', 'role': 'BRANCH_MANAGER'})
+    assert invalid_role.status_code == 422
+    invalid_email = client.post('/api/school/users', headers=owner, json={**payload, 'username': 'other.teacher', 'email': 'not-an-email'})
+    assert invalid_email.status_code == 422
+
+    listing = client.get('/api/school/users', headers=owner)
+    assert listing.status_code == 200
+    assert [row['id'] for row in listing.json()] == [account['id']]
+    individual = client.get(f"/api/school/users/{account['id']}", headers=owner)
+    assert individual.status_code == 200
+    assert individual.json()['staffId'] == 'ST-001'
+
+    login = client.post('/api/school/auth/login', json={
+        'username': 'validation.teacher',
+        'password': 'TeacherPass123',
+    })
+    assert login.status_code == 200
+    school_session = login.json()
+    assert school_session['token']
+    activation_headers = {'X-School-User-Session': school_session['token']}
+    assert client.get('/api/school/device-activation/status', headers=activation_headers).status_code == 200
+    assert client.get('/api/school/device-activation/status', headers={'X-User-Id': account['id']}).status_code == 401
+    assert client.get('/api/school/records/fees', headers=activation_headers).status_code == 403
+    denied_admin = client.post('/api/school/users', headers=activation_headers, json={
+        **payload, 'username': 'teacher.cannot.admin',
+    })
+    assert denied_admin.status_code == 403
+
+    promoted = client.patch(f"/api/school/users/{account['id']}", headers=owner, json={'role': 'HEADMASTER'})
+    assert promoted.status_code == 200
+    headmaster_login = client.post('/api/school/auth/login', json={
+        'username': 'validation.teacher', 'password': 'TeacherPass123',
+    })
+    assert headmaster_login.status_code == 200
+    headmaster_headers = {'X-School-User-Session': headmaster_login.json()['token']}
+    assert client.get('/api/school/records/fees', headers=headmaster_headers).status_code == 409
+    admin_created = client.post('/api/school/users', headers=headmaster_headers, json={
+        **payload, 'username': 'created.by.headmaster',
+    })
+    assert admin_created.status_code == 200, admin_created.text
+    for role, username in (
+        ('SCHOOL_ADMINISTRATOR', 'school.administrator'),
+        ('CASHIER', 'school.cashier'),
+        ('ACCOUNTANT', 'school.accountant'),
+        ('ADMISSIONS_OFFICER', 'school.admissions'),
+    ):
+        created_role = client.post('/api/school/users', headers=headmaster_headers, json={
+            **payload, 'username': username, 'role': role,
+        })
+        assert created_role.status_code == 200, created_role.text
+        role_login = client.post('/api/school/auth/login', json={
+            'username': username, 'password': payload['password'],
+        })
+        assert role_login.status_code == 200
+        permissions = role_login.json()['permissions']
+        if role == 'CASHIER':
+            assert 'school_fees_create' in permissions
+        elif role == 'ACCOUNTANT':
+            assert 'school_fees_create' in permissions
+        elif role == 'ADMISSIONS_OFFICER':
+            assert 'admissions_create' in permissions
+
+    activity = client.get('/api/school/users/activity', headers=headmaster_headers)
+    assert activity.status_code == 200
+    assert any(event['action'] == 'school_user_created' for event in activity.json())
+
+    deactivated = client.patch(f"/api/school/users/{account['id']}", headers=owner, json={'active': False})
+    assert deactivated.status_code == 200
+    assert deactivated.json()['active'] is False
+    assert client.get('/api/school/device-activation/status', headers=activation_headers).status_code == 401
+    assert client.post('/api/school/auth/login', json={
+        'username': 'validation.teacher',
+        'password': 'TeacherPass123',
+    }).status_code == 401
+    reset = client.post(
+        f"/api/school/users/{account['id']}/reset-password",
+        headers=owner,
+        json={'password': 'ReplacementPass123'},
+    )
+    assert reset.status_code == 200
+    assert 'ReplacementPass123' not in reset.text
+    assert client.patch(f"/api/school/users/{account['id']}", headers=owner, json={'active': True}).status_code == 200
+    assert client.post('/api/school/auth/login', json={
+        'username': 'validation.teacher',
+        'password': 'TeacherPass123',
+    }).status_code == 401
+    replacement_login = client.post('/api/school/auth/login', json={
+        'username': 'validation.teacher',
+        'password': 'ReplacementPass123',
+    })
+    assert replacement_login.status_code == 200
+    replacement_headers = {'X-School-User-Session': replacement_login.json()['token']}
+    assert client.post('/api/school/auth/logout', headers=replacement_headers).status_code == 200
+    assert client.get('/api/school/device-activation/status', headers=replacement_headers).status_code == 401
+
+    with Session(engine) as session:
+        stored = session.get(UserAccount, account['id'])
+        assert stored is not None
+        assert stored.branch_id == ''
+        assert stored.password_hash != 'ReplacementPass123'
+        assert verify_password('ReplacementPass123', stored.password_hash)
+        actions = {
+            entry.action
+            for entry in session.query(AuditLog).filter(AuditLog.target_user_id == account['id']).all()
+        }
+        assert {'school_user_created', 'school_user_role_changed', 'school_user_deactivated', 'school_user_activated', 'school_user_password_reset'}.issubset(actions)
+        foreign = UserAccount(
+            id=str(uuid4()), company_id=2, branch_id='', username='foreign.teacher',
+            full_name='Foreign Teacher', role='TEACHER', password_hash='unused', active=True,
+        )
+        session.add(foreign)
+        session.commit()
+        foreign_id = foreign.id
+
+    assert client.get(f'/api/school/users/{foreign_id}', headers=owner).status_code == 404
+
+    staff_record_id = str(uuid4())
+    with Session(engine) as session:
+        session.add(SchoolRecord(
+            id=staff_record_id, company_id=1, resource='teachers', record_key='ST-002',
+            data_json='{"fullName":"Linked Teacher"}', active=True,
+        ))
+        session.commit()
+    linked = client.post('/api/school/users', headers=owner, json={
+        **payload, 'username': 'linked.teacher', 'staffRecordId': staff_record_id,
+    })
+    assert linked.status_code == 200, linked.text
+    duplicate_link = client.post('/api/school/users', headers=owner, json={
+        **payload, 'username': 'another.teacher', 'staffRecordId': staff_record_id,
+    })
+    assert duplicate_link.status_code == 409
+    assert client.post('/api/owner/logout', headers=owner).status_code == 200
+    assert client.get('/api/owner/auth/session', headers=owner).status_code in (401, 403)
+
+def test_school_role_permissions_are_school_scoped_audited_and_escalation_safe(isolated_school_engine):
+    from app.main import AuditLog, Company, RoleDefinition
+
+    with Session(engine) as session:
+        session.add(Company(
+            id=1, registered_name='Permission School', trading_name='Permission School',
+            category='Education', email='permissions@example.test', phone='+233200000000',
+            country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra',
+            brand_color='#0B2D6B', industry_profile='SCHOOL_MANAGEMENT',
+        ))
+        session.add(RoleDefinition(
+            id='TEACHER', company_id=1, name='Teacher', description='Legacy permissions',
+            permissions_json='["students_view", "students_manage"]', system=True,
+        ))
+        session.commit()
+
+    client = TestClient(app)
+    assert client.get('/api/school/roles').status_code == 401
+    owner = owner_headers(client)
+    roles = client.get('/api/school/roles', headers=owner)
+    assert roles.status_code == 200
+    teacher = next(role for role in roles.json() if role['id'] == 'TEACHER')
+    assert {'students_view', 'students_create', 'students_edit', 'students_delete'}.issubset(
+        teacher['permissions']
+    )
+    assert client.put(
+        '/api/school/roles/SCHOOL_OWNER/permissions',
+        headers=owner,
+        json={'permissions': []},
+    ).status_code == 403
+
+    updated_headmaster = client.put(
+        '/api/school/roles/HEADMASTER/permissions',
+        headers=owner,
+        json={'permissions': ['school_roles_manage', 'students_view']},
+    )
+    assert updated_headmaster.status_code == 200, updated_headmaster.text
+    created = client.post('/api/school/users', headers=owner, json={
+        'fullName': 'Permission Admin', 'username': 'permission.admin',
+        'email': '', 'phone': '', 'role': 'HEADMASTER', 'password': 'AdminPass123',
+        'active': True,
+    })
+    assert created.status_code == 200, created.text
+    login = client.post('/api/school/auth/login', json={
+        'username': 'permission.admin', 'password': 'AdminPass123',
+    })
+    assert login.status_code == 200
+    staff_headers = {'X-School-User-Session': login.json()['token']}
+    escalation = client.put(
+        '/api/school/roles/TEACHER/permissions',
+        headers=staff_headers,
+        json={'permissions': ['students_view', 'school_financial_reports']},
+    )
+    assert escalation.status_code == 403
+
+    update = client.put(
+        '/api/school/roles/TEACHER/permissions',
+        headers=staff_headers,
+        json={'permissions': ['students_view']},
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()['permissions'] == ['students_view']
+    with Session(engine) as session:
+        assert session.query(AuditLog).filter(
+            AuditLog.action == 'school_role_permissions_updated',
+            AuditLog.target_user_id == 'TEACHER',
+        ).count() == 1
+
+def test_school_status_and_sync_are_authenticated_and_scoped_for_staff(
+    monkeypatch, isolated_school_engine
+):
+    from app.main import Company, UserAccount, hash_password
+
+    for key in ('SYNC_BACKEND_URL', 'DATABASE_URL', 'CLOUD_DATABASE_URL'):
+        monkeypatch.delenv(key, raising=False)
+    with Session(engine) as session:
+        session.add(Company(
+            id=1, registered_name='Sync School', trading_name='Sync School',
+            category='Education', email='sync@example.test', phone='+233200000000',
+            country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra',
+            brand_color='#0B2D6B', industry_profile='SCHOOL_MANAGEMENT',
+        ))
+        session.add(UserAccount(
+            id='sync-teacher', company_id=1, branch_id='', username='sync.teacher',
+            full_name='Sync Teacher', role='TEACHER',
+            password_hash=hash_password('SyncTeacherPass123'), active=True,
+            permissions_json='[]',
+        ))
+        session.commit()
+
+    client = TestClient(app)
+    setup_status = client.get('/api/school/setup/status')
+    assert setup_status.status_code == 200
+    assert setup_status.json() == {
+        'schoolConfigured': True,
+        'setupComplete': False,
+        'ownerRequired': False,
+    }
+    assert client.get('/api/school/sync/status').status_code == 401
+    assert client.post('/api/school/sync/run', json={}).status_code == 401
+
+    login = client.post('/api/school/auth/login', json={
+        'username': 'sync.teacher', 'password': 'SyncTeacherPass123',
+    })
+    assert login.status_code == 200
+    headers = {'X-School-User-Session': login.json()['token']}
+    status = client.get('/api/school/sync/status', headers=headers)
+    assert status.status_code == 200
+    result = client.post('/api/school/sync/run', headers=headers, json={})
+    assert result.status_code == 200
+    assert result.json()['syncState'] == 'CLOUD_NOT_CONFIGURED'
+
+
+def test_school_activation_is_installation_scoped_owner_staff_branchless_and_revocation_safe(
+    monkeypatch, isolated_school_engine
+):
+    from app.main import DeviceActivation
+
+    with Session(engine) as session:
+        session.add(Company(
+            id=1, registered_name='Activation School', trading_name='Activation School',
+            category='Education', email='activation@example.test', phone='+233200000000',
+            country='Ghana', address='Accra', currency='GHS', timezone='Africa/Accra',
+            brand_color='#0B2D6B', industry_profile='SCHOOL_MANAGEMENT',
+        ))
+        session.commit()
+
+    client = TestClient(app)
+    owner = owner_headers(client)
+    base_user = {
+        'fullName': 'Activation User', 'email': '', 'phone': '', 'staffId': '',
+        'position': '', 'department': '', 'password': 'ActivationPass123', 'active': True,
+    }
+    for username, role in (
+        ('activation.admin', 'SCHOOL_ADMINISTRATOR'),
+        ('activation.teacher', 'TEACHER'),
+    ):
+        created = client.post('/api/school/users', headers=owner, json={
+            **base_user, 'username': username, 'role': role,
+        })
+        assert created.status_code == 200, created.text
+
+    current_installation = {'value': 'owner-installation'}
+    remote_calls = []
+    monkeypatch.setattr(
+        'app.main.get_installation_id',
+        lambda _session: current_installation['value'],
+    )
+    monkeypatch.setattr(
+        'app.main.sync_installation_to_developer_console',
+        lambda company, branch, info: remote_calls.append((company.id, branch, info.installation_id)) or True,
+    )
+
+    # Owner activation uses the existing owner session contract and no branch.
+    owner_status = client.get('/api/school/device-activation/status', headers=owner)
+    assert owner_status.status_code == 200
+    assert owner_status.json()['dashboardAllowed'] is False
+    owner_activation = client.post('/api/school/device-activation', headers=owner, json={})
+    assert owner_activation.status_code == 200, owner_activation.text
+    assert owner_activation.json()['dashboardAllowed'] is True
+    assert owner_activation.json()['device']['branchId'] == ''
+
+    sessions = {}
+    for username in ('activation.admin', 'activation.teacher'):
+        login = client.post('/api/school/auth/login', json={
+            'username': username, 'password': 'ActivationPass123',
+        })
+        assert login.status_code == 200, login.text
+        sessions[username] = {'X-School-User-Session': login.json()['token']}
+        # A second user on the already activated school installation is not prompted again.
+        assert login.json()['deviceActivationRequired'] is False
+
+    # Each authorized account type can activate a new installation; branch remains optional.
+    current_installation['value'] = 'administrator-installation'
+    admin_activation = client.post('/api/school/device-activation', headers=sessions['activation.admin'], json={})
+    assert admin_activation.status_code == 200
+    assert admin_activation.json()['dashboardAllowed'] is True
+    current_installation['value'] = 'teacher-installation'
+    teacher_activation = client.post('/api/school/device-activation', headers=sessions['activation.teacher'], json={})
+    assert teacher_activation.status_code == 200
+    assert teacher_activation.json()['dashboardAllowed'] is True
+
+    # Repeating enrollment for the same school/installation updates the same local record.
+    duplicate = client.post('/api/school/device-activation', headers=sessions['activation.teacher'], json={})
+    assert duplicate.status_code == 200
+    with Session(engine) as session:
+        devices = session.query(DeviceActivation).order_by(DeviceActivation.installation_id).all()
+        assert len(devices) == 3
+        assert all(device.branch_id == '' for device in devices)
+        teacher_device_id = next(
+            device.id for device in devices if device.installation_id == 'teacher-installation'
+        )
+
+    # Missing authentication is rejected, and an administrator can revoke an installation.
+    assert client.post('/api/school/device-activation', json={}).status_code == 401
+    revoked = client.patch(
+        f'/api/school/devices/{teacher_device_id}/revoke',
+        headers=sessions['activation.admin'],
+    )
+    assert revoked.status_code == 200
+    revoked_status = client.get(
+        '/api/school/device-activation/status',
+        headers=sessions['activation.teacher'],
+    )
+    assert revoked_status.status_code == 200
+    assert revoked_status.json()['revoked'] is True
+    assert revoked_status.json()['dashboardAllowed'] is False
+    assert revoked_status.json()['authorizationReason'] == 'INSTALLATION_REVOKED'
+    assert client.post(
+        '/api/school/device-activation',
+        headers=sessions['activation.teacher'], json={},
+    ).status_code == 403
+
+    # Logout revokes only the user session; installation registration remains persisted.
+    assert client.post(
+        '/api/school/auth/logout', headers=sessions['activation.teacher']
+    ).status_code == 200
+    with Session(engine) as session:
+        assert session.query(DeviceActivation).count() == 3
+    assert all(branch is None for _, branch, _ in remote_calls)

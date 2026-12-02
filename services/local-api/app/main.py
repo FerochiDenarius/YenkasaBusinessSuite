@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func
+from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,7 +42,7 @@ BRANCH_ROLES = {
     'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER',
 }
 SCHOOL_SETUP_ROLES = {'BRANCH_MANAGER', 'SCHOOL_OWNER', 'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}
-SCHOOL_STAFF_ROLES = SCHOOL_SETUP_ROLES | {'TEACHER', 'ACCOUNTANT', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'}
+SCHOOL_STAFF_ROLES = SCHOOL_SETUP_ROLES | {'TEACHER', 'CASHIER', 'ACCOUNTANT', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER'}
 SALES_ROLES = {'BRANCH_MANAGER', 'SALES_OFFICER', 'SALES_CASHIER'}
 CASHIER_ROLES = {'BRANCH_MANAGER', 'CASHIER', 'SALES_CASHIER'}
 STOCK_ROLES = {'BRANCH_MANAGER', 'STOCK_MANAGER'}
@@ -94,6 +94,90 @@ ROLE_DEFAULTS = {
     'ACCOUNTANT': ['students_view', 'school_fees_view', 'school_fees_manage'],
     'ADMISSIONS_OFFICER': ['students_view', 'students_manage', 'admissions_view', 'admissions_manage'],
     'EXAMINATION_OFFICER': ['students_view', 'examinations_view', 'examinations_manage', 'timetable_view'],
+}
+SCHOOL_USER_ROLES = {
+    'HEADMASTER',
+    'SCHOOL_ADMINISTRATOR',
+    'TEACHER',
+    'CASHIER',
+    'ACCOUNTANT',
+    'ADMISSIONS_OFFICER',
+}
+SCHOOL_PERMISSION_ROLES = SCHOOL_USER_ROLES | {'SCHOOL_OWNER'}
+SCHOOL_MODULE_PERMISSIONS = {
+    'students': ('students_view', 'students_create', 'students_edit', 'students_delete'),
+    'admissions': ('admissions_view', 'admissions_create', 'admissions_edit', 'admissions_delete'),
+    'school_fees': ('school_fees_view', 'school_fees_create', 'school_fees_edit', 'school_fees_delete'),
+    'attendance': ('attendance_view', 'attendance_create', 'attendance_edit', 'attendance_delete'),
+    'examinations': ('examinations_view', 'examinations_create', 'examinations_edit', 'examinations_delete'),
+    'timetable': ('timetable_view', 'timetable_create', 'timetable_edit', 'timetable_delete'),
+    'teachers': ('teachers_view', 'teachers_create', 'teachers_edit', 'teachers_delete'),
+    'classes': ('classes_view', 'classes_create', 'classes_edit', 'classes_delete'),
+    'subjects': ('subjects_view', 'subjects_create', 'subjects_edit', 'subjects_delete'),
+    'grading': ('grading_view', 'grading_create', 'grading_edit', 'grading_delete'),
+}
+SCHOOL_SPECIAL_PERMISSIONS = {
+    'school_setup_view',
+    'school_setup_manage',
+    'school_users_manage',
+    'school_roles_manage',
+    'school_dashboard_view',
+    'school_reports_view',
+    'school_feedback_access',
+    'school_financial_reports',
+    'school_academic_records_manage',
+}
+SCHOOL_ASSIGNABLE_PERMISSIONS = SCHOOL_SPECIAL_PERMISSIONS | {
+    permission
+    for permissions in SCHOOL_MODULE_PERMISSIONS.values()
+    for permission in permissions
+}
+ASSIGNABLE_PERMISSIONS.update(SCHOOL_ASSIGNABLE_PERMISSIONS)
+SCHOOL_FULL_ACCESS = SCHOOL_ASSIGNABLE_PERMISSIONS.copy()
+SCHOOL_ROLE_DEFAULTS = {
+    'SCHOOL_OWNER': sorted(SCHOOL_FULL_ACCESS),
+    'HEADMASTER': sorted(SCHOOL_FULL_ACCESS),
+    'SCHOOL_ADMINISTRATOR': sorted(SCHOOL_FULL_ACCESS),
+    'TEACHER': [
+        'school_dashboard_view',
+        'school_feedback_access',
+        'students_view',
+        'attendance_view',
+        'attendance_create',
+        'attendance_edit',
+        'examinations_view',
+        'examinations_create',
+        'examinations_edit',
+        'timetable_view',
+    ],
+    'CASHIER': [
+        'school_dashboard_view',
+        'school_feedback_access',
+        'students_view',
+        'school_fees_view',
+        'school_fees_create',
+        'school_fees_edit',
+    ],
+    'ACCOUNTANT': [
+        'school_dashboard_view',
+        'school_feedback_access',
+        'students_view',
+        'school_fees_view',
+        'school_fees_create',
+        'school_fees_edit',
+        'school_fees_delete',
+        'school_financial_reports',
+    ],
+    'ADMISSIONS_OFFICER': [
+        'school_dashboard_view',
+        'school_feedback_access',
+        'students_view',
+        'students_create',
+        'students_edit',
+        'admissions_view',
+        'admissions_create',
+        'admissions_edit',
+    ],
 }
 ROLE_LABELS = {
     'BRANCH_MANAGER': ('Branch Manager', 'Branch operations and staff management'),
@@ -150,6 +234,7 @@ if settings.local_database_url in {'sqlite://', 'sqlite:///:memory:'}:
     engine_options['poolclass'] = StaticPool
 engine = create_engine(settings.local_database_url, **engine_options)
 owner_sessions: dict[str, int] = {}
+school_user_sessions: dict[str, str] = {}
 
 class Base(DeclarativeBase): pass
 class Company(Base):
@@ -304,11 +389,26 @@ class UserAccount(Base):
     full_name: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(40))
     password_hash: Mapped[str] = mapped_column(Text)
+    phone: Mapped[str] = mapped_column(String(50), default='')
+    staff_record_id: Mapped[str] = mapped_column(String(36), default='')
+    staff_id: Mapped[str] = mapped_column(String(120), default='')
+    position: Mapped[str] = mapped_column(String(120), default='')
+    department: Mapped[str] = mapped_column(String(120), default='')
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[str] = mapped_column(String(40), default='')
     last_login: Mapped[str] = mapped_column(String(40), default='')
     device_id: Mapped[str] = mapped_column(String(100), default='')
     permissions_json: Mapped[str] = mapped_column(Text, default='[]')
+    __table_args__ = (
+        Index(
+            'uq_school_user_company_username',
+            'company_id',
+            text('lower(username)'),
+            unique=True,
+            sqlite_where=text("branch_id = ''"),
+            postgresql_where=text("branch_id = ''"),
+        ),
+    )
 
 class RoleDefinition(Base):
     __tablename__ = 'role_definitions'
@@ -406,6 +506,10 @@ class DeviceActivation(Base):
     mac_address: Mapped[str] = mapped_column(String(80), default='')
     local_ip_address: Mapped[str] = mapped_column(String(80), default='')
     application_version: Mapped[str] = mapped_column(String(60), default='')
+    activated_by_user_id: Mapped[str] = mapped_column(String(80), default='')
+    registration_status: Mapped[str] = mapped_column(String(40), default='PENDING')
+    registered_at: Mapped[str] = mapped_column(String(40), default='')
+    registration_error: Mapped[str] = mapped_column(Text, default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
 
 class InstallationIdentity(Base):
@@ -782,6 +886,18 @@ class LoginPayload(BaseModel):
     loginRole: str
     deviceId: str = ''
 
+class SchoolLoginPayload(BaseModel):
+    username: str
+    password: str
+
+class SchoolDeviceActivationPayload(BaseModel):
+    deviceRole: str = 'School Workstation'
+
+class SchoolActivationActor(BaseModel):
+    actor_id: str
+    company_id: int
+    full_name: str
+    role: str
 class StaffPayload(BaseModel):
     branchId: str = ''
     username: str
@@ -800,6 +916,36 @@ class StaffUpdatePayload(BaseModel):
 
 class CompanyUserCreatePayload(StaffPayload):
     pass
+
+class SchoolUserCreatePayload(BaseModel):
+    fullName: str
+    username: str
+    email: str = ''
+    phone: str = ''
+    role: str
+    staffRecordId: str = ''
+    staffId: str = ''
+    position: str = ''
+    department: str = ''
+    password: str
+    active: bool = True
+
+class SchoolUserUpdatePayload(BaseModel):
+    fullName: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    role: Optional[str] = None
+    staffRecordId: Optional[str] = None
+    staffId: Optional[str] = None
+    position: Optional[str] = None
+    department: Optional[str] = None
+    active: Optional[bool] = None
+
+class SchoolUserPasswordPayload(BaseModel):
+    password: str
+
+class SchoolRolePermissionsPayload(BaseModel):
+    permissions: list[str] = []
 
 class CompanyUserUpdatePayload(BaseModel):
     fullName: Optional[str] = None
@@ -1048,7 +1194,7 @@ def ensure_device_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'device_activations' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('device_activations')}
-    additions = {'activation_code': "VARCHAR(40) DEFAULT ''", 'device_type': "VARCHAR(80) DEFAULT 'Desktop'", 'validity': "VARCHAR(80) DEFAULT 'Permanent'", 'installation_id': "VARCHAR(36) DEFAULT ''", 'hostname': "VARCHAR(160) DEFAULT ''", 'operating_system': "VARCHAR(120) DEFAULT ''", 'operating_system_version': "VARCHAR(200) DEFAULT ''", 'architecture': "VARCHAR(80) DEFAULT ''", 'network_interface': "VARCHAR(120) DEFAULT ''", 'mac_address': "VARCHAR(80) DEFAULT ''", 'local_ip_address': "VARCHAR(80) DEFAULT ''", 'application_version': "VARCHAR(60) DEFAULT ''", 'updated_at': "VARCHAR(40) DEFAULT ''"}
+    additions = {'activation_code': "VARCHAR(40) DEFAULT ''", 'device_type': "VARCHAR(80) DEFAULT 'Desktop'", 'validity': "VARCHAR(80) DEFAULT 'Permanent'", 'installation_id': "VARCHAR(36) DEFAULT ''", 'hostname': "VARCHAR(160) DEFAULT ''", 'operating_system': "VARCHAR(120) DEFAULT ''", 'operating_system_version': "VARCHAR(200) DEFAULT ''", 'architecture': "VARCHAR(80) DEFAULT ''", 'network_interface': "VARCHAR(120) DEFAULT ''", 'mac_address': "VARCHAR(80) DEFAULT ''", 'local_ip_address': "VARCHAR(80) DEFAULT ''", 'application_version': "VARCHAR(60) DEFAULT ''", 'activated_by_user_id': "VARCHAR(80) DEFAULT ''", 'registration_status': "VARCHAR(40) DEFAULT 'PENDING'", 'registered_at': "VARCHAR(40) DEFAULT ''", 'registration_error': "TEXT DEFAULT ''", 'updated_at': "VARCHAR(40) DEFAULT ''"}
     with engine.begin() as connection:
         for name, definition in additions.items():
             if name not in columns:
@@ -1058,9 +1204,24 @@ def ensure_user_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'user_accounts' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('user_accounts')}
+    additions = {
+        'permissions_json': "TEXT DEFAULT '[]'",
+        'phone': "VARCHAR(50) DEFAULT ''",
+        'staff_record_id': "VARCHAR(36) DEFAULT ''",
+        'staff_id': "VARCHAR(120) DEFAULT ''",
+        'position': "VARCHAR(120) DEFAULT ''",
+        'department': "VARCHAR(120) DEFAULT ''",
+    }
     with engine.begin() as connection:
-        if 'permissions_json' not in columns:
-            connection.execute(text("ALTER TABLE user_accounts ADD COLUMN permissions_json TEXT DEFAULT '[]'"))
+        for name, definition in additions.items():
+            if name not in columns:
+                connection.execute(
+                    text(f'ALTER TABLE user_accounts ADD COLUMN {name} {definition}')
+                )
+        connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_school_user_company_username "
+            "ON user_accounts (company_id, lower(username)) WHERE branch_id = ''"
+        ))
 
 def ensure_owner_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'owners' not in inspect(engine).get_table_names():
@@ -1154,18 +1315,18 @@ if workspace_industry:
             raise RuntimeError('Workspace database industry mismatch; backend startup refused')
 
 CATALOG_SEED = [
-    {'sku': 'CEM-GHA-325N', 'barcode': '615110000001', 'name': 'Ghacem Super Strong 32.5N (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'General Purpose Cement', 'variant': '32.5N · 50kg bag', 'unit': 'Bag', 'stock': 480, 'selling_price': 85},
-    {'sku': 'CEM-GHA-425R', 'barcode': '615110000002', 'name': 'Ghacem Super Strong 42.5R (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'Rapid Strength Cement', 'variant': '42.5R · 50kg bag', 'unit': 'Bag', 'stock': 260, 'selling_price': 92},
-    {'sku': 'CEM-DAN-425R', 'barcode': '615110000003', 'name': 'Dangote Cement 42.5R (50kg)', 'category': 'Cement', 'brand': 'Dangote', 'product_type': 'Rapid Strength Cement', 'variant': '42.5R · 50kg bag', 'unit': 'Bag', 'stock': 320, 'selling_price': 90},
-    {'sku': 'CEM-CBI-325N', 'barcode': '615110000004', 'name': 'CBI Ghana 32.5N (50kg)', 'category': 'Cement', 'brand': 'CBI', 'product_type': 'General Purpose Cement', 'variant': '32.5N · 50kg bag', 'unit': 'Bag', 'stock': 180, 'selling_price': 83},
-    {'sku': 'IRO-TOR-012', 'barcode': '615110000012', 'name': 'Tor Steel Reinforcement Bar 12mm (12m)', 'category': 'Iron Rods', 'brand': 'TOR', 'product_type': 'High Yield Reinforcement Bar', 'variant': '12mm · 12m length', 'unit': 'Piece', 'stock': 150, 'selling_price': 185},
-    {'sku': 'IRO-TOR-016', 'barcode': '615110000016', 'name': 'Tor Steel Reinforcement Bar 16mm (12m)', 'category': 'Iron Rods', 'brand': 'TOR', 'product_type': 'High Yield Reinforcement Bar', 'variant': '16mm · 12m length', 'unit': 'Piece', 'stock': 90, 'selling_price': 320},
-    {'sku': 'BLO-HOL-006', 'barcode': '615110000021', 'name': 'Hollow Block 6 inch', 'category': 'Blocks', 'brand': 'Local Manufacture', 'product_type': 'Hollow Concrete Block', 'variant': '6 inch · standard', 'unit': 'Piece', 'stock': 4200, 'selling_price': 8.5},
-    {'sku': 'PAI-ABC-020', 'barcode': '615110000031', 'name': 'ABC Emulsion Paint 20L - White', 'category': 'Paints', 'brand': 'ABC Paints', 'product_type': 'Emulsion Paint', 'variant': '20L · White', 'unit': 'Tin', 'stock': 28, 'selling_price': 460},
-    {'sku': 'PVC-WAV-002', 'barcode': '615110000041', 'name': 'WAVIN PVC Pipe 2 inch (6m)', 'category': 'Plumbing', 'brand': 'WAVIN', 'product_type': 'uPVC Pressure Pipe', 'variant': '2 inch · 6m length', 'unit': 'Piece', 'stock': 85, 'selling_price': 75},
-    {'sku': 'ROO-ALU-035', 'barcode': '615110000051', 'name': 'Aluzinc Roofing Sheet 0.35mm', 'category': 'Roofing', 'brand': 'Aluzinc', 'product_type': 'Corrugated Roofing Sheet', 'variant': '0.35mm · 3m length', 'unit': 'Sheet', 'stock': 120, 'selling_price': 230},
+    {'sku': 'CEM-GHA-325N', 'barcode': '615110000001', 'name': 'Ghacem Super Strong 32.5N (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'General Purpose Cement', 'variant': '32.5N Â· 50kg bag', 'unit': 'Bag', 'stock': 480, 'selling_price': 85},
+    {'sku': 'CEM-GHA-425R', 'barcode': '615110000002', 'name': 'Ghacem Super Strong 42.5R (50kg)', 'category': 'Cement', 'brand': 'Ghacem', 'product_type': 'Rapid Strength Cement', 'variant': '42.5R Â· 50kg bag', 'unit': 'Bag', 'stock': 260, 'selling_price': 92},
+    {'sku': 'CEM-DAN-425R', 'barcode': '615110000003', 'name': 'Dangote Cement 42.5R (50kg)', 'category': 'Cement', 'brand': 'Dangote', 'product_type': 'Rapid Strength Cement', 'variant': '42.5R Â· 50kg bag', 'unit': 'Bag', 'stock': 320, 'selling_price': 90},
+    {'sku': 'CEM-CBI-325N', 'barcode': '615110000004', 'name': 'CBI Ghana 32.5N (50kg)', 'category': 'Cement', 'brand': 'CBI', 'product_type': 'General Purpose Cement', 'variant': '32.5N Â· 50kg bag', 'unit': 'Bag', 'stock': 180, 'selling_price': 83},
+    {'sku': 'IRO-TOR-012', 'barcode': '615110000012', 'name': 'Tor Steel Reinforcement Bar 12mm (12m)', 'category': 'Iron Rods', 'brand': 'TOR', 'product_type': 'High Yield Reinforcement Bar', 'variant': '12mm Â· 12m length', 'unit': 'Piece', 'stock': 150, 'selling_price': 185},
+    {'sku': 'IRO-TOR-016', 'barcode': '615110000016', 'name': 'Tor Steel Reinforcement Bar 16mm (12m)', 'category': 'Iron Rods', 'brand': 'TOR', 'product_type': 'High Yield Reinforcement Bar', 'variant': '16mm Â· 12m length', 'unit': 'Piece', 'stock': 90, 'selling_price': 320},
+    {'sku': 'BLO-HOL-006', 'barcode': '615110000021', 'name': 'Hollow Block 6 inch', 'category': 'Blocks', 'brand': 'Local Manufacture', 'product_type': 'Hollow Concrete Block', 'variant': '6 inch Â· standard', 'unit': 'Piece', 'stock': 4200, 'selling_price': 8.5},
+    {'sku': 'PAI-ABC-020', 'barcode': '615110000031', 'name': 'ABC Emulsion Paint 20L - White', 'category': 'Paints', 'brand': 'ABC Paints', 'product_type': 'Emulsion Paint', 'variant': '20L Â· White', 'unit': 'Tin', 'stock': 28, 'selling_price': 460},
+    {'sku': 'PVC-WAV-002', 'barcode': '615110000041', 'name': 'WAVIN PVC Pipe 2 inch (6m)', 'category': 'Plumbing', 'brand': 'WAVIN', 'product_type': 'uPVC Pressure Pipe', 'variant': '2 inch Â· 6m length', 'unit': 'Piece', 'stock': 85, 'selling_price': 75},
+    {'sku': 'ROO-ALU-035', 'barcode': '615110000051', 'name': 'Aluzinc Roofing Sheet 0.35mm', 'category': 'Roofing', 'brand': 'Aluzinc', 'product_type': 'Corrugated Roofing Sheet', 'variant': '0.35mm Â· 3m length', 'unit': 'Sheet', 'stock': 120, 'selling_price': 230},
     {'sku': 'BWI-LOC-025', 'barcode': '615110000061', 'name': 'Binding Wire 25kg', 'category': 'Hardware', 'brand': 'Local Manufacture', 'product_type': 'Binding Wire', 'variant': '25kg roll', 'unit': 'Roll', 'stock': 42, 'selling_price': 320},
-    {'sku': 'TIL-MAX-6060', 'barcode': '615110000071', 'name': 'MaxTile Ceramic Floor Tile', 'category': 'Tiles', 'brand': 'MaxTile', 'product_type': 'Ceramic Floor Tile', 'variant': '60 × 60cm · assorted', 'unit': 'Box', 'stock': 310, 'selling_price': 95},
+    {'sku': 'TIL-MAX-6060', 'barcode': '615110000071', 'name': 'MaxTile Ceramic Floor Tile', 'category': 'Tiles', 'brand': 'MaxTile', 'product_type': 'Ceramic Floor Tile', 'variant': '60 Ã— 60cm Â· assorted', 'unit': 'Box', 'stock': 310, 'selling_price': 95},
 ]
 
 def ensure_branch_catalog(session: Session, company_id: int, branch_id: str) -> None:
@@ -1289,6 +1450,9 @@ SUPPORTED_SCHOOL_LEVELS = {'CRECHE', 'NURSERY', 'KINDERGARTEN', 'PRIMARY', 'JUNI
 SUPPORTED_SCHOOL_TYPES = {'CRECHE_AND_NURSERY', 'PRIMARY_SCHOOL', 'JUNIOR_HIGH_SCHOOL', 'SENIOR_HIGH_SCHOOL', 'BASIC_SCHOOL', 'MIXED_SCHOOL'}
 
 def require_school_setup_access(request: Request, permission: str = 'school_setup_manage') -> tuple[int, str]:
+    if request.headers.get('x-school-user-session'):
+        actor = require_school_actor(request, permission=permission)
+        return actor.company_id, ''
     user_id = request.headers.get('x-user-id', '')
     if user_id:
         actor = require_actor(request, SCHOOL_STAFF_ROLES, request.headers.get('x-branch-id', ''), permission)
@@ -1296,19 +1460,26 @@ def require_school_setup_access(request: Request, permission: str = 'school_setu
     require_hq(request, allow_initial_setup=True)
     return 1, ''
 
+def require_school_sync_access(request: Request) -> int:
+    if request.headers.get('x-owner-session'):
+        require_hq(request)
+        return 1
+    actor = require_school_actor(request)
+    return actor.company_id
+
 
 SCHOOL_RESOURCE_PERMISSIONS = {
-    'classes': ('school_setup_view', 'school_setup_manage'),
-    'subjects': ('school_setup_view', 'school_setup_manage'),
-    'grading': ('school_setup_view', 'school_setup_manage'),
-    'students': ('students_view', 'students_manage'),
-    'admissions': ('admissions_view', 'admissions_manage'),
-    'teachers': ('teachers_view', 'teachers_manage'),
-    'fees': ('school_fees_view', 'school_fees_manage'),
-    'attendance': ('attendance_view', 'attendance_manage'),
-    'examinations': ('examinations_view', 'examinations_manage'),
-    'exam-results': ('examinations_view', 'examinations_manage'),
-    'timetable': ('timetable_view', 'timetable_manage'),
+    'classes': SCHOOL_MODULE_PERMISSIONS['classes'],
+    'subjects': SCHOOL_MODULE_PERMISSIONS['subjects'],
+    'grading': SCHOOL_MODULE_PERMISSIONS['grading'],
+    'students': SCHOOL_MODULE_PERMISSIONS['students'],
+    'admissions': SCHOOL_MODULE_PERMISSIONS['admissions'],
+    'teachers': SCHOOL_MODULE_PERMISSIONS['teachers'],
+    'fees': SCHOOL_MODULE_PERMISSIONS['school_fees'],
+    'attendance': SCHOOL_MODULE_PERMISSIONS['attendance'],
+    'examinations': SCHOOL_MODULE_PERMISSIONS['examinations'],
+    'exam-results': SCHOOL_MODULE_PERMISSIONS['examinations'],
+    'timetable': SCHOOL_MODULE_PERMISSIONS['timetable'],
 }
 
 def validate_school_logo(logo_ref: str) -> None:
@@ -1726,7 +1897,8 @@ def next_school_student_number(request: Request) -> dict:
 
 @app.post('/api/school/admissions/complete')
 def complete_school_admission(payload: AdmissionCompletePayload, request: Request) -> dict:
-    company_id, branch_id = require_school_setup_access(request, 'admissions_manage')
+    company_id, branch_id = require_school_setup_access(request, 'admissions_create')
+    require_school_setup_access(request, 'students_create')
     data = dict(payload.data)
     validate_school_record('students', data)
     student_number = str(data.get('studentNumber', '')).strip().upper()
@@ -1807,7 +1979,7 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
 @app.put('/api/school/records/{resource}/{record_id}')
 def update_school_record(resource: str, record_id: str, payload: SchoolRecordPayload, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
-    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
+    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][2])
     validate_school_record(resource, payload.data); now = now_iso()
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
@@ -1833,7 +2005,7 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
 @app.delete('/api/school/records/{resource}/{record_id}')
 def deactivate_school_record(resource: str, record_id: str, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
-    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
+    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][3])
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
@@ -1866,17 +2038,32 @@ def complete_school_setup(request: Request) -> dict:
         session.commit()
         return {'completed': True, 'profile': to_school_profile_payload(profile), 'progress': school_setup_progress_payload(session, company_id)}
 
+@app.get('/api/school/setup/status')
+def school_setup_status() -> dict:
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == 1))
+        owner = session.scalar(select(Owner).order_by(Owner.id))
+        return {
+            'schoolConfigured': bool(company and company.industry_profile == 'SCHOOL_MANAGEMENT'),
+            'setupComplete': bool(profile and profile.setup_status == 'COMPLETED'),
+            'ownerRequired': bool(owner and owner.password_hash),
+        }
+
 @app.get('/api/school/sync/status')
 def school_sync_status(request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
+    company_id = require_school_sync_access(request)
     with Session(engine) as session:
         pending = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
+        synced = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'SYNCED')) or 0
+        conflicts = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.conflict_status != 'NONE')) or 0
+        last_synced = session.scalar(select(func.max(SyncOutboxModel.processed_at)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'SYNCED')) or ''
         configured = bool((os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()))
-        return {'pendingCount': int(pending), 'cloudConfigured': configured, 'syncState': 'PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED')}
+        return {'pendingCount': int(pending), 'syncedCount': int(synced), 'conflictCount': int(conflicts), 'lastSyncedAt': last_synced, 'cloudConfigured': configured, 'syncState': 'CONFLICT' if conflicts else ('PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED'))}
 
 @app.post('/api/school/sync/run')
 def run_school_sync(request: Request) -> dict:
-    company_id, _ = require_school_setup_access(request)
+    company_id = require_school_sync_access(request)
     cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
     with Session(engine) as session:
         pending = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')).all()
@@ -1965,6 +2152,25 @@ def owner_status() -> dict:
         owner = session.scalar(select(Owner).order_by(Owner.id))
         return {'ownerExists': owner is not None, 'passwordSet': bool(owner and owner.password_hash)}
 
+@app.get('/api/owner/auth/session')
+def restore_owner_session(request: Request) -> dict:
+    require_hq(request)
+    token = request.headers.get('x-owner-session', '').strip()
+    owner_id = owner_sessions.get(token)
+    with Session(engine) as session:
+        owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1)) if owner_id else None
+        if owner is None or not owner.password_hash:
+            owner_sessions.pop(token, None)
+            raise HTTPException(401, 'Owner session is no longer valid')
+        return {
+            'token': token,
+            'ownerId': owner.id,
+            'companyId': owner.company_id,
+            'fullName': owner.full_name,
+            'username': owner.username,
+            'role': 'OWNER',
+        }
+
 @app.post('/api/owner/login')
 def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
     username = payload.username.strip().lower()
@@ -2002,7 +2208,7 @@ def owner_activity(request: Request) -> list[dict]:
     }
     with Session(engine) as session:
         rows = session.scalars(select(AuditLog).where(AuditLog.company_id == 1).order_by(AuditLog.created_at.desc())).all()
-        activities = [{'id': row.id, 'activityType': labels.get(row.action, 'System Settings'), 'action': row.action, 'details': row.action.replace('_', ' ').capitalize(), 'createdAt': row.created_at, 'device': 'Local SQLite · Electron'} for row in rows]
+        activities = [{'id': row.id, 'activityType': labels.get(row.action, 'System Settings'), 'action': row.action, 'details': row.action.replace('_', ' ').capitalize(), 'createdAt': row.created_at, 'device': 'Local SQLite Â· Electron'} for row in rows]
         branches = session.scalars(select(Branch).where(Branch.company_id == 1).order_by(Branch.name)).all()
         for branch in branches:
             status = session.scalar(select(SyncStatusModel).where(SyncStatusModel.company_id == 1, SyncStatusModel.branch_id == branch.id))
@@ -2012,9 +2218,9 @@ def owner_activity(request: Request) -> list[dict]:
                 'id': f'sync-status-{branch.id}',
                 'activityType': 'Branch Sync',
                 'action': 'branch_sync_status',
-                'details': f'{branch.name}: {state.replace("_", " ").title()} · {pending} pending record(s)',
+                'details': f'{branch.name}: {state.replace("_", " ").title()} Â· {pending} pending record(s)',
                 'createdAt': (status.last_sync_at or status.last_attempt_at or status.updated_at) if status else '',
-                'device': f'{branch.name} · {status.device_id if status else "local device"}',
+                'device': f'{branch.name} Â· {status.device_id if status else "local device"}',
             })
         return sorted(activities, key=lambda item: item['createdAt'] or '', reverse=True)
 
@@ -2191,6 +2397,259 @@ def list_activated_branches() -> list[dict]:
             branches.append(item)
         return branches
 
+def require_school_actor(
+    request: Request,
+    administrators_only: bool = False,
+    permission: str = '',
+) -> UserAccount:
+    token = request.headers.get('x-school-user-session', '').strip()
+    user_id = school_user_sessions.get(token)
+    if not token or not user_id:
+        raise HTTPException(401, 'Authenticated school user is required')
+    with Session(engine) as session:
+        user = session.scalar(select(UserAccount).where(
+            UserAccount.id == user_id,
+            UserAccount.company_id == 1,
+            UserAccount.branch_id == '',
+            UserAccount.active == True,
+        ))
+        company = session.get(Company, 1)
+        if user is None or user.role not in SCHOOL_USER_ROLES or company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            school_user_sessions.pop(token, None)
+            raise HTTPException(403, 'This account is not authorized for School Management')
+        if administrators_only and user.role not in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}:
+            raise HTTPException(403, 'School administrator permission is required')
+        if permission and not school_user_has_permission(user, permission):
+            raise HTTPException(403, f'Permission {permission} is not assigned to this account')
+        session.expunge(user)
+        return user
+
+def require_school_activation_actor(
+    request: Request,
+    administrators_only: bool = False,
+) -> SchoolActivationActor:
+    """Authorize activation without changing the owner or staff login contracts."""
+    owner_token = request.headers.get('x-owner-session', '').strip()
+    if owner_token:
+        owner_id = owner_sessions.get(owner_token)
+        if owner_id is None:
+            raise HTTPException(401, 'Authenticated school owner is required')
+        with Session(engine) as session:
+            owner = session.get(Owner, owner_id)
+            company = session.get(Company, owner.company_id) if owner else None
+            if owner is None or company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+                owner_sessions.pop(owner_token, None)
+                raise HTTPException(403, 'This owner account is not authorized for School Management')
+            return SchoolActivationActor(
+                actor_id=f'OWNER:{owner.id}',
+                company_id=owner.company_id,
+                full_name=owner.full_name,
+                role='SCHOOL_OWNER',
+            )
+    user = require_school_actor(request, administrators_only=administrators_only)
+    return SchoolActivationActor(
+        actor_id=user.id,
+        company_id=user.company_id,
+        full_name=user.full_name,
+        role=user.role,
+    )
+
+
+def school_device_authorization(device: DeviceActivation | None) -> tuple[bool, bool, str]:
+    if device is None:
+        return False, False, 'INSTALLATION_NOT_ACTIVATED'
+    if not device.active or device.registration_status == 'REVOKED':
+        return False, True, 'INSTALLATION_REVOKED'
+    if device.registration_status != 'REGISTERED':
+        return False, False, 'REMOTE_REGISTRATION_PENDING'
+    return True, False, 'AUTHORIZED'
+
+@app.post('/api/school/auth/login')
+def school_login(payload: SchoolLoginPayload) -> dict:
+    identifier = payload.username.strip().lower()
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        user = session.scalar(select(UserAccount).where(
+            UserAccount.company_id == 1,
+            UserAccount.branch_id == '',
+            UserAccount.role.in_(SCHOOL_USER_ROLES),
+            (UserAccount.username == identifier) | (UserAccount.email == identifier),
+        ))
+        if user is None or not user.active or not verify_password(payload.password, user.password_hash):
+            session.add(AuditLog(
+                id=str(uuid4()),
+                company_id=1,
+                branch_id='',
+                actor_user_id='ANONYMOUS',
+                action='school_login_failed',
+                target_user_id=user.id if user is not None else '',
+                created_at=now_iso(),
+            ))
+            session.commit()
+            raise HTTPException(401, 'Incorrect username or password')
+        installation_id = get_installation_id(session)
+        device = session.scalar(select(DeviceActivation).where(DeviceActivation.company_id == 1, DeviceActivation.installation_id == installation_id))
+        token = secrets.token_urlsafe(32)
+        user.last_login = now_iso()
+        session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id=user.id, action='school_login_success', target_user_id=user.id, created_at=now_iso()))
+        session.commit()
+        school_user_sessions[token] = user.id
+        activated = bool(device and device.active and device.registration_status == 'REGISTERED')
+        return {'token': token, 'userId': user.id, 'companyId': 1, 'branchId': '', 'username': user.username, 'fullName': user.full_name, 'role': user.role, 'permissions': permissions_for_user_record(user), 'installationId': installation_id, 'deviceActivationRequired': not activated, 'device': to_device_payload(device, '') if device else None}
+
+@app.post('/api/school/auth/logout')
+def school_logout(request: Request) -> dict:
+    token = request.headers.get('x-school-user-session', '').strip()
+    school_user_sessions.pop(token, None)
+    return {'ok': True}
+
+@app.get('/api/school/auth/session')
+def restore_school_session(request: Request) -> dict:
+    actor = require_school_actor(request)
+    with Session(engine) as session:
+        installation_id = get_installation_id(session)
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == actor.company_id,
+            DeviceActivation.installation_id == installation_id,
+        ))
+        activated = bool(
+            device
+            and device.active
+            and device.registration_status == 'REGISTERED'
+        )
+        return {
+            'token': request.headers.get('x-school-user-session', ''),
+            'userId': actor.id,
+            'companyId': actor.company_id,
+            'branchId': '',
+            'username': actor.username,
+            'fullName': actor.full_name,
+            'role': actor.role,
+            'permissions': permissions_for_user_record(actor),
+            'installationId': installation_id,
+            'deviceActivationRequired': not activated,
+            'device': to_device_payload(device, '') if device else None,
+        }
+
+@app.get('/api/school/device-activation/status')
+def school_device_activation_status(request: Request) -> dict:
+    actor = require_school_activation_actor(request)
+    with Session(engine) as session:
+        installation_id = get_installation_id(session)
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == actor.company_id,
+            DeviceActivation.installation_id == installation_id,
+        ))
+        info = detect_device_information(settings.yenkasa_app_version, installation_id)
+        dashboard_allowed, revoked, reason = school_device_authorization(device)
+        return {
+            'installationId': installation_id,
+            'activated': bool(device and device.active),
+            'registered': bool(device and device.registration_status == 'REGISTERED'),
+            'activationRequired': not dashboard_allowed,
+            'dashboardAllowed': dashboard_allowed,
+            'revoked': revoked,
+            'authorizationReason': reason,
+            'deviceInformation': info.local_record(),
+            'device': to_device_payload(device, '') if device else None,
+        }
+
+@app.post('/api/school/device-activation')
+def activate_school_device(payload: SchoolDeviceActivationPayload, request: Request) -> dict:
+    actor = require_school_activation_actor(request)
+    with Session(engine) as session:
+        installation_id = get_installation_id(session)
+        info = detect_device_information(settings.yenkasa_app_version, installation_id)
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == actor.company_id,
+            DeviceActivation.installation_id == installation_id,
+        ))
+        if device and (not device.active or device.registration_status == 'REVOKED'):
+            raise HTTPException(403, 'This installation has been revoked by a school administrator')
+        if device is None:
+            device = DeviceActivation(
+                id=str(uuid4()), company_id=actor.company_id, branch_id='',
+                device_name=info.hostname, activation_code=f"YK-{uuid4().hex[:8].upper()}",
+                device_type=payload.deviceRole.strip() or 'School Workstation',
+                validity='Permanent', active=True, created_at=now_iso(),
+                installation_id=installation_id,
+            )
+            session.add(device)
+        device.branch_id = ''
+        device.hostname = info.hostname
+        device.device_name = info.hostname
+        device.operating_system = info.operating_system
+        device.operating_system_version = info.operating_system_version
+        device.architecture = info.architecture
+        device.network_interface = info.network_interface
+        device.mac_address = info.mac_address
+        device.local_ip_address = info.local_ip_address
+        device.application_version = info.application_version
+        device.activated_by_user_id = actor.actor_id
+        device.updated_at = now_iso()
+        company = session.get(Company, actor.company_id)
+        try:
+            registered = bool(company and sync_installation_to_developer_console(company, None, info))
+            device.registration_status = 'REGISTERED' if registered else 'PENDING'
+            device.registered_at = now_iso() if registered else device.registered_at
+            device.registration_error = '' if registered else 'Developer Console provisioning is not configured or enrollment is pending'
+        except Exception as error:
+            registered = False
+            device.registration_status = 'PENDING'
+            device.registration_error = str(error)[:500]
+        session.flush()
+        dashboard_allowed, _, _ = school_device_authorization(device)
+        session.add(AuditLog(
+            id=str(uuid4()), company_id=actor.company_id, branch_id='',
+            actor_user_id=actor.actor_id, action='school_device_activation',
+            target_user_id=installation_id, created_at=now_iso(),
+        ))
+        session.commit()
+        session.refresh(device)
+        return {
+            'device': to_device_payload(device, ''),
+            'localActivationSaved': True,
+            'remoteRegistrationConfirmed': registered,
+            'dashboardAllowed': dashboard_allowed,
+            'message': 'Device registered with the Developer Console.' if dashboard_allowed else 'Device saved locally. Developer Console registration is pending; dashboard access remains blocked until registration succeeds.',
+        }
+
+@app.get('/api/school/devices')
+def list_school_devices(request: Request) -> list[dict]:
+    actor = require_school_activation_actor(request, administrators_only=True)
+    with Session(engine) as session:
+        return [
+            to_device_payload(device, '')
+            for device in session.scalars(
+                select(DeviceActivation)
+                .where(DeviceActivation.company_id == actor.company_id)
+                .order_by(DeviceActivation.created_at.desc())
+            )
+        ]
+
+@app.patch('/api/school/devices/{device_id}/revoke')
+def revoke_school_device(device_id: str, request: Request) -> dict:
+    actor = require_school_activation_actor(request, administrators_only=True)
+    with Session(engine) as session:
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == actor.company_id,
+            DeviceActivation.id == device_id,
+        ))
+        if device is None:
+            raise HTTPException(404, 'Registered device not found')
+        device.active = False
+        device.registration_status = 'REVOKED'
+        device.updated_at = now_iso()
+        session.add(AuditLog(
+            id=str(uuid4()), company_id=actor.company_id, branch_id='',
+            actor_user_id=actor.actor_id, action='school_device_revoked',
+            target_user_id=device.id, created_at=now_iso(),
+        ))
+        session.commit()
+        session.refresh(device)
+        return to_device_payload(device, '')
 @app.get('/api/devices')
 def list_devices(request: Request) -> list[dict]:
     require_hq(request)
@@ -2323,10 +2782,13 @@ def school_feedback_actor(request: Request, session: Session) -> tuple[Company, 
     company = session.scalar(select(Company).where(Company.id == 1))
     if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
         raise HTTPException(409, 'School Management workspace is required')
+    if request.headers.get('x-school-user-session'):
+        actor = require_school_actor(request, permission='school_feedback_access')
+        return company, actor.id, actor.full_name, actor.role
     user_id = request.headers.get('x-user-id', '').strip()
     if user_id:
         user = session.scalar(select(UserAccount).where(UserAccount.id == user_id, UserAccount.company_id == company.id, UserAccount.active == True))
-        if user is None or user.role not in SCHOOL_STAFF_ROLES:
+        if user is None or user.role not in SCHOOL_STAFF_ROLES or not school_user_has_permission(user, 'school_feedback_access'):
             raise HTTPException(403, 'This school account is not authorized to contact support')
         return company, user.id, user.full_name, user.role
     require_hq(request)
@@ -2431,7 +2893,7 @@ def submit_feedback(payload: FeedbackPayload, request: Request) -> dict:
 @app.get('/api/school/feedback/status')
 def school_feedback_status(request: Request) -> dict:
     with Session(engine) as session:
-        company, _, _, _ = school_feedback_actor(request, session)
+        company, actor_id, actor_name, actor_role = school_feedback_actor(request, session)
         installation_id = get_installation_id(session)
         session.commit()
         session.refresh(company)
@@ -2454,6 +2916,13 @@ def school_feedback_status(request: Request) -> dict:
         'enrolled': bool(client.installation_key),
         'pendingCount': client.pending_event_count(),
         'state': 'CONNECTED' if client.installation_key else 'NOT_ENROLLED' if client.config.api_base_url else 'NOT_CONFIGURED',
+        'reportInformation': {
+            'organizationId': str(company.id), 'organizationName': company.trading_name or company.registered_name,
+            'industry': 'School Management', 'installationId': installation_id, 'deviceName': info.hostname,
+            'operatingSystem': f'{info.operating_system} {info.operating_system_version}'.strip(),
+            'applicationVersion': info.application_version, 'userId': actor_id, 'userName': actor_name,
+            'userRole': actor_role, 'branchId': None,
+        },
     }
 
 @app.get('/api/school/feedback')
@@ -2547,7 +3016,7 @@ def report_school_diagnostic(payload: SchoolDiagnosticPayload, request: Request)
     if not message:
         raise HTTPException(422, 'Diagnostic message is required')
     with Session(engine) as session:
-        company, _, _, _ = school_feedback_actor(request, session)
+        company, actor_id, actor_name, actor_role = school_feedback_actor(request, session)
         installation_id = get_installation_id(session)
         session.commit()
         session.refresh(company)
@@ -3192,7 +3661,7 @@ def confirm_production_batch(batch_id: str, branchId: str, request: Request) -> 
         wip_sku = f'WIP-{batch.batch_number}-{output.sku}'[:60]
         wip = session.scalar(select(ProductCatalogItem).where(ProductCatalogItem.company_id == actor.company_id, ProductCatalogItem.branch_id == actor.branch_id, ProductCatalogItem.sku == wip_sku))
         if wip is None:
-            wip = ProductCatalogItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, sku=wip_sku, barcode='', name=f'{output.name} — WIP {batch.batch_number}', category=output.category, brand=output.brand, product_type=output.product_type, variant=output.variant, unit=output.unit, stock=0, selling_price=0, inventory_class='WORK_IN_PROGRESS', purchase_cost=round(sum(item['totalCost'] for item in usages) / wip_quantity, 4) if wip_quantity else 0, reorder_level=0, reserved_stock=0, supplier=output.supplier, dimensions=output.dimensions, block_type=output.block_type, production_batch_ref=batch.batch_number, production_date=batch.production_date, processing_stage='Awaiting Curing', expected_completion_date='', damaged_quantity=batch.rejected_output, inventory_status='WIP', active=True, created_at=now_iso())
+            wip = ProductCatalogItem(id=str(uuid4()), company_id=actor.company_id, branch_id=actor.branch_id, sku=wip_sku, barcode='', name=f'{output.name} â€” WIP {batch.batch_number}', category=output.category, brand=output.brand, product_type=output.product_type, variant=output.variant, unit=output.unit, stock=0, selling_price=0, inventory_class='WORK_IN_PROGRESS', purchase_cost=round(sum(item['totalCost'] for item in usages) / wip_quantity, 4) if wip_quantity else 0, reorder_level=0, reserved_stock=0, supplier=output.supplier, dimensions=output.dimensions, block_type=output.block_type, production_batch_ref=batch.batch_number, production_date=batch.production_date, processing_stage='Awaiting Curing', expected_completion_date='', damaged_quantity=batch.rejected_output, inventory_status='WIP', active=True, created_at=now_iso())
             session.add(wip); session.flush()
         for item in usages:
             material = item['product']; material.stock = float(material.stock) - item['stockQuantity']; record_stock_movement(session, product=material, actor_user_id=actor.id, movement_type='PRODUCTION_MATERIAL_CONSUMPTION', quantity=-item['stockQuantity'], source_reference=batch.batch_number)
@@ -3752,6 +4221,462 @@ def list_staff(branchId: str, request: Request) -> list[dict]:
     with Session(engine) as session:
         return [to_staff_payload(user) for user in session.scalars(select(UserAccount).where(UserAccount.company_id == actor.company_id, UserAccount.branch_id == branchId, UserAccount.role.in_(['STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER'])).order_by(UserAccount.full_name))]
 
+def to_school_user_payload(user: UserAccount) -> dict:
+    return {
+        'id': user.id,
+        'branchId': user.branch_id,
+        'fullName': user.full_name,
+        'username': user.username,
+        'email': user.email,
+        'phone': user.phone or '',
+        'role': user.role,
+        'staffId': user.staff_id or '',
+        'staffRecordId': user.staff_record_id or '',
+        'position': user.position or '',
+        'department': user.department or '',
+        'active': user.active,
+        'lastLogin': user.last_login,
+        'createdAt': user.created_at,
+        'permissions': permissions_for_user_record(user),
+    }
+
+def validate_school_user_fields(
+    full_name: str,
+    username: str,
+    email: str,
+    phone: str,
+    role: str,
+    staff_id: str,
+    position: str,
+    department: str,
+) -> tuple[str, str, str]:
+    normalized_name = full_name.strip()
+    normalized_username = username.strip().lower()
+    normalized_email = email.strip().lower()
+    if not normalized_name or len(normalized_name) > 200:
+        raise HTTPException(422, 'Full name is required and must be 200 characters or fewer')
+    if not re.fullmatch(r'[a-zA-Z0-9._-]{3,50}', username.strip()):
+        raise HTTPException(422, 'Username must contain 3–50 letters, numbers, dots, underscores or hyphens')
+    if normalized_email and (len(normalized_email) > 320 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', normalized_email)):
+        raise HTTPException(422, 'Enter a valid email address')
+    if role not in SCHOOL_USER_ROLES:
+        raise HTTPException(422, 'Select a supported school role')
+    if len(phone.strip()) > 50 or len(staff_id.strip()) > 120 or len(position.strip()) > 120 or len(department.strip()) > 120:
+        raise HTTPException(422, 'Phone, staff ID, position or department exceeds the allowed length')
+    return normalized_name, normalized_username, normalized_email
+
+def validate_school_staff_record(session: Session, company_id: int, staff_record_id: str, except_user_id: str = '') -> None:
+    if not staff_record_id:
+        return
+    if len(staff_record_id) > 36:
+        raise HTTPException(422, 'Invalid staff record')
+    record = session.scalar(select(SchoolRecord).where(
+        SchoolRecord.id == staff_record_id,
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'teachers',
+        SchoolRecord.active == True,
+    ))
+    if record is None:
+        raise HTTPException(422, 'Select an active existing teacher record')
+    linked_user = session.scalar(select(UserAccount).where(
+        UserAccount.company_id == company_id,
+        UserAccount.branch_id == '',
+        UserAccount.staff_record_id == staff_record_id,
+        UserAccount.id != except_user_id,
+    ))
+    if linked_user is not None:
+        raise HTTPException(409, 'This staff record is already linked to a user account')
+
+def school_user_query(company_id: int):
+    return select(UserAccount).where(
+        UserAccount.company_id == company_id,
+        UserAccount.branch_id == '',
+        UserAccount.role.in_(SCHOOL_USER_ROLES),
+    )
+
+def require_school_user_admin(request: Request) -> tuple[int, str, set[str]]:
+    if request.headers.get('x-owner-session'):
+        require_hq(request)
+        return 1, 'HQ_OWNER', SCHOOL_ASSIGNABLE_PERMISSIONS
+    actor = require_school_actor(
+        request,
+        administrators_only=True,
+        permission='school_users_manage',
+    )
+    return actor.company_id, actor.id, set(permissions_for_user_record(actor))
+
+def require_school_roles_admin(request: Request) -> tuple[int, str, set[str]]:
+    if request.headers.get('x-owner-session'):
+        require_hq(request)
+        return 1, 'HQ_OWNER', SCHOOL_ASSIGNABLE_PERMISSIONS
+    actor = require_school_actor(request, permission='school_roles_manage')
+    return actor.company_id, actor.id, set(permissions_for_user_record(actor))
+
+def school_role_permissions(session: Session, company_id: int, role_id: str) -> list[str]:
+    stored = session.scalar(select(RoleDefinition).where(
+        RoleDefinition.company_id == company_id,
+        RoleDefinition.id == role_id,
+    ))
+    if stored is not None:
+        configured = set(permissions_for_role(stored))
+        normalized = configured & SCHOOL_ASSIGNABLE_PERMISSIONS
+        legacy_actions = {
+            'students_manage': ('students_create', 'students_edit', 'students_delete'),
+            'admissions_manage': ('admissions_create', 'admissions_edit', 'admissions_delete'),
+            'school_fees_manage': ('school_fees_create', 'school_fees_edit', 'school_fees_delete'),
+            'attendance_manage': ('attendance_create', 'attendance_edit', 'attendance_delete'),
+            'examinations_manage': ('examinations_create', 'examinations_edit', 'examinations_delete'),
+            'timetable_manage': ('timetable_create', 'timetable_edit', 'timetable_delete'),
+            'teachers_manage': ('teachers_create', 'teachers_edit', 'teachers_delete'),
+        }
+        for legacy, actions in legacy_actions.items():
+            if legacy in configured:
+                normalized.update(actions)
+        if normalized:
+            return sorted(normalized)
+    return SCHOOL_ROLE_DEFAULTS.get(role_id, [])
+
+@app.get('/api/school/roles')
+def list_school_roles(request: Request) -> list[dict]:
+    company_id, _, _ = require_school_roles_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        return [
+            {
+                'id': role_id,
+                'name': ROLE_LABELS[role_id][0],
+                'description': ROLE_LABELS[role_id][1],
+                'permissions': school_role_permissions(session, company.id, role_id),
+                'system': True,
+                'protected': role_id == 'SCHOOL_OWNER',
+                'editable': role_id != 'SCHOOL_OWNER',
+            }
+            for role_id in sorted(SCHOOL_PERMISSION_ROLES)
+        ]
+
+@app.put('/api/school/roles/{role_id}/permissions')
+def update_school_role_permissions(
+    role_id: str,
+    payload: SchoolRolePermissionsPayload,
+    request: Request,
+) -> dict:
+    company_id, actor_id, actor_permissions = require_school_roles_admin(request)
+    if role_id == 'SCHOOL_OWNER':
+        raise HTTPException(403, 'School Owner permissions are protected')
+    if role_id not in SCHOOL_USER_ROLES:
+        raise HTTPException(404, 'School role not found')
+    permissions = sorted(set(payload.permissions))
+    if any(permission not in SCHOOL_ASSIGNABLE_PERMISSIONS for permission in permissions):
+        raise HTTPException(422, 'One or more school permissions are not supported')
+    if actor_id != 'HQ_OWNER' and not set(permissions).issubset(actor_permissions):
+        raise HTTPException(403, 'You cannot grant permissions you do not have')
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        role = session.scalar(select(RoleDefinition).where(
+            RoleDefinition.company_id == company.id,
+            RoleDefinition.id == role_id,
+        ))
+        now = now_iso()
+        if role is None:
+            label, description = ROLE_LABELS[role_id]
+            role = RoleDefinition(
+                id=role_id,
+                company_id=company.id,
+                name=label,
+                description=description,
+                permissions_json=json.dumps(permissions),
+                system=True,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(role)
+        else:
+            role.permissions_json = json.dumps(permissions)
+            role.updated_at = now
+        users = session.scalars(select(UserAccount).where(
+            UserAccount.company_id == company.id,
+            UserAccount.branch_id == '',
+            UserAccount.role == role_id,
+        )).all()
+        for user in users:
+            user.permissions_json = json.dumps(permissions)
+            session.add(AuditLog(
+                id=str(uuid4()),
+                company_id=company.id,
+                branch_id='',
+                actor_user_id=actor_id,
+                action='school_user_permissions_updated',
+                target_user_id=user.id,
+                created_at=now,
+            ))
+        session.add(AuditLog(
+            id=str(uuid4()),
+            company_id=company.id,
+            branch_id='',
+            actor_user_id=actor_id,
+            action='school_role_permissions_updated',
+            target_user_id=role_id,
+            created_at=now,
+        ))
+        session.commit()
+        session.refresh(role)
+        return {
+            'id': role_id,
+            'name': role.name,
+            'description': role.description,
+            'permissions': permissions_for_role(role),
+            'system': True,
+            'protected': False,
+            'editable': True,
+        }
+
+@app.get('/api/school/users')
+def list_school_users(request: Request) -> list[dict]:
+    company_id, _, _ = require_school_user_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        return [
+            to_school_user_payload(user)
+            for user in session.scalars(school_user_query(company.id).order_by(UserAccount.created_at.desc()))
+        ]
+
+@app.get('/api/school/users/activity')
+def list_school_user_activity(request: Request) -> list[dict]:
+    company_id, _, _ = require_school_user_admin(request)
+    actions = {
+        'school_user_created',
+        'school_user_updated',
+        'school_user_role_changed',
+        'school_user_activated',
+        'school_user_deactivated',
+        'school_user_permissions_updated',
+        'school_user_password_reset',
+        'school_role_permissions_updated',
+        'school_login_success',
+        'school_login_failed',
+    }
+    with Session(engine) as session:
+        rows = session.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.company_id == company_id,
+                AuditLog.branch_id == '',
+                AuditLog.action.in_(actions),
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(200)
+        ).all()
+        user_ids = {row.actor_user_id for row in rows} | {row.target_user_id for row in rows}
+        users = {
+            user.id: user.full_name
+            for user in session.scalars(select(UserAccount).where(UserAccount.company_id == company_id, UserAccount.id.in_(user_ids)))
+        } if user_ids else {}
+        return [
+            {
+                'id': row.id,
+                'actorUserId': row.actor_user_id,
+                'actorName': 'Owner' if row.actor_user_id == 'HQ_OWNER' else 'Unauthenticated' if row.actor_user_id == 'ANONYMOUS' else users.get(row.actor_user_id, 'Unknown user'),
+                'targetUserId': row.target_user_id,
+                'targetName': users.get(row.target_user_id, 'Unknown account') if row.target_user_id else '',
+                'action': row.action,
+                'createdAt': row.created_at,
+            }
+            for row in rows
+        ]
+
+@app.get('/api/school/users/{user_id}')
+def get_school_user(user_id: str, request: Request) -> dict:
+    company_id, _, _ = require_school_user_admin(request)
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        user = session.scalar(school_user_query(company.id).where(UserAccount.id == user_id))
+        if user is None:
+            raise HTTPException(404, 'School user not found')
+        return to_school_user_payload(user)
+
+@app.post('/api/school/users')
+def create_school_user(payload: SchoolUserCreatePayload, request: Request) -> dict:
+    company_id, actor_id, actor_permissions = require_school_user_admin(request)
+    if len(payload.password) < 8 or len(payload.password) > 1024:
+        raise HTTPException(422, 'Password must be between 8 and 1024 characters')
+    full_name, username, email = validate_school_user_fields(
+        payload.fullName,
+        payload.username,
+        payload.email,
+        payload.phone,
+        payload.role,
+        payload.staffId,
+        payload.position,
+        payload.department,
+    )
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        if session.scalar(select(UserAccount.id).where(
+            UserAccount.company_id == company.id,
+            func.lower(UserAccount.username) == username,
+        )) is not None:
+            raise HTTPException(409, 'Username already exists')
+        role_permissions = school_role_permissions(session, company.id, payload.role)
+        if actor_id != 'HQ_OWNER' and not set(role_permissions).issubset(actor_permissions):
+            raise HTTPException(403, 'You cannot assign permissions you do not have')
+        validate_school_staff_record(session, company.id, payload.staffRecordId)
+        now = now_iso()
+        user = UserAccount(
+            id=str(uuid4()),
+            company_id=company.id,
+            branch_id='',
+            username=username,
+            email=email,
+            full_name=full_name,
+            role=payload.role,
+            password_hash=hash_password(payload.password),
+            phone=payload.phone.strip(),
+            staff_record_id=payload.staffRecordId,
+            staff_id=payload.staffId.strip(),
+            position=payload.position.strip(),
+            department=payload.department.strip(),
+            active=payload.active,
+            permissions_json=json.dumps(role_permissions),
+            created_at=now,
+        )
+        session.add(user)
+        session.add(AuditLog(
+            id=str(uuid4()),
+            company_id=company.id,
+            branch_id='',
+            actor_user_id=actor_id,
+            action='school_user_created',
+            target_user_id=user.id,
+            created_at=now,
+        ))
+        session.commit()
+        session.refresh(user)
+        return to_school_user_payload(user)
+
+@app.patch('/api/school/users/{user_id}')
+def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: Request) -> dict:
+    company_id, actor_id, actor_permissions = require_school_user_admin(request)
+    if payload.role is not None and payload.role not in SCHOOL_USER_ROLES:
+        raise HTTPException(422, 'Select a supported school role')
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        user = session.scalar(school_user_query(company.id).where(UserAccount.id == user_id))
+        if user is None:
+            raise HTTPException(404, 'School user not found')
+        role_changed = payload.role is not None and payload.role != user.role
+        status_changed = payload.active is not None and payload.active != user.active
+        profile_changed = any(value is not None for value in (
+            payload.fullName,
+            payload.email,
+            payload.phone,
+            payload.staffRecordId,
+            payload.staffId,
+            payload.position,
+            payload.department,
+        ))
+        full_name = payload.fullName if payload.fullName is not None else user.full_name
+        username = user.username
+        email = payload.email if payload.email is not None else user.email
+        phone = payload.phone if payload.phone is not None else user.phone
+        role = payload.role if payload.role is not None else user.role
+        staff_id = payload.staffId if payload.staffId is not None else user.staff_id
+        position = payload.position if payload.position is not None else user.position
+        department = payload.department if payload.department is not None else user.department
+        normalized_name, _, normalized_email = validate_school_user_fields(
+            full_name, username, email, phone, role, staff_id, position, department,
+        )
+        if payload.staffRecordId is not None:
+            validate_school_staff_record(session, company.id, payload.staffRecordId, user.id)
+            user.staff_record_id = payload.staffRecordId
+        if payload.fullName is not None:
+            user.full_name = normalized_name
+        if payload.email is not None:
+            user.email = normalized_email
+        if payload.phone is not None:
+            user.phone = payload.phone.strip()
+        if payload.staffId is not None:
+            user.staff_id = payload.staffId.strip()
+        if payload.position is not None:
+            user.position = payload.position.strip()
+        if payload.department is not None:
+            user.department = payload.department.strip()
+        if role_changed:
+            role_permissions = school_role_permissions(session, company.id, payload.role)
+            if actor_id != 'HQ_OWNER' and not set(role_permissions).issubset(actor_permissions):
+                raise HTTPException(403, 'You cannot assign permissions you do not have')
+            user.role = payload.role
+            user.permissions_json = json.dumps(role_permissions)
+        if payload.active is not None:
+            user.active = payload.active
+            if status_changed and not payload.active:
+                for token, session_user_id in list(school_user_sessions.items()):
+                    if session_user_id == user.id:
+                        school_user_sessions.pop(token, None)
+        audit_actions = []
+        if profile_changed:
+            audit_actions.append('school_user_updated')
+        if role_changed:
+            audit_actions.append('school_user_role_changed')
+        if status_changed:
+            audit_actions.append('school_user_activated' if payload.active else 'school_user_deactivated')
+        if not audit_actions:
+            audit_actions.append('school_user_updated')
+        now = now_iso()
+        for action in audit_actions:
+            session.add(AuditLog(
+                id=str(uuid4()),
+                company_id=company.id,
+                branch_id='',
+                actor_user_id=actor_id,
+                action=action,
+                target_user_id=user.id,
+                created_at=now,
+            ))
+        session.commit()
+        session.refresh(user)
+        return to_school_user_payload(user)
+
+@app.post('/api/school/users/{user_id}/reset-password')
+def reset_school_user_password(user_id: str, payload: SchoolUserPasswordPayload, request: Request) -> dict:
+    company_id, actor_id, _ = require_school_user_admin(request)
+    if len(payload.password) < 8 or len(payload.password) > 1024:
+        raise HTTPException(422, 'Password must be between 8 and 1024 characters')
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management is not configured in this workspace')
+        user = session.scalar(school_user_query(company.id).where(UserAccount.id == user_id))
+        if user is None:
+            raise HTTPException(404, 'School user not found')
+        user.password_hash = hash_password(payload.password)
+        for token, session_user_id in list(school_user_sessions.items()):
+            if session_user_id == user.id:
+                school_user_sessions.pop(token, None)
+        session.add(AuditLog(
+            id=str(uuid4()),
+            company_id=company.id,
+            branch_id='',
+            actor_user_id=actor_id,
+            action='school_user_password_reset',
+            target_user_id=user.id,
+            created_at=now_iso(),
+        ))
+        session.commit()
+        session.refresh(user)
+        return to_school_user_payload(user)
+
 @app.get('/api/company-users')
 def list_company_users(request: Request) -> list[dict]:
     require_hq(request)
@@ -4019,7 +4944,49 @@ def permissions_for_user_record(user: UserAccount) -> list[str]:
         configured = []
     if isinstance(configured, dict):
         configured = configured.get('permissions', [])
+    if (
+        isinstance(configured, list)
+        and user.role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}
+        and 'school_setup_manage' in configured
+        and 'school_users_manage' not in configured
+    ):
+        configured = [*configured, 'school_users_manage']
     return sorted(set(configured)) if isinstance(configured, list) else []
+
+def school_user_has_permission(user: UserAccount, required: str) -> bool:
+    permissions = set(permissions_for_user_record(user))
+    if required in permissions:
+        return True
+    if (
+        required == 'school_users_manage'
+        and user.role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}
+        and 'school_setup_manage' in permissions
+    ):
+        return True
+    legacy_manage_permissions = {
+        'students_create': 'students_manage',
+        'students_edit': 'students_manage',
+        'students_delete': 'students_manage',
+        'admissions_create': 'admissions_manage',
+        'admissions_edit': 'admissions_manage',
+        'admissions_delete': 'admissions_manage',
+        'school_fees_create': 'school_fees_manage',
+        'school_fees_edit': 'school_fees_manage',
+        'school_fees_delete': 'school_fees_manage',
+        'attendance_create': 'attendance_manage',
+        'attendance_edit': 'attendance_manage',
+        'attendance_delete': 'attendance_manage',
+        'examinations_create': 'examinations_manage',
+        'examinations_edit': 'examinations_manage',
+        'examinations_delete': 'examinations_manage',
+        'timetable_create': 'timetable_manage',
+        'timetable_edit': 'timetable_manage',
+        'timetable_delete': 'timetable_manage',
+        'teachers_create': 'teachers_manage',
+        'teachers_edit': 'teachers_manage',
+        'teachers_delete': 'teachers_manage',
+    }
+    return legacy_manage_permissions.get(required) in permissions
 
 def permissions_for_role(role: RoleDefinition) -> list[str]:
     try:
@@ -4176,7 +5143,7 @@ def to_sale_payload(record: SaleRecordModel, actor_name: str = '') -> dict:
     return {'id': record.id, 'saleNumber': record.sale_number, 'documentType': record.document_type, 'branchId': record.branch_id, 'actorUserId': record.actor_user_id, 'actorUserName': actor_name or record.actor_user_id, 'customerName': record.customer_name, 'status': record.status, 'subtotal': record.subtotal, 'discount': record.discount, 'tax': record.tax, 'total': record.total, 'amountPaid': record.amount_paid or 0, 'paymentStatus': record.payment_status or 'UNPAID', 'fulfilmentStatus': record.fulfilment_status or 'AWAITING_PAYMENT', 'createdAt': record.created_at, 'items': details.get('items', []), 'vatPercent': details.get('vatPercent', 0), 'notes': details.get('notes', ''), 'templateId': details.get('templateId', ''), 'templateName': details.get('templateName', ''), 'templateVersion': details.get('templateVersion', 0), 'templateSnapshot': details.get('template', {})}
 
 def to_device_payload(device: DeviceActivation, branch_name: str) -> dict:
-    return {'id': device.id, 'branchId': device.branch_id, 'branchName': branch_name, 'deviceName': device.device_name, 'activationCode': device.activation_code, 'deviceType': device.device_type, 'validity': device.validity, 'active': device.active, 'createdAt': device.created_at, 'updatedAt': device.updated_at, 'installationId': device.installation_id, 'hostname': device.hostname, 'operatingSystem': device.operating_system, 'operatingSystemVersion': device.operating_system_version, 'architecture': device.architecture, 'networkInterface': device.network_interface, 'macAddress': device.mac_address, 'localIpAddress': device.local_ip_address, 'applicationVersion': device.application_version}
+    return {'id': device.id, 'branchId': device.branch_id, 'branchName': branch_name, 'deviceName': device.device_name, 'activationCode': device.activation_code, 'deviceType': device.device_type, 'validity': device.validity, 'active': device.active, 'createdAt': device.created_at, 'updatedAt': device.updated_at, 'installationId': device.installation_id, 'hostname': device.hostname, 'operatingSystem': device.operating_system, 'operatingSystemVersion': device.operating_system_version, 'architecture': device.architecture, 'networkInterface': device.network_interface, 'macAddress': device.mac_address, 'localIpAddress': device.local_ip_address, 'applicationVersion': device.application_version, 'activatedByUserId': device.activated_by_user_id, 'registrationStatus': device.registration_status, 'registeredAt': device.registered_at, 'registrationError': device.registration_error}
 
 def ensure_sync_status(session: Session, company_id: int, branch_id: str, device_id: str = 'local-device') -> SyncStatusModel:
     status = session.scalar(select(SyncStatusModel).where(SyncStatusModel.company_id == company_id, SyncStatusModel.branch_id == branch_id))

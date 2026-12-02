@@ -11,10 +11,19 @@ const blank = (step: number): Record<string, unknown> => step === 3
   : step === 4 ? { name: '', code: '', educationalLevels: ['PRIMARY'], classes: '' }
     : { assessments: [{ name: 'Continuous Assessment', weight: 30 }, { name: 'Examination', weight: 70 }], passMark: 50, gradeBoundaries: [{ grade: 'A', description: 'Excellent', minimum: 80, maximum: 100 }, { grade: 'B', description: 'Good', minimum: 60, maximum: 79 }, { grade: 'C', description: 'Pass', minimum: 50, maximum: 59 }, { grade: 'F', description: 'Fail', minimum: 0, maximum: 49 }] };
 
+const normalizeDraft = (step: number, value: Record<string, unknown> = {}): Record<string, unknown> => {
+  const defaults = blank(step);
+  const merged = { ...defaults, ...value };
+  if (step === 5) {
+    merged.assessments = Array.isArray(value.assessments) ? value.assessments : defaults.assessments;
+    merged.gradeBoundaries = Array.isArray(value.gradeBoundaries) ? value.gradeBoundaries : defaults.gradeBoundaries;
+  }
+  return merged;
+};
 export function SchoolConfigurationStep({ step, session, ownerRequired = true, onOwnerCreated, onSaved, onEdit, onComplete }: Props) {
   const resource = step < 6 ? resourceByStep[step as 3 | 4 | 5] : undefined;
   const [records, setRecords] = useState<SchoolRecord[]>([]);
-  const [draft, setDraft] = useState<Record<string, unknown>>(() => blank(step));
+  const [draft, setDraft] = useState<Record<string, unknown>>(() => normalizeDraft(step));
   const [editing, setEditing] = useState<SchoolRecord | null>(null);
   const [summary, setSummary] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
@@ -24,6 +33,8 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
   const [levels, setLevels] = useState<string[]>(['PRIMARY']);
   const [ownerForm, setOwnerForm] = useState({ fullName: '', phone: '', email: '', username: '', password: '', confirmPassword: '' });
   const [ownerReady, setOwnerReady] = useState(ownerRequired || Boolean(sessionStorage.getItem('yenkasa-owner-session')));
+  const assessments = Array.isArray(draft.assessments) ? draft.assessments as Array<{ name: string; weight: number }> : [];
+  const gradeBoundaries = Array.isArray(draft.gradeBoundaries) ? draft.gradeBoundaries as Array<Record<string, unknown>> : [];
 
   const load = async () => {
     setLoading(true); setError('');
@@ -60,7 +71,7 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
     finally { setBusy(false); }
   };
   const edit = (record: SchoolRecord) => {
-    setEditing(record); setDraft({ ...record.data });
+    setEditing(record); setDraft(normalizeDraft(step, record.data));
     if (step === 4) setLevels(Array.isArray(record.data.educationalLevels) ? record.data.educationalLevels as string[] : []);
     setMessage(''); setError('');
   };
@@ -116,7 +127,7 @@ export function SchoolConfigurationStep({ step, session, ownerRequired = true, o
     <div className="school-card-heading"><div className="school-card-icon"><Save size={22} /></div><div><h2>{step === 3 ? 'Classes & Streams' : step === 4 ? 'Subjects' : 'Grading & Assessments'}</h2><p>{step === 3 ? 'Create classes for the levels selected in the school profile.' : step === 4 ? 'Create subjects and assign them to levels and classes.' : 'Set assessment weights, pass mark and grade boundaries.'}</p></div></div>
     {step === 3 && <div className="school-config-form"><Field label="Class Name" value={String(draft.name ?? '')} onChange={(v) => update('name', v)} /><label className="school-config-field"><span>Educational Level</span><select value={String(draft.educationalLevel)} onChange={(e) => update('educationalLevel', e.target.value)}>{schoolLevels.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label><Field label="Streams (optional, comma separated)" value={String(draft.streams ?? '')} onChange={(v) => update('streams', v)} /><Field label="Class Capacity" type="number" value={String(draft.capacity ?? 40)} onChange={(v) => update('capacity', Number(v))} /></div>}
     {step === 4 && <div className="school-config-form"><Field label="Subject Name" value={String(draft.name ?? '')} onChange={(v) => update('name', v)} /><Field label="Subject Code" value={String(draft.code ?? '')} onChange={(v) => update('code', v)} /><fieldset className="school-config-levels"><legend>Educational Levels</legend>{schoolLevels.map(([id, name]) => <label key={id}><input type="checkbox" checked={levels.includes(id)} onChange={() => setLevels((current) => current.includes(id) ? current.filter((v) => v !== id) : [...current, id])} /> {name}</label>)}</fieldset><Field label="Assigned Classes (comma separated, optional)" value={String(draft.classes ?? '')} onChange={(v) => update('classes', v)} /></div>}
-    {step === 5 && <div className="school-config-form"><h3>Assessment Weights (must total 100%)</h3>{(draft.assessments as Array<{ name: string; weight: number }>).map((item, index) => <div className="school-weight-row" key={index}><Field label="Assessment" value={item.name} onChange={(v) => update('assessments', (draft.assessments as typeof item[]).map((a, i) => i === index ? { ...a, name: v } : a))} /><Field label="Weight %" type="number" value={String(item.weight)} onChange={(v) => update('assessments', (draft.assessments as typeof item[]).map((a, i) => i === index ? { ...a, weight: Number(v) } : a))} /></div>)}<Field label="Pass Mark (%)" type="number" value={String(draft.passMark)} onChange={(v) => update('passMark', Number(v))} /><h3>Grade Boundaries</h3>{(draft.gradeBoundaries as Array<Record<string, unknown>>).map((item, index) => <div className="school-weight-row" key={index}><Field label="Grade" value={String(item.grade)} onChange={(v) => update('gradeBoundaries', (draft.gradeBoundaries as typeof item[]).map((a, i) => i === index ? { ...a, grade: v } : a))} /><Field label="Minimum" type="number" value={String(item.minimum)} onChange={(v) => update('gradeBoundaries', (draft.gradeBoundaries as typeof item[]).map((a, i) => i === index ? { ...a, minimum: Number(v) } : a))} /><Field label="Maximum" type="number" value={String(item.maximum)} onChange={(v) => update('gradeBoundaries', (draft.gradeBoundaries as typeof item[]).map((a, i) => i === index ? { ...a, maximum: Number(v) } : a))} /></div>)}</div>}
+    {step === 5 && <div className="school-config-form"><h3>Assessment Weights (must total 100%)</h3>{assessments.map((item, index) => <div className="school-weight-row" key={index}><Field label="Assessment" value={item.name} onChange={(v) => update('assessments', assessments.map((a, i) => i === index ? { ...a, name: v } : a))} /><Field label="Weight %" type="number" value={String(item.weight)} onChange={(v) => update('assessments', assessments.map((a, i) => i === index ? { ...a, weight: Number(v) } : a))} /></div>)}<Field label="Pass Mark (%)" type="number" value={String(draft.passMark)} onChange={(v) => update('passMark', Number(v))} /><h3>Grade Boundaries</h3>{gradeBoundaries.map((item, index) => <div className="school-weight-row" key={index}><Field label="Grade" value={String(item.grade)} onChange={(v) => update('gradeBoundaries', gradeBoundaries.map((a, i) => i === index ? { ...a, grade: v } : a))} /><Field label="Minimum" type="number" value={String(item.minimum)} onChange={(v) => update('gradeBoundaries', gradeBoundaries.map((a, i) => i === index ? { ...a, minimum: Number(v) } : a))} /><Field label="Maximum" type="number" value={String(item.maximum)} onChange={(v) => update('gradeBoundaries', gradeBoundaries.map((a, i) => i === index ? { ...a, maximum: Number(v) } : a))} /></div>)}</div>}
     <div className="school-config-actions"><button className="school-primary-button" type="button" disabled={busy} onClick={() => void save()}><Save size={16} />{busy ? 'Saving…' : editing ? 'Save Changes' : `Add ${step === 3 ? 'Class' : step === 4 ? 'Subject' : 'Grading Configuration'}`}</button>{editing && <button type="button" className="school-outline-button" onClick={() => { setEditing(null); setDraft(blank(step)); }}>Cancel Edit</button>}</div>
     {message && <p role="status" className="school-config-success">{message}</p>}{error && <p role="alert" className="school-config-error">{error}</p>}
   </section>

@@ -46,6 +46,10 @@ export interface DeviceRecord {
   macAddress?: string;
   localIpAddress?: string;
   applicationVersion?: string;
+  activatedByUserId?: string;
+  registrationStatus?: string;
+  registeredAt?: string;
+  registrationError?: string;
 }
 
 export interface DeviceInformation {
@@ -60,6 +64,62 @@ export interface DeviceInformation {
   application_version: string;
 }
 
+export interface SchoolStaffSession {
+  token: string;
+  userId: string;
+  companyId: number;
+  branchId: string;
+  username: string;
+  fullName: string;
+  role: string;
+  permissions: string[];
+  installationId: string;
+  deviceActivationRequired: boolean;
+  device?: DeviceRecord | null;
+}
+export type SchoolActivationSession = SchoolStaffSession | OwnerSession;
+
+export interface SchoolUserAccount {
+  id: string;
+  branchId: string;
+  fullName: string;
+  username: string;
+  email: string;
+  phone: string;
+  role: string;
+  staffId: string;
+  staffRecordId: string;
+  position: string;
+  department: string;
+  active: boolean;
+  lastLogin: string;
+  createdAt: string;
+  permissions: string[];
+}
+export interface SchoolUserActivity {
+  id: string;
+  actorUserId: string;
+  actorName: string;
+  targetUserId: string;
+  targetName: string;
+  action: string;
+  createdAt: string;
+}
+export type SchoolUserDraft = Omit<
+  SchoolUserAccount,
+  'id' | 'branchId' | 'lastLogin' | 'createdAt' | 'permissions'
+> & { password: string };
+export interface SchoolDeviceStatus {
+  installationId: string;
+  activated: boolean;
+  registered: boolean;
+  activationRequired: boolean;
+  dashboardAllowed: boolean;
+  revoked: boolean;
+  authorizationReason: string;
+  deviceInformation: DeviceInformation;
+  device?: DeviceRecord | null;
+}
 export interface FeedbackReport {
   id: string;
   reference: string;
@@ -74,32 +134,83 @@ export interface FeedbackReport {
   fixedVersion?: string | null;
   workaround?: string | null;
   applicationVersion?: string | null;
-  messages: Array<{ id: string; author_type: string; author_name?: string; message: string; created_at: string }>;
-  attachments: Array<{ id: string; fileName: string; contentType: string; fileSize: number; signedUrl?: string | null; createdAt: string }>;
+  messages: Array<{
+    id: string;
+    author_type: string;
+    author_name?: string;
+    message: string;
+    created_at: string;
+  }>;
+  attachments: Array<{
+    id: string;
+    fileName: string;
+    contentType: string;
+    fileSize: number;
+    signedUrl?: string | null;
+    createdAt: string;
+  }>;
 }
 
 export const LOCAL_API_URL =
-  window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765';
+  window.desktopBridge?.apiBaseUrl ??
+  import.meta.env.VITE_LOCAL_API_URL ??
+  'http://127.0.0.1:8765';
 
 export const defaultDocumentTemplates: DocumentTemplateSettings = {
-  selectedDocument: 'Invoice Template', layoutStyle: 'Classic', pageSize: 'A4',
-  showCompanyLogo: true, showCompanyDetails: true, showBranchInformation: true,
-  showFooterMessage: false, footerMessage: '', templateId: 'invoice-classic-default',
-  templateName: 'Classic Invoice', version: 1,
+  selectedDocument: 'Invoice Template',
+  layoutStyle: 'Classic',
+  pageSize: 'A4',
+  showCompanyLogo: true,
+  showCompanyDetails: true,
+  showBranchInformation: true,
+  showFooterMessage: false,
+  footerMessage: '',
+  templateId: 'invoice-classic-default',
+  templateName: 'Classic Invoice',
+  version: 1,
   content: {
-    companyName: '', branchName: '', companyPhone: '', companyEmail: '', invoiceNumber: '',
-    date: '', dueDate: '', billToName: '', billToAddress: '', billToPhone: '',
-    paymentTerms: '', notes: '', items: [], discountPercent: '0', vatPercent: '0', amountPaid: '0',
+    companyName: '',
+    branchName: '',
+    companyPhone: '',
+    companyEmail: '',
+    invoiceNumber: '',
+    date: '',
+    dueDate: '',
+    billToName: '',
+    billToAddress: '',
+    billToPhone: '',
+    paymentTerms: '',
+    notes: '',
+    items: [],
+    discountPercent: '0',
+    vatPercent: '0',
+    amountPaid: '0',
   },
   styles: {
-    headingFontFamily: 'Arial', headingFontSize: '20', headingColor: '#123B70', headingBold: true,
-    logoWidth: '150', logoHeight: '80', logoOffsetX: '0', logoOffsetY: '0',
+    headingFontFamily: 'Arial',
+    headingFontSize: '20',
+    headingColor: '#123B70',
+    headingBold: true,
+    logoWidth: '150',
+    logoHeight: '80',
+    logoOffsetX: '0',
+    logoOffsetY: '0',
   },
 };
 
 function ownerHeaders(): HeadersInit {
   const token = sessionStorage.getItem('yenkasa-owner-session');
   return token ? { 'X-Owner-Session': token } : { 'X-Role': 'HQ_ADMIN' };
+}
+
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -110,15 +221,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => undefined);
     const detail = Array.isArray(body?.detail)
-      ? body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join('; ')
+      ? body.detail
+          .map((item: { msg?: string }) => item.msg)
+          .filter(Boolean)
+          .join('; ')
       : body?.detail;
     const fieldErrors = Array.isArray(body?.error?.fields)
-      ? body.error.fields.map((item: { loc?: unknown[]; msg?: string }) => {
-          const field = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join('.') : '';
-          return [field, item.msg].filter(Boolean).join(': ');
-        }).filter(Boolean).join('; ')
+      ? body.error.fields
+          .map((item: { loc?: unknown[]; msg?: string }) => {
+            const field = Array.isArray(item.loc)
+              ? item.loc.filter((part) => part !== 'body').join('.')
+              : '';
+            return [field, item.msg].filter(Boolean).join(': ');
+          })
+          .filter(Boolean)
+          .join('; ')
       : '';
-    throw new Error(fieldErrors || body?.error?.message || (typeof detail === 'string' ? detail : undefined) || `Local API request failed (${response.status})`);
+    throw new ApiRequestError(
+      fieldErrors ||
+        body?.error?.message ||
+        (typeof detail === 'string' ? detail : undefined) ||
+        `Local API request failed (${response.status})`,
+      response.status,
+    );
   }
   return response.json() as Promise<T>;
 }
@@ -133,17 +258,29 @@ export const companyApi = {
     }),
 };
 
-export type IndustryProfile = 'BLOCK_FACTORY_MANUFACTURING' | 'SCHOOL_MANAGEMENT';
-export type IndustrySelection = { industryProfile: IndustryProfile | ''; organizationConfigured: boolean };
+export type IndustryProfile =
+  'BLOCK_FACTORY_MANUFACTURING' | 'SCHOOL_MANAGEMENT';
+export type IndustrySelection = {
+  industryProfile: IndustryProfile | '';
+  organizationConfigured: boolean;
+};
 export const industryApi = {
   selection: () => request<IndustrySelection>('/api/industry/selection'),
-  select: (industryProfile: IndustryProfile) => request<IndustrySelection>('/api/industry/selection', {
-    method: 'PUT', headers: ownerHeaders(), body: JSON.stringify({ industryProfile }),
-  }),
+  select: (industryProfile: IndustryProfile) =>
+    request<IndustrySelection>('/api/industry/selection', {
+      method: 'PUT',
+      headers: ownerHeaders(),
+      body: JSON.stringify({ industryProfile }),
+    }),
 };
 
 export type InstallationStatus = {
-  state: 'DATABASE_NOT_CONFIGURED' | 'CLOUD_CONNECTED_SCHEMA_PENDING' | 'COMPANY_NOT_REGISTERED' | 'COMPANY_REGISTERED' | 'CLOUD_UNAVAILABLE';
+  state:
+    | 'DATABASE_NOT_CONFIGURED'
+    | 'CLOUD_CONNECTED_SCHEMA_PENDING'
+    | 'COMPANY_NOT_REGISTERED'
+    | 'COMPANY_REGISTERED'
+    | 'CLOUD_UNAVAILABLE';
   databaseConfigured: boolean;
   cloudConnected: boolean;
   companyFound: boolean;
@@ -157,26 +294,158 @@ export const installationApi = {
   status: () => request<InstallationStatus>('/api/installation/status'),
 };
 
+function schoolUserHeaders(session: SchoolStaffSession): HeadersInit {
+  return { 'X-School-User-Session': session.token };
+}
+function schoolActivationHeaders(
+  session: SchoolActivationSession,
+): HeadersInit {
+  return 'userId' in session
+    ? schoolUserHeaders(session)
+    : { 'X-Owner-Session': session.token };
+}
+function storedSchoolUserHeaders(): HeadersInit | undefined {
+  try {
+    const stored = JSON.parse(
+      sessionStorage.getItem('yenkasa-school-session') || 'null',
+    ) as SchoolStaffSession | null;
+    return stored?.token ? schoolUserHeaders(stored) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function schoolAccountHeaders(): HeadersInit {
+  if (sessionStorage.getItem('yenkasa-owner-session')) return ownerHeaders();
+  return storedSchoolUserHeaders() ?? ownerHeaders();
+}
+export const schoolAuthApi = {
+  login: (username: string, password: string) =>
+    request<SchoolStaffSession>('/api/school/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  restore: (session: SchoolStaffSession) =>
+    request<SchoolStaffSession>('/api/school/auth/session', {
+      headers: schoolUserHeaders(session),
+    }),
+  logout: (session: SchoolStaffSession) =>
+    request<{ ok: boolean }>('/api/school/auth/logout', {
+      method: 'POST',
+      headers: schoolUserHeaders(session),
+    }),
+  activationStatus: (session: SchoolActivationSession) =>
+    request<SchoolDeviceStatus>('/api/school/device-activation/status', {
+      headers: schoolActivationHeaders(session),
+    }),
+  activate: (
+    session: SchoolActivationSession,
+    deviceRole = 'School Workstation',
+  ) =>
+    request<{
+      device: DeviceRecord;
+      localActivationSaved: boolean;
+      remoteRegistrationConfirmed: boolean;
+      dashboardAllowed: boolean;
+      message: string;
+    }>('/api/school/device-activation', {
+      method: 'POST',
+      headers: schoolActivationHeaders(session),
+      body: JSON.stringify({ deviceRole }),
+    }),
+  devices: (session: SchoolActivationSession) =>
+    request<DeviceRecord[]>('/api/school/devices', {
+      headers: schoolActivationHeaders(session),
+    }),
+  revokeDevice: (session: SchoolActivationSession, id: string) =>
+    request<DeviceRecord>(`/api/school/devices/${id}/revoke`, {
+      method: 'PATCH',
+      headers: schoolActivationHeaders(session),
+    }),
+};
+export const schoolUsersApi = {
+  list: () =>
+    request<SchoolUserAccount[]>('/api/school/users', {
+      headers: schoolAccountHeaders(),
+    }),
+  get: (id: string) =>
+    request<SchoolUserAccount>(`/api/school/users/${encodeURIComponent(id)}`, {
+      headers: schoolAccountHeaders(),
+    }),
+  create: (payload: SchoolUserDraft) =>
+    request<SchoolUserAccount>('/api/school/users', {
+      method: 'POST',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: Partial<Omit<SchoolUserDraft, 'password'>>) =>
+    request<SchoolUserAccount>(`/api/school/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify(payload),
+    }),
+  activity: () =>
+    request<SchoolUserActivity[]>('/api/school/users/activity', {
+      headers: schoolAccountHeaders(),
+    }),
+  resetPassword: (id: string, password: string) =>
+    request<SchoolUserAccount>(
+      `/api/school/users/${encodeURIComponent(id)}/reset-password`,
+      {
+        method: 'POST',
+        headers: schoolAccountHeaders(),
+        body: JSON.stringify({ password }),
+      },
+    ),
+};
+export const schoolRolesApi = {
+  list: () =>
+    request<RoleDefinition[]>('/api/school/roles', {
+      headers: schoolAccountHeaders(),
+    }),
+  updatePermissions: (roleId: string, permissions: string[]) =>
+    request<RoleDefinition>(
+      `/api/school/roles/${encodeURIComponent(roleId)}/permissions`,
+      {
+        method: 'PUT',
+        headers: schoolAccountHeaders(),
+        body: JSON.stringify({ permissions }),
+      },
+    ),
+};
 export const ownerApi = {
-  get: () => request<OwnerAccount | null>('/api/owner', { headers: ownerHeaders() }),
+  get: () =>
+    request<OwnerAccount | null>('/api/owner', { headers: ownerHeaders() }),
   save: (owner: OwnerAccount) =>
     request<OwnerAccount>('/api/owner', {
       method: 'PUT',
       headers: ownerHeaders(),
       body: JSON.stringify(owner),
     }),
-  status: () => request<{ ownerExists: boolean; passwordSet: boolean }>('/api/owner/status'),
+  status: () =>
+    request<{ ownerExists: boolean; passwordSet: boolean }>(
+      '/api/owner/status',
+    ),
   login: (username: string, password: string) =>
     request<OwnerSession>('/api/owner/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     }),
-  logout: () =>
-    request<{ ok: boolean }>('/api/owner/logout', { method: 'POST', headers: ownerHeaders() }),
-  getSecurity: () =>
-    request<OwnerSecurity & { ownerSession?: OwnerSession }>('/api/owner/security', {
-      headers: ownerHeaders(),
+  restore: (session: OwnerSession) =>
+    request<OwnerSession>('/api/owner/auth/session', {
+      headers: { 'X-Owner-Session': session.token },
     }),
+  logout: (token?: string) =>
+    request<{ ok: boolean }>('/api/owner/logout', {
+      method: 'POST',
+      headers: token ? { 'X-Owner-Session': token } : ownerHeaders(),
+    }),
+  getSecurity: () =>
+    request<OwnerSecurity & { ownerSession?: OwnerSession }>(
+      '/api/owner/security',
+      {
+        headers: ownerHeaders(),
+      },
+    ),
   saveSecurity: (security: {
     username: string;
     email: string;
@@ -187,11 +456,14 @@ export const ownerApi = {
     recoveryPhone: string;
     recoveryEmail: string;
   }) =>
-    request<OwnerSecurity & { ownerSession?: OwnerSession }>('/api/owner/security', {
-      method: 'PUT',
-      headers: ownerHeaders(),
-      body: JSON.stringify(security),
-    }),
+    request<OwnerSecurity & { ownerSession?: OwnerSession }>(
+      '/api/owner/security',
+      {
+        method: 'PUT',
+        headers: ownerHeaders(),
+        body: JSON.stringify(security),
+      },
+    ),
   activity: () =>
     request<OwnerActivity[]>('/api/owner/activity', {
       headers: ownerHeaders(),
@@ -221,7 +493,10 @@ export const branchApi = {
 };
 
 export const deviceApi = {
-  information: () => request<DeviceInformation>('/api/device-information', { headers: ownerHeaders() }),
+  information: () =>
+    request<DeviceInformation>('/api/device-information', {
+      headers: ownerHeaders(),
+    }),
   list: () =>
     request<DeviceRecord[]>('/api/devices', {
       headers: ownerHeaders(),
@@ -245,13 +520,54 @@ export const deviceApi = {
 };
 
 export const feedbackApi = {
-  list: (session: AuthSession) => request<{ reports: FeedbackReport[]; stale?: boolean; message?: string }>('/api/feedback', { headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId } }),
-  reply: (payload: { branchId: string; reportId: string; message: string }, session: AuthSession) => request<{ queued: boolean; sent: boolean; message: string }>('/api/feedback/reply', {
-    method: 'POST', headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }, body: JSON.stringify(payload),
-  }),
-  submit: (payload: { branchId: string; category: string; subject: string; description: string; severity: string; module: string; attachmentName?: string; attachmentType?: string; attachmentData?: string }, session: AuthSession) =>
-    request<{ queued: boolean; sent: boolean; eventId: string; message: string }>('/api/feedback', {
-      method: 'POST', headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }, body: JSON.stringify(payload),
+  list: (session: AuthSession) =>
+    request<{ reports: FeedbackReport[]; stale?: boolean; message?: string }>(
+      '/api/feedback',
+      {
+        headers: {
+          'X-User-Id': session.userId,
+          'X-Branch-Id': session.branchId,
+        },
+      },
+    ),
+  reply: (
+    payload: { branchId: string; reportId: string; message: string },
+    session: AuthSession,
+  ) =>
+    request<{ queued: boolean; sent: boolean; message: string }>(
+      '/api/feedback/reply',
+      {
+        method: 'POST',
+        headers: {
+          'X-User-Id': session.userId,
+          'X-Branch-Id': session.branchId,
+        },
+        body: JSON.stringify(payload),
+      },
+    ),
+  submit: (
+    payload: {
+      branchId: string;
+      category: string;
+      subject: string;
+      description: string;
+      severity: string;
+      module: string;
+      attachmentName?: string;
+      attachmentType?: string;
+      attachmentData?: string;
+    },
+    session: AuthSession,
+  ) =>
+    request<{
+      queued: boolean;
+      sent: boolean;
+      eventId: string;
+      message: string;
+    }>('/api/feedback', {
+      method: 'POST',
+      headers: { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId },
+      body: JSON.stringify(payload),
     }),
 };
 
@@ -260,65 +576,237 @@ export type SchoolFeedbackStatus = {
   enrolled: boolean;
   pendingCount: number;
   state: 'CONNECTED' | 'NOT_ENROLLED' | 'NOT_CONFIGURED';
+  reportInformation?: {
+    organizationId: string;
+    organizationName: string;
+    industry: string;
+    installationId: string;
+    deviceName: string;
+    operatingSystem: string;
+    applicationVersion: string;
+    userId: string;
+    userName: string;
+    userRole: string;
+    branchId?: string | null;
+  };
 };
 
 export const schoolFeedbackApi = {
-  status: () => request<SchoolFeedbackStatus>('/api/school/feedback/status', { headers: ownerHeaders() }),
-  list: () => request<{ reports: FeedbackReport[]; stale?: boolean; pendingCount: number; message?: string }>('/api/school/feedback', { headers: ownerHeaders() }),
-  submit: (payload: { category: string; subject: string; description: string; severity: string; module: string; attachmentName?: string; attachmentType?: string; attachmentData?: string }) =>
-    request<{ queued: boolean; sent: boolean; deliveryStatus: string; pendingCount: number; eventId: string; message: string }>('/api/school/feedback', {
-      method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload),
+  status: () =>
+    request<SchoolFeedbackStatus>('/api/school/feedback/status', {
+      headers: schoolAccountHeaders(),
+    }),
+  list: () =>
+    request<{
+      reports: FeedbackReport[];
+      stale?: boolean;
+      pendingCount: number;
+      message?: string;
+    }>('/api/school/feedback', { headers: schoolAccountHeaders() }),
+  submit: (payload: {
+    category: string;
+    subject: string;
+    description: string;
+    severity: string;
+    module: string;
+    attachmentName?: string;
+    attachmentType?: string;
+    attachmentData?: string;
+  }) =>
+    request<{
+      queued: boolean;
+      sent: boolean;
+      deliveryStatus: string;
+      pendingCount: number;
+      eventId: string;
+      message: string;
+    }>('/api/school/feedback', {
+      method: 'POST',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify(payload),
     }),
   reply: (reportId: string, message: string) =>
-    request<{ queued: boolean; sent: boolean; deliveryStatus: string; pendingCount: number; eventId: string; message: string }>('/api/school/feedback/reply', {
-      method: 'POST', headers: ownerHeaders(), body: JSON.stringify({ reportId, message }),
+    request<{
+      queued: boolean;
+      sent: boolean;
+      deliveryStatus: string;
+      pendingCount: number;
+      eventId: string;
+      message: string;
+    }>('/api/school/feedback/reply', {
+      method: 'POST',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify({ reportId, message }),
     }),
-  reportDiagnostic: (payload: { title: string; message: string; severity: string; component: string }) =>
-    request<{ queued: boolean; sent: boolean; deliveryStatus: string; eventId: string }>('/api/school/diagnostics/report', {
-      method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload),
+  reportDiagnostic: (payload: {
+    title: string;
+    message: string;
+    severity: string;
+    component: string;
+  }) =>
+    request<{
+      queued: boolean;
+      sent: boolean;
+      deliveryStatus: string;
+      eventId: string;
+    }>('/api/school/diagnostics/report', {
+      method: 'POST',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify(payload),
     }),
 };
 
 function schoolSetupHeaders(session?: AuthSession): HeadersInit {
-  return session
-    ? { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId }
-    : ownerHeaders();
+  if (session) {
+    return { 'X-User-Id': session.userId, 'X-Branch-Id': session.branchId };
+  }
+  if (sessionStorage.getItem('yenkasa-owner-session')) return ownerHeaders();
+  return storedSchoolUserHeaders() ?? ownerHeaders();
 }
 
 export const schoolSetupApi = {
-  get: (session?: AuthSession) => request<SchoolSetupState>('/api/school/setup', { headers: schoolSetupHeaders(session) }),
-  saveProfile: (payload: Omit<SchoolProfile, 'id' | 'companyId' | 'setupStatus' | 'createdAt' | 'updatedAt'>, session?: AuthSession) =>
-    request<SchoolSetupState & { profile: SchoolProfile }>('/api/school/profile', {
-      method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
+  status: () =>
+    request<{
+      schoolConfigured: boolean;
+      setupComplete: boolean;
+      ownerRequired: boolean;
+    }>('/api/school/setup/status'),
+  get: (session?: AuthSession) =>
+    request<SchoolSetupState>('/api/school/setup', {
+      headers: schoolSetupHeaders(session),
     }),
-  complete: (session?: AuthSession) => request<{ completed: boolean; profile: SchoolProfile; progress: SchoolSetupState['progress'] }>('/api/school/setup/complete', {
-    method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify({}),
-  }),
+  saveProfile: (
+    payload: Omit<
+      SchoolProfile,
+      'id' | 'companyId' | 'setupStatus' | 'createdAt' | 'updatedAt'
+    >,
+    session?: AuthSession,
+  ) =>
+    request<SchoolSetupState & { profile: SchoolProfile }>(
+      '/api/school/profile',
+      {
+        method: 'PUT',
+        headers: schoolSetupHeaders(session),
+        body: JSON.stringify(payload),
+      },
+    ),
+  complete: (session?: AuthSession) =>
+    request<{
+      completed: boolean;
+      profile: SchoolProfile;
+      progress: SchoolSetupState['progress'];
+    }>('/api/school/setup/complete', {
+      method: 'POST',
+      headers: schoolSetupHeaders(session),
+      body: JSON.stringify({}),
+    }),
 };
 
-export type SchoolRecord = { id: string; resource: string; recordKey: string; data: Record<string, unknown>; active: boolean; createdAt: string; updatedAt: string };
-export type SchoolRecordDraft = { recordKey?: string; data: Record<string, unknown>; active?: boolean };
+export type SchoolRecord = {
+  id: string;
+  resource: string;
+  recordKey: string;
+  data: Record<string, unknown>;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+export type SchoolRecordDraft = {
+  recordKey?: string;
+  data: Record<string, unknown>;
+  active?: boolean;
+};
 export const schoolRecordsApi = {
-  list: async (resource: string, session?: AuthSession) => (await request<{ records: SchoolRecord[] }>(`/api/school/records/${encodeURIComponent(resource)}`, { headers: schoolSetupHeaders(session) })).records,
-  create: (resource: string, payload: SchoolRecordDraft, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}`, { method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify(payload) }),
-  update: (resource: string, id: string, payload: SchoolRecordDraft, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload) }),
-  deactivate: (resource: string, id: string, session?: AuthSession) => request<{ record: SchoolRecord }>(`/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: schoolSetupHeaders(session) }),
+  list: async (resource: string, session?: AuthSession) =>
+    (
+      await request<{ records: SchoolRecord[] }>(
+        `/api/school/records/${encodeURIComponent(resource)}`,
+        { headers: schoolSetupHeaders(session) },
+      )
+    ).records,
+  create: (
+    resource: string,
+    payload: SchoolRecordDraft,
+    session?: AuthSession,
+  ) =>
+    request<{ record: SchoolRecord }>(
+      `/api/school/records/${encodeURIComponent(resource)}`,
+      {
+        method: 'POST',
+        headers: schoolSetupHeaders(session),
+        body: JSON.stringify(payload),
+      },
+    ),
+  update: (
+    resource: string,
+    id: string,
+    payload: SchoolRecordDraft,
+    session?: AuthSession,
+  ) =>
+    request<{ record: SchoolRecord }>(
+      `/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        headers: schoolSetupHeaders(session),
+        body: JSON.stringify(payload),
+      },
+    ),
+  deactivate: (resource: string, id: string, session?: AuthSession) =>
+    request<{ record: SchoolRecord }>(
+      `/api/school/records/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`,
+      { method: 'DELETE', headers: schoolSetupHeaders(session) },
+    ),
 };
 export const schoolAdmissionsApi = {
-  nextStudentNumber: () => request<{ studentNumber: string }>('/api/school/admissions/next-student-number', { headers: schoolSetupHeaders() }),
-  complete: (payload: { draftId?: string; data: Record<string, unknown> }) => request<{ student: SchoolRecord; admission: SchoolRecord }>('/api/school/admissions/complete', {
-    method: 'POST', headers: schoolSetupHeaders(), body: JSON.stringify(payload),
-  }),
+  nextStudentNumber: () =>
+    request<{ studentNumber: string }>(
+      '/api/school/admissions/next-student-number',
+      { headers: schoolSetupHeaders() },
+    ),
+  complete: (payload: { draftId?: string; data: Record<string, unknown> }) =>
+    request<{ student: SchoolRecord; admission: SchoolRecord }>(
+      '/api/school/admissions/complete',
+      {
+        method: 'POST',
+        headers: schoolSetupHeaders(),
+        body: JSON.stringify(payload),
+      },
+    ),
 };
 
-export type SchoolSyncStatus = { pendingCount: number; cloudConfigured: boolean; syncState: string; syncedCount?: number; message?: string };
+export type SchoolSyncStatus = {
+  pendingCount: number;
+  cloudConfigured: boolean;
+  syncState: string;
+  syncedCount?: number;
+  pulledCount?: number;
+  conflictCount?: number;
+  lastSyncedAt?: string;
+  message?: string;
+};
 export const schoolSyncApi = {
-  status: () => request<SchoolSyncStatus>('/api/school/sync/status', { headers: ownerHeaders() }),
-  run: () => request<SchoolSyncStatus>('/api/school/sync/run', { method: 'POST', headers: ownerHeaders(), body: JSON.stringify({}) }),
+  status: () =>
+    request<SchoolSyncStatus>('/api/school/sync/status', {
+      headers: schoolAccountHeaders(),
+    }),
+  run: () =>
+    request<SchoolSyncStatus>('/api/school/sync/run', {
+      method: 'POST',
+      headers: schoolAccountHeaders(),
+      body: JSON.stringify({}),
+    }),
 };
 
-export type AcademicYearDraft = Pick<AcademicYear, 'name' | 'startDate' | 'endDate' | 'periodType' | 'isActive'> & {
-  periods: Array<Pick<AcademicYear['periods'][number], 'id' | 'name' | 'startDate' | 'endDate' | 'isCurrent'>>;
+export type AcademicYearDraft = Pick<
+  AcademicYear,
+  'name' | 'startDate' | 'endDate' | 'periodType' | 'isActive'
+> & {
+  periods: Array<
+    Pick<
+      AcademicYear['periods'][number],
+      'id' | 'name' | 'startDate' | 'endDate' | 'isCurrent'
+    >
+  >;
 };
 
 export type AcademicYearsState = {
@@ -330,13 +818,28 @@ export type AcademicYearsState = {
 };
 
 export const academicYearsApi = {
-  list: (session?: AuthSession) => request<AcademicYearsState>('/api/school/academic-years', { headers: schoolSetupHeaders(session) }),
-  create: (payload: AcademicYearDraft, session?: AuthSession) => request<AcademicYearsState & { academicYear: AcademicYear }>('/api/school/academic-years', {
-    method: 'POST', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
-  }),
-  update: (id: string, payload: AcademicYearDraft, session?: AuthSession) => request<AcademicYearsState & { academicYear: AcademicYear }>('/api/school/academic-years/' + encodeURIComponent(id), {
-    method: 'PUT', headers: schoolSetupHeaders(session), body: JSON.stringify(payload),
-  }),
+  list: (session?: AuthSession) =>
+    request<AcademicYearsState>('/api/school/academic-years', {
+      headers: schoolSetupHeaders(session),
+    }),
+  create: (payload: AcademicYearDraft, session?: AuthSession) =>
+    request<AcademicYearsState & { academicYear: AcademicYear }>(
+      '/api/school/academic-years',
+      {
+        method: 'POST',
+        headers: schoolSetupHeaders(session),
+        body: JSON.stringify(payload),
+      },
+    ),
+  update: (id: string, payload: AcademicYearDraft, session?: AuthSession) =>
+    request<AcademicYearsState & { academicYear: AcademicYear }>(
+      '/api/school/academic-years/' + encodeURIComponent(id),
+      {
+        method: 'PUT',
+        headers: schoolSetupHeaders(session),
+        body: JSON.stringify(payload),
+      },
+    ),
 };
 
 export const authApi = {
@@ -404,21 +907,56 @@ export const staffApi = {
     permissions?: string[];
   }) =>
     request<StaffAccount>('/api/company-users', {
-      method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload),
+      method: 'POST',
+      headers: ownerHeaders(),
+      body: JSON.stringify(payload),
     }),
-  companyUpdate: (id: string, payload: { fullName?: string; email?: string; role?: string; branchId?: string; active?: boolean; permissions?: string[] }) =>
+  companyUpdate: (
+    id: string,
+    payload: {
+      fullName?: string;
+      email?: string;
+      role?: string;
+      branchId?: string;
+      active?: boolean;
+      permissions?: string[];
+    },
+  ) =>
     request<StaffAccount>(`/api/company-users/${encodeURIComponent(id)}`, {
-      method: 'PATCH', headers: ownerHeaders(), body: JSON.stringify(payload),
+      method: 'PATCH',
+      headers: ownerHeaders(),
+      body: JSON.stringify(payload),
     }),
   companyResetPassword: (id: string, password: string) =>
-    request<StaffAccount>(`/api/company-users/${encodeURIComponent(id)}/reset-password`, {
-      method: 'POST', headers: ownerHeaders(), body: JSON.stringify({ password }),
+    request<StaffAccount>(
+      `/api/company-users/${encodeURIComponent(id)}/reset-password`,
+      {
+        method: 'POST',
+        headers: ownerHeaders(),
+        body: JSON.stringify({ password }),
+      },
+    ),
+  roles: () =>
+    request<RoleDefinition[]>('/api/roles', { headers: ownerHeaders() }),
+  createRole: (payload: {
+    name: string;
+    description: string;
+    permissions: string[];
+  }) =>
+    request<RoleDefinition>('/api/roles', {
+      method: 'POST',
+      headers: ownerHeaders(),
+      body: JSON.stringify(payload),
     }),
-  roles: () => request<RoleDefinition[]>('/api/roles', { headers: ownerHeaders() }),
-  createRole: (payload: { name: string; description: string; permissions: string[] }) =>
-    request<RoleDefinition>('/api/roles', { method: 'POST', headers: ownerHeaders(), body: JSON.stringify(payload) }),
-  updateRole: (id: string, payload: { name: string; description: string; permissions: string[] }) =>
-    request<RoleDefinition>(`/api/roles/${encodeURIComponent(id)}`, { method: 'PATCH', headers: ownerHeaders(), body: JSON.stringify(payload) }),
+  updateRole: (
+    id: string,
+    payload: { name: string; description: string; permissions: string[] },
+  ) =>
+    request<RoleDefinition>(`/api/roles/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: ownerHeaders(),
+      body: JSON.stringify(payload),
+    }),
   list: (branchId: string, userId: string) =>
     request<StaffAccount[]>(
       `/api/staff?branchId=${encodeURIComponent(branchId)}`,
@@ -497,6 +1035,8 @@ export type RoleDefinition = {
   permissions: string[];
   system: boolean;
   createdAt: string;
+  protected?: boolean;
+  editable?: boolean;
 };
 
 export type CustomerRecord = {
@@ -515,21 +1055,47 @@ export type CustomerRecord = {
 
 export const customersApi = {
   list: (branchId: string, userId: string, search = '') =>
-    request<CustomerRecord[]>(`/api/customers?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
-  create: (branchId: string, userId: string, payload: Omit<CustomerRecord, 'id' | 'createdAt' | 'updatedAt' | 'branchId'>) =>
+    request<CustomerRecord[]>(
+      `/api/customers?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
+  create: (
+    branchId: string,
+    userId: string,
+    payload: Omit<
+      CustomerRecord,
+      'id' | 'createdAt' | 'updatedAt' | 'branchId'
+    >,
+  ) =>
     request<CustomerRecord>('/api/customers', {
-      method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }),
+      method: 'POST',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
     }),
-  update: (id: string, branchId: string, userId: string, payload: Omit<CustomerRecord, 'id' | 'createdAt' | 'updatedAt' | 'branchId'>) =>
+  update: (
+    id: string,
+    branchId: string,
+    userId: string,
+    payload: Omit<
+      CustomerRecord,
+      'id' | 'createdAt' | 'updatedAt' | 'branchId'
+    >,
+  ) =>
     request<CustomerRecord>(`/api/customers/${encodeURIComponent(id)}`, {
-      method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }),
+      method: 'PATCH',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
     }),
   remove: (id: string, branchId: string, userId: string) =>
-    request<CustomerRecord>(`/api/customers/${encodeURIComponent(id)}?branchId=${encodeURIComponent(branchId)}`, {
-      method: 'DELETE', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
+    request<CustomerRecord>(
+      `/api/customers/${encodeURIComponent(id)}?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'DELETE',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
 };
 
 export type CashierReportRow = {
@@ -565,11 +1131,22 @@ export const reportsApi = {
   cashierSummary: (
     branchId: string,
     userId: string,
-    filters: { startDate: string; endDate: string; cashierUserId?: string; paymentMethod?: string },
+    filters: {
+      startDate: string;
+      endDate: string;
+      cashierUserId?: string;
+      paymentMethod?: string;
+    },
   ) => {
-    const params = new URLSearchParams({ branchId, startDate: filters.startDate, endDate: filters.endDate });
-    if (filters.cashierUserId) params.set('cashierUserId', filters.cashierUserId);
-    if (filters.paymentMethod) params.set('paymentMethod', filters.paymentMethod);
+    const params = new URLSearchParams({
+      branchId,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+    });
+    if (filters.cashierUserId)
+      params.set('cashierUserId', filters.cashierUserId);
+    if (filters.paymentMethod)
+      params.set('paymentMethod', filters.paymentMethod);
     return request<{
       branchId: string;
       startDate: string;
@@ -586,17 +1163,29 @@ export const reportsApi = {
   cashierTransactions: (
     branchId: string,
     userId: string,
-    filters: { date: string; cashierUserId?: string; startTime?: string; endTime?: string; paymentMethod?: string },
+    filters: {
+      date: string;
+      cashierUserId?: string;
+      startTime?: string;
+      endTime?: string;
+      paymentMethod?: string;
+    },
   ) => {
     const params = new URLSearchParams({ branchId, date: filters.date });
-    if (filters.cashierUserId) params.set('cashierUserId', filters.cashierUserId);
+    if (filters.cashierUserId)
+      params.set('cashierUserId', filters.cashierUserId);
     if (filters.startTime) params.set('startTime', filters.startTime);
     if (filters.endTime) params.set('endTime', filters.endTime);
-    if (filters.paymentMethod) params.set('paymentMethod', filters.paymentMethod);
-    return request<{ date: string; transactions: CashierTransactionRow[]; totalTransactions: number; totalPaid: number }>(
-      `/api/reports/cashier-transactions?${params.toString()}`,
-      { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } },
-    );
+    if (filters.paymentMethod)
+      params.set('paymentMethod', filters.paymentMethod);
+    return request<{
+      date: string;
+      transactions: CashierTransactionRow[];
+      totalTransactions: number;
+      totalPaid: number;
+    }>(`/api/reports/cashier-transactions?${params.toString()}`, {
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+    });
   },
   transactionDetails: (paymentId: string, branchId: string, userId: string) =>
     request<TransactionDetails>(
@@ -643,28 +1232,54 @@ export const salesApi = {
 
 export const inventoryApi = {
   list: (branchId: string, userId: string, inventoryClass = 'ALL') =>
-    request<SalesProduct[]>(`/api/products?branchId=${encodeURIComponent(branchId)}&inventoryClass=${encodeURIComponent(inventoryClass)}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
+    request<SalesProduct[]>(
+      `/api/products?branchId=${encodeURIComponent(branchId)}&inventoryClass=${encodeURIComponent(inventoryClass)}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
   overview: (branchId: string, userId: string) =>
-    request<InventoryOverview>(`/api/inventory/overview?branchId=${encodeURIComponent(branchId)}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
-  movements: (branchId: string, userId: string, filters: { sku?: string; movementType?: string } = {}) => {
+    request<InventoryOverview>(
+      `/api/inventory/overview?branchId=${encodeURIComponent(branchId)}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
+  movements: (
+    branchId: string,
+    userId: string,
+    filters: { sku?: string; movementType?: string } = {},
+  ) => {
     const params = new URLSearchParams({ branchId });
     if (filters.sku) params.set('sku', filters.sku);
     if (filters.movementType) params.set('movementType', filters.movementType);
-    return request<StockMovement[]>(`/api/inventory/movements?${params.toString()}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    });
+    return request<StockMovement[]>(
+      `/api/inventory/movements?${params.toString()}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    );
   },
   configurations: (branchId: string, userId: string) =>
-    request<InventoryConfiguration[]>(`/api/inventory/configurations?branchId=${encodeURIComponent(branchId)}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
-  addConfiguration: (branchId: string, userId: string, payload: { configType: string; name: string; baseUnit?: string; conversionFactor?: number }) =>
+    request<InventoryConfiguration[]>(
+      `/api/inventory/configurations?branchId=${encodeURIComponent(branchId)}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
+  addConfiguration: (
+    branchId: string,
+    userId: string,
+    payload: {
+      configType: string;
+      name: string;
+      baseUnit?: string;
+      conversionFactor?: number;
+    },
+  ) =>
     request<InventoryConfiguration>('/api/inventory/configurations', {
-      method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      method: 'POST',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
       body: JSON.stringify({ branchId, ...payload }),
     }),
   create: (
@@ -702,15 +1317,25 @@ export const inventoryApi = {
       headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
       body: JSON.stringify({ branchId, ...payload }),
     }),
-  update: (sku: string, branchId: string, userId: string, payload: Record<string, unknown>) =>
+  update: (
+    sku: string,
+    branchId: string,
+    userId: string,
+    payload: Record<string, unknown>,
+  ) =>
     request<SalesProduct>(`/api/products/${encodeURIComponent(sku)}`, {
-      method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      method: 'PATCH',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
       body: JSON.stringify({ branchId, ...payload }),
     }),
   deactivate: (sku: string, branchId: string, userId: string) =>
-    request<SalesProduct>(`/api/products/${encodeURIComponent(sku)}?branchId=${encodeURIComponent(branchId)}`, {
-      method: 'DELETE', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
+    request<SalesProduct>(
+      `/api/products/${encodeURIComponent(sku)}?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'DELETE',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
   adjustStock: (
     branchId: string,
     userId: string,
@@ -726,38 +1351,201 @@ export const inventoryApi = {
 };
 
 export const productionApi = {
-  formulas: (branchId: string, userId: string, search = '', activeOnly = false) =>
-    request<ProductionFormula[]>(`/api/production/formulas?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}&activeOnly=${activeOnly}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
-  createFormula: (branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
-    request<ProductionFormula>('/api/production/formulas', { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
-  updateFormula: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
-    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}`, { method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
-  duplicateFormula: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
-    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}/duplicate`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
-  createVersion: (formulaId: string, branchId: string, userId: string, payload: { formulaRef: string; name: string; outputSku: string; version: number; expectedOutput: number; outputUnit: string; items: Array<{ materialSku: string; quantity: number; unit: string }>; active: boolean }) =>
-    request<ProductionFormula>(`/api/production/formulas/${encodeURIComponent(formulaId)}/version`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
-  summary: (branchId: string, userId: string) => request<ProductionSummary>(`/api/production/summary?branchId=${encodeURIComponent(branchId)}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
-  batches: (branchId: string, userId: string, filters: { search?: string; status?: string; outputSku?: string; productionDate?: string } = {}) => {
+  formulas: (
+    branchId: string,
+    userId: string,
+    search = '',
+    activeOnly = false,
+  ) =>
+    request<ProductionFormula[]>(
+      `/api/production/formulas?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}&activeOnly=${activeOnly}`,
+      { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } },
+    ),
+  createFormula: (
+    branchId: string,
+    userId: string,
+    payload: {
+      formulaRef: string;
+      name: string;
+      outputSku: string;
+      version: number;
+      expectedOutput: number;
+      outputUnit: string;
+      items: Array<{ materialSku: string; quantity: number; unit: string }>;
+      active: boolean;
+    },
+  ) =>
+    request<ProductionFormula>('/api/production/formulas', {
+      method: 'POST',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
+    }),
+  updateFormula: (
+    formulaId: string,
+    branchId: string,
+    userId: string,
+    payload: {
+      formulaRef: string;
+      name: string;
+      outputSku: string;
+      version: number;
+      expectedOutput: number;
+      outputUnit: string;
+      items: Array<{ materialSku: string; quantity: number; unit: string }>;
+      active: boolean;
+    },
+  ) =>
+    request<ProductionFormula>(
+      `/api/production/formulas/${encodeURIComponent(formulaId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+        body: JSON.stringify({ branchId, ...payload }),
+      },
+    ),
+  duplicateFormula: (
+    formulaId: string,
+    branchId: string,
+    userId: string,
+    payload: {
+      formulaRef: string;
+      name: string;
+      outputSku: string;
+      version: number;
+      expectedOutput: number;
+      outputUnit: string;
+      items: Array<{ materialSku: string; quantity: number; unit: string }>;
+      active: boolean;
+    },
+  ) =>
+    request<ProductionFormula>(
+      `/api/production/formulas/${encodeURIComponent(formulaId)}/duplicate`,
+      {
+        method: 'POST',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+        body: JSON.stringify({ branchId, ...payload }),
+      },
+    ),
+  createVersion: (
+    formulaId: string,
+    branchId: string,
+    userId: string,
+    payload: {
+      formulaRef: string;
+      name: string;
+      outputSku: string;
+      version: number;
+      expectedOutput: number;
+      outputUnit: string;
+      items: Array<{ materialSku: string; quantity: number; unit: string }>;
+      active: boolean;
+    },
+  ) =>
+    request<ProductionFormula>(
+      `/api/production/formulas/${encodeURIComponent(formulaId)}/version`,
+      {
+        method: 'POST',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+        body: JSON.stringify({ branchId, ...payload }),
+      },
+    ),
+  summary: (branchId: string, userId: string) =>
+    request<ProductionSummary>(
+      `/api/production/summary?branchId=${encodeURIComponent(branchId)}`,
+      { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } },
+    ),
+  batches: (
+    branchId: string,
+    userId: string,
+    filters: {
+      search?: string;
+      status?: string;
+      outputSku?: string;
+      productionDate?: string;
+    } = {},
+  ) => {
     const params = new URLSearchParams({ branchId, ...filters });
-    return request<ProductionBatch[]>(`/api/production/batches?${params.toString()}`, { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } });
+    return request<ProductionBatch[]>(
+      `/api/production/batches?${params.toString()}`,
+      { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } },
+    );
   },
-  createBatch: (branchId: string, userId: string, payload: { productionDate: string; outputSku: string; formulaId: string; expectedOutput: number; actualOutput: number; rejectedOutput: number; actualItems: Array<{ materialSku: string; quantity: number; unit: string }> }) =>
-    request<ProductionBatch>('/api/production/batches', { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ branchId, ...payload }) }),
-  updateBatch: (batchId: string, branchId: string, userId: string, payload: Record<string, unknown>) =>
-    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}?branchId=${encodeURIComponent(branchId)}`, { method: 'PATCH', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify(payload) }),
+  createBatch: (
+    branchId: string,
+    userId: string,
+    payload: {
+      productionDate: string;
+      outputSku: string;
+      formulaId: string;
+      expectedOutput: number;
+      actualOutput: number;
+      rejectedOutput: number;
+      actualItems: Array<{
+        materialSku: string;
+        quantity: number;
+        unit: string;
+      }>;
+    },
+  ) =>
+    request<ProductionBatch>('/api/production/batches', {
+      method: 'POST',
+      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      body: JSON.stringify({ branchId, ...payload }),
+    }),
+  updateBatch: (
+    batchId: string,
+    branchId: string,
+    userId: string,
+    payload: Record<string, unknown>,
+  ) =>
+    request<ProductionBatch>(
+      `/api/production/batches/${encodeURIComponent(batchId)}?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+        body: JSON.stringify(payload),
+      },
+    ),
   startBatch: (batchId: string, branchId: string, userId: string) =>
-    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/start?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
+    request<ProductionBatch>(
+      `/api/production/batches/${encodeURIComponent(batchId)}/start?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'POST',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
   confirmBatch: (batchId: string, branchId: string, userId: string) =>
-    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/confirm?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } }),
-  reverseBatch: (batchId: string, branchId: string, userId: string, reason: string) =>
-    request<ProductionBatch>(`/api/production/batches/${encodeURIComponent(batchId)}/reverse?branchId=${encodeURIComponent(branchId)}`, { method: 'POST', headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId }, body: JSON.stringify({ reason }) }),
+    request<ProductionBatch>(
+      `/api/production/batches/${encodeURIComponent(batchId)}/confirm?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'POST',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
+  reverseBatch: (
+    batchId: string,
+    branchId: string,
+    userId: string,
+    reason: string,
+  ) =>
+    request<ProductionBatch>(
+      `/api/production/batches/${encodeURIComponent(batchId)}/reverse?branchId=${encodeURIComponent(branchId)}`,
+      {
+        method: 'POST',
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+        body: JSON.stringify({ reason }),
+      },
+    ),
 };
 
 export const purchasingApi = {
   list: (branchId: string, userId: string) =>
-    request<PurchaseRecord[]>(`/api/purchases?branchId=${encodeURIComponent(branchId)}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    }),
+    request<PurchaseRecord[]>(
+      `/api/purchases?branchId=${encodeURIComponent(branchId)}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    ),
   create: (
     branchId: string,
     userId: string,
@@ -768,7 +1556,13 @@ export const purchasingApi = {
       paymentType: string;
       discount: number;
       notes: string;
-      items: Array<{ sku: string; name: string; quantity: number; unit: string; unitCost: number }>;
+      items: Array<{
+        sku: string;
+        name: string;
+        quantity: number;
+        unit: string;
+        unitCost: number;
+      }>;
     },
   ) =>
     request<PurchaseRecord>('/api/purchases', {
@@ -830,14 +1624,19 @@ export const paymentsApi = {
 export const materialReleaseApi = {
   invoices: (branchId: string, userId: string, search = '') =>
     request<
-      Array<SaleRecord & { receiptNumber: string; releaseableItems: Array<{
-        sku: string;
-        name: string;
-        quantity: number;
-        unit: string;
-        remainingQuantity: number;
-        stock: number;
-      }> }>
+      Array<
+        SaleRecord & {
+          receiptNumber: string;
+          releaseableItems: Array<{
+            sku: string;
+            name: string;
+            quantity: number;
+            unit: string;
+            remainingQuantity: number;
+            stock: number;
+          }>;
+        }
+      >
     >(
       `/api/material-release/invoices?branchId=${encodeURIComponent(branchId)}&search=${encodeURIComponent(search)}`,
       { headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId } },
@@ -868,8 +1667,11 @@ export const materialReleaseApi = {
     const params = new URLSearchParams({ branchId });
     if (startDate) params.set('startDate', startDate);
     if (endDate) params.set('endDate', endDate);
-    return request<MaterialReleaseHistoryRecord[]>(`/api/material-releases?${params.toString()}`, {
-      headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
-    });
+    return request<MaterialReleaseHistoryRecord[]>(
+      `/api/material-releases?${params.toString()}`,
+      {
+        headers: { 'X-User-Id': userId, 'X-Branch-Id': branchId },
+      },
+    );
   },
 };

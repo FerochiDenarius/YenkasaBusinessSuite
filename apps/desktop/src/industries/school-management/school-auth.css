@@ -1,0 +1,65 @@
+.school-app-user-identity {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.school-app-user-identity strong {
+  font-size: 12px;
+}
+
+.school-app-user-identity small {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.school-login-options {
+  width: min(100%, 520px);
+  margin: 0 auto;
+}
+
+.school-login-options .um-tabs {
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.school-access-denied {
+  margin: 24px;
+  padding: 22px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fff7f7;
+  color: #7f1d1d;
+}
+
+.school-access-denied h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.school-access-denied p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.school-setup-gate-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #f3d7a2;
+  background: #fff8e8;
+  color: #704b0b;
+  font-size: 13px;
+}
+
+.school-setup-gate-notice button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

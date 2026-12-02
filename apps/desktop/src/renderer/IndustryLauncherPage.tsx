@@ -28,7 +28,7 @@ export function IndustryLauncherPage({
   onContinue: (industry: IndustryProfile) => void;
   onHelp: () => void;
 }) {
-  const [selected, setSelected] = useState<IndustryProfile>(selectedIndustry || 'SCHOOL_MANAGEMENT');
+  const [selected, setSelected] = useState<IndustryProfile | ''>(selectedIndustry);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<'welcome' | 'download' | 'install'>('welcome');
   const [releases, setReleases] = useState<IndustryReleaseManifest[]>([]);
@@ -48,7 +48,7 @@ export function IndustryLauncherPage({
   const platformName = window.desktopBridge?.platform === 'win32' ? 'windows' : 'macos';
   const architecture = window.desktopBridge?.architecture === 'arm64' ? 'arm64' : 'x64';
   const releaseAsset = releaseManifest?.assets.find((asset) => (asset.operatingSystem === platformName || asset.operatingSystem === 'all') && (asset.architecture === architecture || asset.architecture === 'all'));
-  const canContinue = localDevelopment ? locallyAvailable : Boolean(installedPackage || releaseAsset);
+  const canContinue = Boolean(selected) && (localDevelopment ? locallyAvailable : Boolean(installedPackage || releaseAsset));
   useEffect(() => {
     if (localDevelopment || !window.desktopBridge?.industry) return;
     let alive = true;
@@ -72,7 +72,7 @@ export function IndustryLauncherPage({
     return () => { alive = false; unsubscribe(); };
   }, [localDevelopment, selected, registryRetry]);
   const continueSetup = async () => {
-    if (!canContinue) return;
+    if (!canContinue || !selected) return;
     if (!localDevelopment && !installedPackage) {
       if (!window.desktopBridge?.industry) { setReleaseError('The secure desktop package service is unavailable.'); return; }
       if (!releaseAsset || !releaseManifest) { setReleaseError(`No signed ${platformName} ${architecture} package is published for this industry.`); return; }
@@ -90,6 +90,7 @@ export function IndustryLauncherPage({
     try { await onContinue(selected); } finally { setBusy(false); }
   };
   const startInstall = async () => {
+    if (!selected) return;
     const bridge = window.desktopBridge?.industry;
     if (!bridge) return;
     let details: { installLocation: string; requiredBytes: number; availableBytes: number };

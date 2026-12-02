@@ -519,14 +519,6 @@ const selectIndustry = async (profile: IndustryProfile) => {
   }} />;
   if (industryProfile === 'SCHOOL_MANAGEMENT' && import.meta.env.DEV) {
     return <Suspense fallback={<div className="industry-loading">Opening School Management…</div>}><DevelopmentSchoolManagementApp
-      ownerSession={ownerSession}
-      onAuthenticated={(session) => setOwnerSession(session)}
-      onLogout={() => {
-        void fetch(`${window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765'}/api/owner/logout`, { method: 'POST', headers: { 'X-Owner-Session': sessionStorage.getItem('yenkasa-owner-session') ?? '' } }).catch(() => undefined);
-        sessionStorage.removeItem('yenkasa-owner-session');
-        sessionStorage.removeItem('yenkasa-owner-session-data');
-        setOwnerSession(null);
-      }}
     /></Suspense>;
   }
   if (!industryProfile && active === 'Installation Welcome' && !branchSession && !ownerSession) {
