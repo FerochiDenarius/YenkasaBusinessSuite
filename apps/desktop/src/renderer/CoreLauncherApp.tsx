@@ -55,7 +55,9 @@ export function CoreLauncherApp() {
         setSelectedIndustry(requestedIndustry);
         setDatabaseStage(true);
       })
-      .catch(() => undefined);
+      .catch((reason: unknown) => {
+      if (requestedIndustry) setError(reason instanceof Error ? reason.message : String(reason));
+    });
     return () => {
       window.removeEventListener('online', syncNetwork);
       window.removeEventListener('offline', syncNetwork);
@@ -104,11 +106,6 @@ export function CoreLauncherApp() {
       return;
     }
     try {
-      const installed = await window.desktopBridge?.industry.installed();
-      if (!installed?.some((item) => item.industryId === selectedIndustry))
-        throw new Error(
-          'Install the selected industry package before continuing.',
-        );
       await window.desktopBridge?.industry.launchInstalled(selectedIndustry);
     } catch (reason) {
       setError(

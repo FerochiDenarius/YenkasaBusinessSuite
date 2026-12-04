@@ -1,9 +1,10 @@
 import { createHash, verify as verifySignature } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import * as tar from 'tar';
+import { compare, version } from './update-protocol.mjs';
 import {
   industryRegistryReleaseApi,
   trustedIndustrySigningKeys,
@@ -33,6 +34,7 @@ type PackageManagerOptions = {
   platform: NodeJS.Platform;
   architecture: string;
   coreVersion: string;
+  schoolBaseline?: string;
   onProgress: (snapshot: PackageTransferSnapshot) => void;
   releaseApiUrl?: string;
   trustedKeys?: Record<string, string>;
@@ -77,7 +79,11 @@ export class IndustryPackageManager {
     const bytes = await readBoundedResponse(registryResponse, MAX_MANIFEST_BYTES);
     const registry = JSON.parse(bytes.toString('utf8')) as { schemaVersion?: number; packages?: IndustryReleaseManifest[] };
     if (registry.schemaVersion !== 1 || !Array.isArray(registry.packages)) throw new Error('Package registry format is unsupported.');
-    return registry.packages.filter((manifest) => this.verifyManifest(manifest));
+    return registry.packages.filter(manifest => this.verifyManifest(manifest) &&
+      manifest.assets.some(asset => this.isCompatible(manifest, asset)) &&
+      (manifest.industryId !== 'SCHOOL_MANAGEMENT' || !this.options.schoolBaseline ||
+        compareVersions(manifest.version, this.options.schoolBaseline) > 0))
+      .sort((a, b) => compareVersions(b.version, a.version));
   }
 
   async installedPackages(): Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>> {
@@ -85,12 +91,39 @@ export class IndustryPackageManager {
       const parsed = JSON.parse(await readFile(join(this.packageRoot, 'installed.json'), 'utf8')) as Array<{ industryId: IndustryId; version: string; entryPoint: string }>;
       const valid: typeof parsed = [];
       for (const item of parsed) {
-        const path = resolve(item.entryPoint);
-        const rel = relative(this.packageRoot, path);
-        if (rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) && (await stat(path).catch(() => null))?.isFile()) valid.push(item);
+        if (await this.validInstalledPackage(item.industryId, item.version, item.entryPoint)) valid.push(item);
       }
       return valid;
     } catch { return []; }
+  }
+
+  private async validInstalledPackage(industryId: IndustryId, installedVersion: string, entryPoint: string) {
+    try {
+      const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
+        : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : null;
+      if (!packageName || !isSemver(installedVersion)) return false;
+      const directory = join(this.packageRoot, packageName, installedVersion);
+      if (resolve(entryPoint) !== join(directory, 'index.html') ||
+          await realpath(entryPoint) !== join(await realpath(this.packageRoot), packageName, installedVersion, 'index.html') ||
+          !(await stat(entryPoint)).isFile()) return false;
+      const descriptor = JSON.parse(await readFile(join(directory, 'industry-package.json'), 'utf8'));
+      if (descriptor.industryId !== industryId || descriptor.version !== installedVersion ||
+          descriptor.entryPoint !== 'index.html') return false;
+      if (descriptor.minimumCoreVersion !== undefined &&
+          (!isSemver(descriptor.minimumCoreVersion) || compareVersions(descriptor.minimumCoreVersion, this.options.coreVersion) > 0)) return false;
+      const baseline = industryId === 'SCHOOL_MANAGEMENT' && this.options.schoolBaseline;
+      if (!baseline) return true;
+      if (compareVersions(installedVersion, baseline) <= 0) return false;
+      const manifest = JSON.parse(await readFile(join(directory, '.verified-release.json'), 'utf8')) as IndustryReleaseManifest;
+      return this.verifyManifest(manifest) && manifest.industryId === industryId && manifest.version === installedVersion &&
+        manifest.assets.some(asset => this.isCompatible(manifest, asset));
+    } catch { return false; }
+  }
+
+  private isCompatible(manifest: IndustryReleaseManifest, asset: IndustryReleaseAsset): boolean {
+    return (asset.operatingSystem === 'all' || asset.operatingSystem === this.osName()) &&
+      (asset.architecture === 'all' || asset.architecture === this.archName()) &&
+      compareVersions(manifest.minimumCoreVersion, this.options.coreVersion) <= 0;
   }
 
   async installationDetails(industryId: IndustryId) {
@@ -115,11 +148,7 @@ export class IndustryPackageManager {
     for (const version of await readdir(packageDirectory).catch(() => [])) {
       if (version === current.version || version.includes('.staging') || version.includes('.previous')) continue;
       const entryPoint = join(packageDirectory, version, 'index.html');
-      const descriptorPath = join(packageDirectory, version, 'industry-package.json');
-      try {
-        const descriptor = JSON.parse(await readFile(descriptorPath, 'utf8')) as { industryId: string; version: string; entryPoint: string };
-        if (descriptor.industryId === industryId && descriptor.version === version && descriptor.entryPoint === 'index.html' && (await stat(entryPoint)).isFile()) previousVersions.push({ version, entryPoint });
-      } catch { /* Ignore incomplete or invalid prior package directories. */ }
+      if (await this.validInstalledPackage(industryId, version, entryPoint)) previousVersions.push({ version, entryPoint });
     }
     previousVersions.sort((a, b) => compareVersions(b.version, a.version));
     const previous = previousVersions.find((item) => compareVersions(item.version, current.version) < 0);
@@ -134,9 +163,15 @@ export class IndustryPackageManager {
   async beginDownload(industryId: IndustryId): Promise<void> {
     if (this.job && this.job.state === 'downloading') throw new Error('Another industry package download is already running.');
     const manifests = await this.availablePackages();
-    const manifest = manifests.find((item) => item.industryId === industryId);
+    const baseline = industryId === 'SCHOOL_MANAGEMENT' ? this.options.schoolBaseline : undefined;
+    const installed = (await this.installedPackages()).find(item => item.industryId === industryId)?.version;
+    const manifest = manifests
+      .filter(item => item.industryId === industryId && item.assets.some(asset => this.isCompatible(item, asset))
+        && (!baseline || compareVersions(item.version, baseline) > 0)
+        && (!installed || compareVersions(item.version, installed) >= 0))
+      .sort((a, b) => compareVersions(b.version, a.version))[0];
     if (!manifest) throw new Error(`No signed release is available for ${industryId}.`);
-    const asset = manifest.assets.find((item) => (item.operatingSystem === this.osName() || item.operatingSystem === 'all') && (item.architecture === this.archName() || item.architecture === 'all'));
+    const asset = manifest.assets.find(item => this.isCompatible(manifest, item));
     if (!asset) throw new Error(`This release does not support ${this.osName()} ${this.archName()}.`);
     if (asset.packageSizeBytes <= 0 || asset.packageSizeBytes > MAX_PACKAGE_BYTES || !/^[a-f0-9]{64}$/i.test(asset.sha256)) throw new Error('Release package size or checksum is invalid.');
     const url = new URL(asset.downloadUrl);
@@ -223,6 +258,7 @@ export class IndustryPackageManager {
       if (!actualEntry?.isFile()) throw new Error('Installed package is missing its declared application entry point.');
       const packageInfo = JSON.parse(await readFile(join(staging, 'industry-package.json'), 'utf8')) as { industryId?: string; version?: string; entryPoint?: string };
       if (packageInfo.industryId !== industryId || packageInfo.version !== manifest.version || packageInfo.entryPoint !== manifest.entryPoint) throw new Error('Extracted package identity does not match the signed manifest.');
+      await writeFile(join(staging, '.verified-release.json'), JSON.stringify(manifest), { mode: 0o600 });
       await mkdir(dirname(versionRoot), { recursive: true });
       await rm(previous, { recursive: true, force: true });
       const current = await stat(versionRoot).catch(() => null);
@@ -394,10 +430,9 @@ async function assertFreeDiskSpace(path: string, requiredBytes: number) {
 }
 
 function compareVersions(required: string, current: string) {
-  const parse = (version: string) => version.replace(/^v/, '').split('.').map((part) => Number.parseInt(part, 10) || 0);
-  const a = parse(required); const b = parse(current);
-  for (let index = 0; index < Math.max(a.length, b.length); index += 1) { const difference = (a[index] ?? 0) - (b[index] ?? 0); if (difference) return difference; }
-  return 0;
+  const left = version(required);
+  const right = version(current);
+  return left && right ? compare(left, right) : 0;
 }
 
 function isSemver(value: string) {

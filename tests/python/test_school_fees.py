@@ -1,0 +1,501 @@
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session as DbSession
+
+LOCAL_API = Path(__file__).parents[2] / 'services' / 'local-api'
+sys.path.insert(0, str(LOCAL_API))
+
+from app.main import (  # noqa: E402
+    AcademicTerm,
+    AcademicYear,
+    Base,
+    Company,
+    InstallationIdentity,
+    Owner,
+    SchoolFeeCollectionAuthority,
+    SchoolFeePayment,
+    SchoolProfile,
+    SchoolRecord,
+    SyncOutboxModel,
+    app,
+    owner_sessions,
+    sync_school_outbox_entries,
+)
+import app.main as main_module  # noqa: E402
+from app import school_fees  # noqa: E402
+
+
+@pytest.fixture
+def fee_system(monkeypatch, tmp_path):
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'school-fees.sqlite'}",
+        connect_args={'check_same_thread': False},
+    )
+    Base.metadata.create_all(test_engine)
+    monkeypatch.setattr(main_module, 'engine', test_engine)
+    monkeypatch.setattr(school_fees, 'engine', test_engine)
+    monkeypatch.setattr(school_fees, 'get_installation_id', lambda _session: 'install-a')
+    for key in ('SYNC_BACKEND_URL', 'DATABASE_URL', 'CLOUD_DATABASE_URL'):
+        monkeypatch.setenv(key, '')
+
+    company = Company(
+        id=1,
+        registered_name='Validation School',
+        trading_name='Validation School',
+        category='Education',
+        email='validation@example.invalid',
+        phone='+233200000000',
+        country='Ghana',
+        address='Accra',
+        currency='GHS',
+        timezone='Africa/Accra',
+        brand_color='#123B70',
+        industry_profile='SCHOOL_MANAGEMENT',
+    )
+    year_id, term_id, student_id, fee_id = (str(uuid4()) for _ in range(4))
+    with DbSession(test_engine) as session:
+        session.add_all([
+            company,
+            Owner(
+                id=1,
+                company_id=1,
+                full_name='Validation Owner',
+                role='School Owner',
+                phone='+233200000000',
+                email='owner@example.invalid',
+                password_hash='test-hash',
+            ),
+            SchoolProfile(
+                id=str(uuid4()),
+                company_id=1,
+                school_name='Valley International School',
+                school_abbreviation='VIS',
+                school_type='BASIC_SCHOOL',
+                country='Ghana',
+                region='Greater Accra',
+                address='Accra',
+            ),
+            AcademicYear(
+                id=year_id,
+                company_id=1,
+                name='2026/2027',
+                start_date='2026-09-01',
+                end_date='2027-07-31',
+                active=True,
+            ),
+            AcademicTerm(
+                id=term_id,
+                company_id=1,
+                academic_year_id=year_id,
+                name='Term 1',
+                start_date='2026-09-01',
+                end_date='2026-12-20',
+                active=True,
+                is_current=True,
+            ),
+            SchoolRecord(
+                id=student_id,
+                company_id=1,
+                resource='students',
+                record_key='VIS-STD-2026-0001',
+                data_json=json.dumps({
+                    'fullName': 'Synthetic Student',
+                    'className': 'Primary 1',
+                    'status': 'ACTIVE',
+                }),
+                active=True,
+                created_at='2026-09-01T00:00:00Z',
+                updated_at='2026-09-01T00:00:00Z',
+            ),
+            SchoolRecord(
+                id=str(uuid4()),
+                company_id=1,
+                resource='classes',
+                record_key='Primary 1',
+                data_json=json.dumps({'name': 'Primary 1'}),
+                active=True,
+                created_at='2026-09-01T00:00:00Z',
+                updated_at='2026-09-01T00:00:00Z',
+            ),
+            SchoolRecord(
+                id=fee_id,
+                company_id=1,
+                resource='fees',
+                record_key='FEE-SYNTHETIC-001',
+                data_json=json.dumps({
+                    'studentNumber': 'VIS-STD-2026-0001',
+                    'studentRecordId': student_id,
+                    'className': 'Primary 1',
+                    'feeName': 'Tuition',
+                    'amountPesewas': 10000,
+                    'paidAmount': 10,
+                    'academicYearId': year_id,
+                    'termId': term_id,
+                }),
+                active=True,
+                created_at='2026-09-01T00:00:00Z',
+                updated_at='2026-09-01T00:00:00Z',
+            ),
+            InstallationIdentity(
+                id='local-installation',
+                installation_id='install-a',
+                created_at='2026-09-01T00:00:00Z',
+            ),
+        ])
+        session.commit()
+
+    token = f'fee-test-{uuid4()}'
+    owner_sessions[token] = 1
+    try:
+        yield {
+            'engine': test_engine,
+            'headers': {'X-Owner-Session': token},
+            'year_id': year_id,
+            'term_id': term_id,
+            'student_id': student_id,
+            'fee_id': fee_id,
+            'client': TestClient(app),
+        }
+    finally:
+        owner_sessions.pop(token, None)
+        test_engine.dispose()
+
+
+def payment_payload(system, *, key='payment-request-0001', amount=3500):
+    return {
+        'student_id': system['student_id'],
+        'academic_year_id': system['year_id'],
+        'term_id': system['term_id'],
+        'fee_ids': [system['fee_id']],
+        'amount_pesewas': amount,
+        'method': 'cash',
+        'idempotency_key': key,
+    }
+
+
+def test_cashier_flow_persists_receipt_history_and_reversal(fee_system, monkeypatch):
+    system = fee_system
+    client = system['client']
+    headers = system['headers']
+    query = client.get(
+        '/api/school/fees/students',
+        params={'q': 'VIS-STD-2026-0001'},
+        headers=headers,
+    )
+    assert query.status_code == 200
+    assert query.json()['students'][0]['fullName'] == 'Synthetic Student'
+
+    statement = client.get(
+        f"/api/school/fees/students/{system['student_id']}/statement",
+        params={'academic_year_id': system['year_id'], 'term_id': system['term_id']},
+        headers=headers,
+    )
+    assert statement.status_code == 200
+    assert statement.json()['fees'][0]['paidPesewas'] == 1000
+    assert statement.json()['outstandingPesewas'] == 9000
+
+    offline_without_authority = client.post(
+        '/api/school/fees/payments',
+        headers=headers,
+        json=payment_payload(system),
+    )
+    assert offline_without_authority.status_code == 503
+
+    with DbSession(system['engine']) as session:
+        session.add(SchoolFeeCollectionAuthority(
+            company_id=1,
+            fee_record_id=system['fee_id'],
+            installation_id='install-a',
+            claimed_at='2026-09-01T00:00:00Z',
+        ))
+        session.commit()
+
+    created = client.post(
+        '/api/school/fees/payments',
+        headers=headers,
+        json=payment_payload(system),
+    )
+    assert created.status_code == 200, created.text
+    payment = created.json()['payment']
+    assert payment['receiptNumber'].startswith('VIS-RCP-')
+    assert payment['amountPesewas'] == 3500
+    assert created.json()['statement']['fees'][0]['paidPesewas'] == 4500
+    assert created.json()['statement']['outstandingPesewas'] == 5500
+
+    retry = client.post(
+        '/api/school/fees/payments',
+        headers=headers,
+        json=payment_payload(system),
+    )
+    assert retry.status_code == 200
+    assert retry.json()['payment']['id'] == payment['id']
+    assert retry.json()['payment']['receiptNumber'] == payment['receiptNumber']
+
+    mismatch = client.post(
+        '/api/school/fees/payments',
+        headers=headers,
+        json=payment_payload(system, amount=3600),
+    )
+    assert mismatch.status_code == 409
+
+    receipt = client.get(
+        f"/api/school/fees/payments/{payment['id']}/receipt",
+        headers=headers,
+    )
+    assert receipt.status_code == 200
+    assert receipt.json()['payment']['receiptNumber'] == payment['receiptNumber']
+    history = client.get('/api/school/fees/payments', headers=headers)
+    assert history.status_code == 200
+    assert [entry['id'] for entry in history.json()['payments']] == [payment['id']]
+
+    with DbSession(system['engine']) as session:
+        saved = session.get(SchoolFeePayment, payment['id'])
+        assert saved is not None
+        payment_outbox = session.scalar(select(SyncOutboxModel).where(
+            SyncOutboxModel.entity_type == 'school_fee_payment',
+            SyncOutboxModel.entity_id == payment['id'],
+        ))
+        assert payment_outbox is not None
+
+        class FakeCursor:
+            def __init__(self):
+                self.result = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def execute(self, query, _params=()):
+                if 'SELECT company_id, student_id, receipt_number' in query:
+                    self.result = (
+                        '1',
+                        payment['studentId'],
+                        payment['receiptNumber'],
+                        payment['amountPesewas'],
+                        payment['method'],
+                        payment['idempotencyKey'],
+                        payment['payloadFingerprint'],
+                    )
+                elif 'SELECT amount_pesewas FROM school_fee_payment_allocations' in query:
+                    self.result = (payment['snapshot']['fees'][0]['allocatedPesewas'],)
+                else:
+                    self.result = None
+
+            def fetchone(self):
+                return self.result
+
+        class FakeConnection:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+            def commit(self):
+                return None
+
+        monkeypatch.setitem(
+            sys.modules,
+            'psycopg',
+            SimpleNamespace(connect=lambda *_args, **_kwargs: FakeConnection()),
+        )
+        assert sync_school_outbox_entries(
+            session,
+            [payment_outbox],
+            'postgresql://localhost/school',
+        ) == 1
+        assert payment_outbox.status == 'SYNCED'
+        session.commit()
+
+    reopened_client = TestClient(app)
+    persisted = reopened_client.get('/api/school/fees/payments', headers=headers)
+    assert persisted.status_code == 200
+    assert persisted.json()['payments'][0]['id'] == payment['id']
+
+    reversed_payment = client.post(
+        f"/api/school/fees/payments/{payment['id']}/reverse",
+        headers=headers,
+        json={'reason': 'Synthetic validation reversal'},
+    )
+    assert reversed_payment.status_code == 200
+    assert reversed_payment.json()['payment']['status'] == 'reversed'
+    assert reversed_payment.json()['statement']['outstandingPesewas'] == 9000
+
+    with DbSession(system['engine']) as session:
+        outbox_types = set(session.scalars(select(SyncOutboxModel.entity_type)).all())
+        assert 'school_fee_payment_reversal' in outbox_types
+
+
+def test_cashier_rejects_overpayment_and_foreign_school_student(fee_system):
+    system = fee_system
+    client = system['client']
+    headers = system['headers']
+    with DbSession(system['engine']) as session:
+        session.add(SchoolFeeCollectionAuthority(
+            company_id=1,
+            fee_record_id=system['fee_id'],
+            installation_id='install-a',
+            claimed_at='2026-09-01T00:00:00Z',
+        ))
+        session.commit()
+
+    excessive = client.post(
+        '/api/school/fees/payments',
+        headers=headers,
+        json=payment_payload(system, key='payment-request-0002', amount=9001),
+    )
+    assert excessive.status_code == 422
+
+    foreign_student = str(uuid4())
+    foreign_response = client.get(
+        f'/api/school/fees/students/{foreign_student}/statement',
+        params={'academic_year_id': system['year_id'], 'term_id': system['term_id']},
+        headers=headers,
+    )
+    assert foreign_response.status_code == 404
+
+    with DbSession(system['engine']) as session:
+        assert session.scalar(select(SchoolFeePayment.id)) is None
+
+
+def test_fee_assignment_creation_class_confirmation_and_correction(fee_system):
+    system = fee_system
+    client = system['client']
+    headers = system['headers']
+    draft = {
+        'student_id': system['student_id'],
+        'academic_year_id': system['year_id'],
+        'term_id': system['term_id'],
+        'description': 'Books',
+        'amount_pesewas': 1200,
+    }
+
+    created = client.post('/api/school/fees/assignments', headers=headers, json=draft)
+    assert created.status_code == 200
+    assignment = created.json()['assignments'][0]
+    assert assignment['data']['amountPesewas'] == 1200
+
+    duplicate = client.post(
+        '/api/school/fees/assignments',
+        headers=headers,
+        json={**draft, 'description': 'books'},
+    )
+    assert duplicate.status_code == 409
+
+    class_draft = {
+        **draft,
+        'student_id': '',
+        'class_name': 'Primary 1',
+        'description': 'Class Materials',
+    }
+    unconfirmed = client.post(
+        '/api/school/fees/assignments',
+        headers=headers,
+        json=class_draft,
+    )
+    assert unconfirmed.status_code == 422
+    confirmed = client.post(
+        '/api/school/fees/assignments',
+        headers=headers,
+        json={**class_draft, 'confirm_class_assignment': True},
+    )
+    assert confirmed.status_code == 200
+    assert len(confirmed.json()['assignments']) == 1
+
+    corrected = client.put(
+        f"/api/school/fees/assignments/{assignment['id']}",
+        headers=headers,
+        json={
+            'academic_year_id': system['year_id'],
+            'term_id': system['term_id'],
+            'description': 'Books Revised',
+            'amount_pesewas': 1500,
+        },
+    )
+    assert corrected.status_code == 200
+    assert corrected.json()['assignment']['data']['amountPesewas'] == 1500
+
+    with DbSession(system['engine']) as session:
+        entity_types = set(session.scalars(select(SyncOutboxModel.entity_type)).all())
+        assert 'school_fees' in entity_types
+        assert 'school_fee_assignment_key' in entity_types
+
+
+def test_automatic_sync_selects_fee_payment_outbox_entries(fee_system, monkeypatch):
+    system = fee_system
+    with DbSession(system['engine']) as session:
+        session.add(SyncOutboxModel(
+            id=str(uuid4()),
+            company_id=1,
+            branch_id='',
+            entity_type='school_fee_payment',
+            entity_id='payment-sync-test',
+            operation='CREATE',
+            payload_json='{}',
+            idempotency_key='school-fee-payment:sync-test',
+            status='PENDING',
+            conflict_status='NONE',
+            created_at='2026-09-01T00:00:00Z',
+        ))
+        session.commit()
+
+    synced_types = []
+
+    def fake_sync(_session, entries, _cloud_url):
+        synced_types.extend(entry.entity_type for entry in entries)
+        for entry in entries:
+            entry.status = 'SYNCED'
+        return len(entries)
+
+    monkeypatch.setenv('SYNC_BACKEND_URL', 'postgresql://localhost/school')
+    monkeypatch.setattr(main_module, 'pull_school_cloud_changes', lambda *_args: (0, 0))
+    monkeypatch.setattr(main_module, 'finalize_provisional_staff_ids', lambda *_args: 0)
+    monkeypatch.setattr(main_module, 'sync_school_outbox_entries', fake_sync)
+
+    response = system['client'].post('/api/school/sync/run', headers=system['headers'])
+    assert response.status_code == 200
+    assert response.json()['syncedCount'] == 1
+    assert response.json()['pendingCount'] == 0
+    assert synced_types == ['school_fee_payment']
+
+
+def test_concurrent_cashier_requests_cannot_overallocate_the_same_fee(fee_system):
+    system = fee_system
+    with DbSession(system['engine']) as session:
+        session.add(SchoolFeeCollectionAuthority(
+            company_id=1,
+            fee_record_id=system['fee_id'],
+            installation_id='install-a',
+            claimed_at='2026-09-01T00:00:00Z',
+        ))
+        session.commit()
+
+    def submit(key):
+        return system['client'].post(
+            '/api/school/fees/payments',
+            headers=system['headers'],
+            json=payment_payload(system, key=key, amount=6000),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(submit, (
+            'payment-request-concurrent-1',
+            'payment-request-concurrent-2',
+        )))
+
+    assert sorted(response.status_code for response in responses) == [200, 422]
+    history = system['client'].get('/api/school/fees/payments', headers=system['headers'])
+    assert len(history.json()['payments']) == 1

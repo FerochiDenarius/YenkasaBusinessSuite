@@ -48,7 +48,8 @@ export class WorkspaceManager {
     mkdirSync(this.path(workspace), { recursive: true });
     this.registry.workspaces.push(workspace); this.save(); return workspace;
   }
-  activate(workspace: Workspace): void { this.registry.activeId = workspace.id; this.save(); }
+  activate(workspace: Workspace): void { this.setActive(workspace); }
+  setActive(workspace?: Workspace | null): void { this.registry.activeId = workspace?.id ?? null; this.save(); }
   private save(): void {
     const temporary = `${this.file}.tmp`;
     writeFileSync(temporary, JSON.stringify(this.registry, null, 2), { mode: 0o600 });

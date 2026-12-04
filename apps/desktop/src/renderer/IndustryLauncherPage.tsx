@@ -45,10 +45,12 @@ export function IndustryLauncherPage({
   const locallyAvailable = resolution.status === 'AVAILABLE_LOCALLY';
   const releaseManifest = releases.find((item) => item.industryId === selected);
   const installedPackage = installed.find((item) => item.industryId === selected);
+  const bundled = selected === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
+  const readyLocally = Boolean(bundled || installedPackage);
   const platformName = window.desktopBridge?.platform === 'win32' ? 'windows' : 'macos';
   const architecture = window.desktopBridge?.architecture === 'arm64' ? 'arm64' : 'x64';
   const releaseAsset = releaseManifest?.assets.find((asset) => (asset.operatingSystem === platformName || asset.operatingSystem === 'all') && (asset.architecture === architecture || asset.architecture === 'all'));
-  const canContinue = Boolean(selected) && (localDevelopment ? locallyAvailable : Boolean(installedPackage || releaseAsset));
+  const canContinue = Boolean(selected) && (localDevelopment ? locallyAvailable : Boolean(readyLocally || releaseAsset));
   useEffect(() => {
     if (localDevelopment || !window.desktopBridge?.industry) return;
     let alive = true;
@@ -71,9 +73,9 @@ export function IndustryLauncherPage({
     });
     return () => { alive = false; unsubscribe(); };
   }, [localDevelopment, selected, registryRetry]);
-  const continueSetup = async () => {
+  const continueSetup = async (installUpdate = false) => {
     if (!canContinue || !selected) return;
-    if (!localDevelopment && !installedPackage) {
+    if (!localDevelopment && (!readyLocally || installUpdate)) {
       if (!window.desktopBridge?.industry) { setReleaseError('The secure desktop package service is unavailable.'); return; }
       if (!releaseAsset || !releaseManifest) { setReleaseError(`No signed ${platformName} ${architecture} package is published for this industry.`); return; }
       setDownloadSnapshot({ state: 'downloading', percent: 0, transferredBytes: 0, totalBytes: releaseAsset.packageSizeBytes, bytesPerSecond: null, secondsRemaining: null });
@@ -129,7 +131,7 @@ export function IndustryLauncherPage({
   if (page === 'install' && selected && installSnapshot && releaseManifest) return <IndustryInstallProgressPage industry={selected} version={releaseManifest.version} snapshot={installSnapshot} onBack={() => setPage('download')} onRetry={() => void startInstall()} onContinue={() => { setPage('welcome'); void onContinue(selected); }} />;
 
   return <main className="suite-welcome">
-    <header className="suite-welcome-banner"><div className="suite-welcome-logo"><Blocks size={45} /></div><div><h1>YenkasaBusinessSuite</h1><p>One Platform. Multiple Business Applications.</p></div></header>
+    <header className="suite-welcome-banner"><div className="suite-welcome-logo"><Blocks size={45} /></div><div><h1>YenkasaBusinessSuite</h1><p>One Platform. Multiple Business Applications.</p>{window.desktopBridge?.version && <small>Version {window.desktopBridge.version}</small>}</div></header>
     <section className="suite-welcome-panel">
       <aside className="suite-welcome-intro">
         <div className="suite-welcome-laptop"><div><Blocks size={44} /><span><Layers3 /><Cloud /><Factory /></span></div></div>
@@ -145,14 +147,18 @@ export function IndustryLauncherPage({
             const status = packageStatus(id);
             const releaseExists = releases.some((item) => item.industryId === id);
             const installedExists = installed.some((item) => item.industryId === id);
-            const available = localDevelopment ? status === 'AVAILABLE_LOCALLY' : releaseExists;
-            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : available ? 'Download Available' : 'Not Published'}</i><b>{selected === id && <Check size={14} />}</b></button>;
+            const bundledOption = id === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
+            const available = bundledOption || (localDevelopment ? status === 'AVAILABLE_LOCALLY' : releaseExists);
+            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : bundledOption ? 'Included with Business Suite' : available ? 'Download Available' : 'Not Published'}</i><b>{selected === id && <Check size={14} />}</b></button>;
           })}
           {comingSoon.map(({ name, description, icon: Icon }) => <div key={name} className="suite-welcome-option coming-soon" aria-disabled="true"><Icon size={43} /><span><strong>{name}</strong><small>{description}</small></span><i>Coming Soon</i><b /></div>)}
         </div>
         {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status"><span>{releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</span>{releaseError && <button type="button" disabled={registryBusy} onClick={() => { setReleaseError(''); setRegistryRetry((current) => current + 1); }}>{registryBusy ? 'Retrying…' : 'Retry connection'}</button>}</div>}
-        <button type="button" className="suite-welcome-continue" disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Opening…' : !localDevelopment && !installedPackage ? 'Download & Install' : 'Continue'} <ChevronRight size={22} /></button>
-        <div className="suite-welcome-footer-note">{localDevelopment ? 'Local development: industry source is loaded directly; package download and installation are skipped.' : online ? 'An internet connection is needed for the initial industry package download.' : 'Offline mode: installed industry applications remain available locally.'}</div>
+        <button type="button" className="suite-welcome-continue" disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Opening…' : !localDevelopment && !readyLocally ? 'Download & Install' : 'Continue'} <ChevronRight size={22} /></button>
+        {!localDevelopment && readyLocally && releaseAsset && releaseManifest &&
+          releaseManifest.version !== installedPackage?.version && <button type="button" disabled={busy}
+            onClick={() => void continueSetup(true)}>Install industry update {releaseManifest.version}</button>}
+        <div className="suite-welcome-footer-note">{localDevelopment ? 'Local development: industry source is loaded directly; package download and installation are skipped.' : readyLocally ? 'This industry can open from local files.' : online ? 'An internet connection is needed for the initial industry package download.' : 'Offline mode: installed industry applications remain available locally.'}</div>
       </section>
     </section>
     <button type="button" className="suite-welcome-help" onClick={onHelp}>Help &amp; Support</button>

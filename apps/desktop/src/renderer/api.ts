@@ -121,8 +121,8 @@ export interface AccountSecurityEventSummary {
 }
 export type SchoolUserDraft = Omit<
   SchoolUserAccount,
-  'id' | 'branchId' | 'lastLogin' | 'createdAt' | 'permissions'
-> & { password: string };
+  'id' | 'branchId' | 'lastLogin' | 'createdAt' | 'permissions' | 'staffId'
+> & { staffId?: string; password: string };
 export interface SchoolDeviceStatus {
   installationId: string;
   activated: boolean;
@@ -770,6 +770,15 @@ export const schoolSetupApi = {
     }),
 };
 
+export type SchoolReportContext = {
+  profile: Pick<SchoolProfile, 'schoolName' | 'logoRef' | 'address' | 'telephone' | 'email'> | null;
+  academicYears: AcademicYear[];
+};
+
+export const schoolReportApi = {
+  context: () => request<SchoolReportContext>('/api/school/report-context', { headers: schoolSetupHeaders() }),
+};
+
 export type SchoolRecord = {
   id: string;
   resource: string;
@@ -778,6 +787,58 @@ export type SchoolRecord = {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+};
+export type SchoolDashboardDay = {
+  date: string;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  recorded: number;
+  unrecorded: number;
+  hasRecords: boolean;
+  attendanceRatePercent: number | null;
+  totalStudents?: number;
+};
+export type SchoolDashboardSummary = {
+  school: { name: string; logoRef: string };
+  academicPeriod: { academicYear: string; term: string } | null;
+  generatedAt: string;
+  studentCount?: number;
+  enrolmentByLevel?: Array<{ level: string; count: number }>;
+  staffCount?: number;
+  classCount?: number;
+  subjectCount?: number;
+  attendance?: {
+    today: SchoolDashboardDay;
+    weekly: SchoolDashboardDay[];
+  };
+  financial?: {
+    available: boolean;
+    academicYear: string;
+    term: string;
+    assignedPesewas?: number;
+    collectedPesewas?: number;
+    outstandingPesewas?: number;
+  };
+  recentActivities: Array<{
+    id: string;
+    title: string;
+    createdAt: string;
+  }>;
+  upcomingEvents: Array<{
+    id: string;
+    title: string;
+    date: string;
+    className: string;
+    subject: string;
+  }>;
+};
+export const schoolDashboardApi = {
+  get: () =>
+    request<SchoolDashboardSummary>('/api/school/dashboard', {
+      headers: schoolSetupHeaders(),
+    }),
 };
 export type SchoolRecordDraft = {
   recordKey?: string;
@@ -825,6 +886,252 @@ export const schoolRecordsApi = {
       { method: 'DELETE', headers: schoolSetupHeaders(session) },
     ),
 };
+
+export type SchoolPaymentMethod = 'cash' | 'mobile_money' | 'bank_transfer';
+
+export type SchoolFeeItem = {
+    id: string;
+    description: string;
+    billedPesewas: number;
+    paidPesewas: number;
+    balancePesewas: number;
+    dueDate: string;
+};
+
+export type SchoolFeeStatement = {
+    studentId: string;
+    academicYearId: string;
+    termId: string;
+    totalBilledPesewas: number;
+    totalPaidPesewas: number;
+    outstandingPesewas: number;
+    fees: SchoolFeeItem[];
+};
+
+export type SchoolFeeStudent = {
+    id: string;
+    studentNumber: string;
+    fullName: string;
+    className: string;
+    status: string;
+    photoRef: string;
+    photoDataUrl: string;
+};
+
+export type SchoolPaymentDraft = {
+    student_id: string;
+    academic_year_id: string;
+    term_id: string;
+    fee_ids: string[];
+    amount_pesewas: number;
+    method: SchoolPaymentMethod;
+    transaction_reference?: string;
+    notes?: string;
+    idempotency_key: string;
+};
+
+export type SchoolPayment = {
+    id: string;
+    studentId: string;
+    studentName: string;
+    studentNumber: string;
+    receiptNumber: string;
+    amountPesewas: number;
+    academicYearId: string;
+    termId: string;
+    method: SchoolPaymentMethod;
+    transactionReference: string;
+    cashierId: string;
+    cashierName: string;
+    status: 'completed' | 'reversed';
+    createdAt: string;
+    snapshot: {
+      studentName: string;
+      studentNumber: string;
+      className: string;
+      academicYear: string;
+      term: string;
+      schoolName: string;
+      schoolAddress: string;
+      schoolTelephone: string;
+      schoolEmail: string;
+      schoolLogoRef: string;
+      fees: Array<SchoolFeeItem & {
+        allocatedPesewas: number;
+        remainingPesewas: number;
+      }>;
+      remainingBalancePesewas: number;
+    };
+};
+
+export type SchoolPaymentResult = {
+    payment: SchoolPayment;
+    statement: SchoolFeeStatement;
+};
+
+export type SchoolFeePeriods = {
+    academicYears: Array<{
+      id: string;
+      name: string;
+      isActive: boolean;
+      periods: Array<{
+        id: string;
+        name: string;
+        active: boolean;
+        isCurrent: boolean;
+        startDate: string;
+        endDate: string;
+      }>;
+    }>;
+    activeAcademicYearId: string;
+    activeTermId: string;
+};
+
+export type SchoolFeeAssignmentDraft = {
+    student_id?: string;
+    class_name?: string;
+    academic_year_id: string;
+    term_id: string;
+    description: string;
+    amount_pesewas: number;
+    due_date?: string;
+    confirm_class_assignment?: boolean;
+};
+
+export const schoolFeesApi = {
+    periods: (session?: SchoolActivationSession) =>
+      request<SchoolFeePeriods>('/api/school/fees/periods', {
+        headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+      }),
+    students: (query: string, session?: SchoolActivationSession) =>
+      request<{ students: SchoolFeeStudent[] }>(
+        `/api/school/fees/students?q=${encodeURIComponent(query)}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      ),
+    statement: (
+      studentId: string,
+      academicYearId: string,
+      termId: string,
+      session?: SchoolActivationSession,
+    ) => {
+      const params = new URLSearchParams({
+        academic_year_id: academicYearId,
+        term_id: termId,
+      });
+      return request<SchoolFeeStatement>(
+        `/api/school/fees/students/${encodeURIComponent(studentId)}/statement?${params}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      );
+    },
+    assignmentTargets: (session?: SchoolActivationSession) =>
+      request<{
+        students: Array<Pick<SchoolFeeStudent, 'id' | 'studentNumber' | 'fullName' | 'className'>>;
+        classes: Array<{ name: string; studentCount: number }>;
+      }>('/api/school/fees/assignment-targets', {
+        headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+      }),
+    assignments: (
+      academicYearId: string,
+      termId: string,
+      session?: SchoolActivationSession,
+    ) => {
+      const params = new URLSearchParams({
+        academic_year_id: academicYearId,
+        term_id: termId,
+      });
+      return request<{ assignments: SchoolRecord[] }>(
+        `/api/school/fees/assignments?${params}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      );
+    },
+    createAssignment: (
+      draft: SchoolFeeAssignmentDraft,
+      session?: SchoolActivationSession,
+    ) =>
+      request<{ assignments: SchoolRecord[] }>('/api/school/fees/assignments', {
+        method: 'POST',
+        headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+        body: JSON.stringify(draft),
+      }),
+    updateAssignment: (
+      id: string,
+      draft: SchoolFeeAssignmentDraft,
+      session?: SchoolActivationSession,
+    ) =>
+      request<{ assignment: SchoolRecord }>(
+        `/api/school/fees/assignments/${encodeURIComponent(id)}`,
+        {
+          method: 'PUT',
+          headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+          body: JSON.stringify(draft),
+        },
+      ),
+    recordPayment: (
+      payload: SchoolPaymentDraft,
+      session?: SchoolActivationSession,
+    ) =>
+      request<SchoolPaymentResult>('/api/school/fees/payments', {
+        method: 'POST',
+        headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+        body: JSON.stringify(payload),
+      }),
+    paymentHistory: (
+      filters: {
+        studentId?: string;
+        search?: string;
+        academicYearId?: string;
+        termId?: string;
+        dateFrom?: string;
+        dateTo?: string;
+      } = {},
+      session?: SchoolActivationSession,
+    ) => {
+      const params = new URLSearchParams();
+      if (filters.studentId) params.set('student_id', filters.studentId);
+      if (filters.search) params.set('search', filters.search);
+      if (filters.academicYearId) params.set('academic_year_id', filters.academicYearId);
+      if (filters.termId) params.set('term_id', filters.termId);
+      if (filters.dateFrom) params.set('date_from', filters.dateFrom);
+      if (filters.dateTo) params.set('date_to', filters.dateTo);
+      return request<{ payments: SchoolPayment[] }>(
+        `/api/school/fees/payments?${params}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      );
+    },
+    payment: (id: string, session?: SchoolActivationSession) =>
+      request<{ payment: SchoolPayment }>(
+        `/api/school/fees/payments/${encodeURIComponent(id)}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      ),
+    paymentStatus: (key: string, session?: SchoolActivationSession) =>
+      request<{
+        found: boolean;
+        payment?: SchoolPayment;
+        statement?: SchoolFeeStatement;
+      }>(
+        `/api/school/fees/payments/idempotency/${encodeURIComponent(key)}`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      ),
+    receipt: (id: string, session?: SchoolActivationSession) =>
+      request<{ payment: SchoolPayment }>(
+        `/api/school/fees/payments/${encodeURIComponent(id)}/receipt`,
+        { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
+      ),
+    reversePayment: (
+      id: string,
+      reason: string,
+      session?: SchoolActivationSession,
+    ) =>
+      request<SchoolPaymentResult>(
+        `/api/school/fees/payments/${encodeURIComponent(id)}/reverse`,
+        {
+          method: 'POST',
+          headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
+          body: JSON.stringify({ reason }),
+        },
+      ),
+};
+
 export const schoolAdmissionsApi = {
   nextStudentNumber: () =>
     request<{ studentNumber: string }>(
@@ -1743,3 +2050,68 @@ export const materialReleaseApi = {
     );
   },
 };
+export type BillingMethod = 'bank_transfer' | 'mobile_money';
+export type BillingStatus = 'awaiting_payment' | 'pending_verification' | 'approved' | 'rejected';
+export type BillingPayment = {
+  reference: string;
+  status: BillingStatus;
+  amountPesewas: number;
+  rejectionReason?: string;
+  receiptNumber?: string;
+};
+export type BillingQuote = BillingPayment & {
+  recipient: { institution?: string; name: string; number: string };
+};
+
+export const schoolBillingApi = {
+  quote: (plan: string, months: number, method: BillingMethod) =>
+    request<BillingQuote>('/api/school/subscription/quote', {
+      method: 'POST',
+      headers: ownerHeaders(),
+      body: JSON.stringify({ plan, months, method }),
+    }),
+  history: () => request<BillingPayment[]>('/api/school/subscription/history', { headers: ownerHeaders() }),
+  submit: (data: {
+    reference: string;
+    transactionReference: string;
+    senderPhone?: string;
+    evidence: { type: string; content: string };
+  }) => request<BillingPayment>('/api/school/subscription/evidence', {
+    method: 'POST',
+    headers: ownerHeaders(),
+    body: JSON.stringify(data),
+  }),
+};
+
+export type Donation = BillingPayment & { donationId: string; date: string };
+export type DonationQuote = Donation & Pick<BillingQuote, 'recipient'>;
+export type DonationReceipt = {
+  receiptNumber: string;
+  reference: string;
+  donorName: string;
+  amountPesewas: number;
+  currency: 'GHS';
+  issuedAt: string;
+  issuer: string;
+};
+export type DonationApi = {
+  receipt: (reference: string) => Promise<DonationReceipt>;
+  settings: () => Promise<{ minPesewas: number; maxPesewas: number }>;
+  history: () => Promise<Donation[]>;
+  quote: (data: { donorName: string; amountPesewas: number; method: BillingMethod; message?: string }) => Promise<DonationQuote>;
+  submit: (data: Parameters<typeof schoolBillingApi.submit>[0]) => Promise<Donation>;
+};
+
+export function createDonationApi(basePath: string, headers: () => HeadersInit): DonationApi {
+  const post = <T,>(path: string, data: unknown) =>
+    request<T>(basePath + path, { method: 'POST', headers: headers(), body: JSON.stringify(data) });
+  return {
+    receipt: (reference) => request(basePath + '/receipts/' + encodeURIComponent(reference), { headers: headers() }),
+    settings: () => request(basePath + '/settings', { headers: headers() }),
+    history: () => request(basePath + '/history', { headers: headers() }),
+    quote: (data) => post('/quote', data),
+    submit: (data) => post('/evidence', data),
+  };
+}
+
+export const schoolDonationApi = createDonationApi('/api/school/subscription/donations', ownerHeaders);

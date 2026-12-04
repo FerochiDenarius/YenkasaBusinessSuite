@@ -11,7 +11,7 @@ import json
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVICE = ROOT / 'services' / 'local-api'
-OUTPUT = ROOT / 'apps' / 'desktop' / 'packaging' / 'local-api'
+DEFAULT_OUTPUT = ROOT / 'apps' / 'desktop' / 'packaging' / 'local-api'
 TELEMETRY_CONFIG = ROOT / 'apps' / 'desktop' / 'packaging' / 'telemetry-client.json'
 DEFAULT_PYINSTALLER = SERVICE / ('.venv/Scripts/pyinstaller.exe' if sys.platform == 'win32' else '.venv/bin/pyinstaller')
 
@@ -23,23 +23,31 @@ def main() -> None:
             'PyInstaller is not installed. Run: '
             'services/local-api/.venv/bin/pip install -r services/local-api/requirements-build.txt'
         )
-    if OUTPUT.exists():
-        shutil.rmtree(OUTPUT)
-    OUTPUT.mkdir(parents=True)
-    work = Path(tempfile.gettempdir()) / 'ykbuildstock-pyinstaller'
+    custom_output = os.environ.get('YENKASA_LOCAL_API_OUTPUT')
+    output = Path(custom_output).resolve() if custom_output else DEFAULT_OUTPUT
+    if custom_output:
+        output.mkdir(parents=True, exist_ok=False)
+    else:
+        if output.exists():
+            shutil.rmtree(output)
+        output.mkdir(parents=True)
+    work = Path(tempfile.mkdtemp(prefix='yenkasa-pyinstaller-'))
     config = Path(tempfile.gettempdir()) / 'ykbuildstock-pyinstaller-config'
     config.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
     environment.setdefault('PYINSTALLER_CONFIG_DIR', str(config))
     command = [
         str(pyinstaller), '--noconfirm', '--clean', '--onefile', '--name', 'local-api',
-        '--distpath', str(OUTPUT), '--workpath', str(work), '--specpath', str(work),
+        '--distpath', str(output), '--workpath', str(work), '--specpath', str(work),
         '--collect-submodules', 'uvicorn', '--collect-submodules', 'fastapi',
         '--collect-submodules', 'sqlalchemy', '--collect-submodules', 'pydantic',
         '--collect-submodules', 'yenkasa_telemetry',
         str(SERVICE / 'entrypoint.py'),
     ]
     subprocess.run(command, cwd=SERVICE, check=True, env=environment)
+    if custom_output:
+        print(output / "local-api")
+        return
     TELEMETRY_CONFIG.write_text(json.dumps({
         'apiUrl': environment.get('YENKASA_TELEMETRY_API_URL', '').strip(),
         # Enrollment tokens are deliberately omitted from ordinary production
@@ -49,7 +57,7 @@ def main() -> None:
         if environment.get('YENKASA_EMBED_TEST_ENROLLMENT_TOKEN', '') == '1' else '',
     }, indent=2))
     TELEMETRY_CONFIG.chmod(0o600)
-    print(OUTPUT / 'local-api')
+    print(output / 'local-api')
 
 
 if __name__ == '__main__':

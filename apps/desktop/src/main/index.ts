@@ -6,11 +6,30 @@ import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
 import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-registry';
+import { compare, version } from './update-protocol.mjs';
+import { registerUpdater } from './desktop-updater';
 import { WorkspaceManager } from './workspace-manager';
 
 let localApi: ChildProcess | undefined;
+let localApiStopping: Promise<void> | undefined;
 let localApiPort = 8765;
 let industryPackages: IndustryPackageManager | undefined;
+let savingCloudConfig = false;
+let shuttingDown = false;
+let backendStoppedForQuit = false;
+let updaterInstalling = false;
+
+const bundledSchool = 'SCHOOL_MANAGEMENT';
+function usesBundledSchool(industryId: IndustryId): boolean {
+  const core = version(app.getVersion());
+  return industryId === bundledSchool && core !== null && compare(core, version('0.1.3')!) >= 0;
+}
+
+ipcMain.on('desktop:release-info', event => {
+  if (event.senderFrame === event.sender.mainFrame && BrowserWindow.fromWebContents(event.sender)) {
+    event.returnValue = { version: app.getVersion(), bundledSchool: usesBundledSchool(bundledSchool), apiBaseUrl: `http://127.0.0.1:${localApiPort}` };
+  }
+});
 
 type CloudConfigInput = {
   projectUrl: string;
@@ -117,31 +136,35 @@ ipcMain.handle('cloud:test-config', async (_event, input: CloudConfigInput) => {
 });
 
 ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput) => {
-  const current = await readStoredCloudConfig();
-  await testCloudConfig(input);
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('The operating-system credential store is unavailable on this device.');
-  }
-  const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
-  if (!password) throw new Error('Database password is required.');
-  const stored: StoredCloudConfig = {
-    projectUrl: input.projectUrl.trim(),
-    projectRef: input.projectRef.trim(),
-    databaseHost: input.databaseHost.trim(),
-    databasePort: Number(input.databasePort),
-    databaseName: input.databaseName.trim(),
-    databaseUser: input.databaseUser.trim(),
-    encryptedPassword: safeStorage.encryptString(password).toString('base64'),
-  };
-  const configPath = cloudConfigPath();
-  await mkdir(join(configPath, '..'), { recursive: true });
-  const temporaryPath = `${configPath}.tmp`;
-  await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 });
-  await chmod(temporaryPath, 0o600);
-  await rename(temporaryPath, configPath);
-  await chmod(cloudConfigPath(), 0o600);
-  await restartLocalApi();
-  return { ok: true, passwordConfigured: true };
+  if (savingCloudConfig || switchingWorkspace || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
+  savingCloudConfig = true;
+  try {
+    const current = await readStoredCloudConfig();
+    await testCloudConfig(input);
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('The operating-system credential store is unavailable on this device.');
+    }
+    const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
+    if (!password) throw new Error('Database password is required.');
+    const stored: StoredCloudConfig = {
+      projectUrl: input.projectUrl.trim(),
+      projectRef: input.projectRef.trim(),
+      databaseHost: input.databaseHost.trim(),
+      databasePort: Number(input.databasePort),
+      databaseName: input.databaseName.trim(),
+      databaseUser: input.databaseUser.trim(),
+      encryptedPassword: safeStorage.encryptString(password).toString('base64'),
+    };
+    const configPath = cloudConfigPath();
+    await mkdir(join(configPath, '..'), { recursive: true });
+    const temporaryPath = `${configPath}.tmp`;
+    await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 });
+    await chmod(temporaryPath, 0o600);
+    await rename(temporaryPath, configPath);
+    await chmod(cloudConfigPath(), 0o600);
+    await restartLocalApi();
+    return { ok: true, passwordConfigured: true };
+  } finally { savingCloudConfig = false; }
 });
 
 ipcMain.handle('desktop:print', async (event) => {
@@ -235,18 +258,17 @@ ipcMain.handle('industry:install', async (event, industryId: IndustryId) => {
 });
 ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId) => {
   if (workspaces.active()?.industryId !== industryId) throw new Error('Open this industry workspace before launching its application.');
-  const installed = await industryPackages?.installedPackages();
-  const entry = installed?.find((item) => item.industryId === industryId);
+  const entry = await resolveIndustryEntry(industryId);
   if (!entry) throw new Error(`No installed package is registered for ${industryId}.`);
-  await writeFile(join(app.getPath('userData'), 'active-industry.json'), JSON.stringify({ industryId, version: entry.version }, null, 2), { mode: 0o600 });
+  await writeFile(activeIndustryPath(), JSON.stringify({ industryId, version: entry.version }, null, 2), { mode: 0o600 });
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error('The application window is unavailable.');
-  await window.loadFile(entry.entryPoint);
+  await window.loadFile(entry.entryPoint, entry.bundled ? { query: { bundledSchool: '1' } } : undefined);
   return true;
 });
 ipcMain.handle('workspace:current', () => {
   const active = workspaces.active();
-  return active ? { ...active, databaseConfigured: existsSync(join(app.getPath('userData'), 'active-industry.json')) } : null;
+  return active ? { ...active, databaseConfigured: existsSync(activeIndustryPath()) } : null;
 });
 ipcMain.handle('workspace:list', () => workspaces.list());
 ipcMain.handle('workspace:open', async (_event, industryId: IndustryId) => switchOrganizationWorkspace(industryId));
@@ -254,7 +276,7 @@ ipcMain.handle('industry:rollback', async (event, industryId: IndustryId) => {
   if (workspaces.active()?.industryId !== industryId) throw new Error('Open this industry workspace before changing its package version.');
   if (!industryPackages) throw new Error('Industry package service is not ready.');
   const previous = await industryPackages.rollbackInstalledPackage(industryId);
-  await writeFile(join(app.getPath('userData'), 'active-industry.json'), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 0o600 });
+  await writeFile(activeIndustryPath(), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 0o600 });
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error('The application window is unavailable.');
   await window.loadFile(previous.entryPoint);
@@ -262,7 +284,7 @@ ipcMain.handle('industry:rollback', async (event, industryId: IndustryId) => {
 });
 
 async function findAvailableLocalApiPort(): Promise<number> {
-  const candidates = [...new Set([localApiPort, 8765, 18765, 0])];
+  const candidates = [0];
   for (const candidate of candidates) {
     const availablePort = await new Promise<number | null>((resolve) => {
       const probe = createServer();
@@ -279,8 +301,11 @@ async function findAvailableLocalApiPort(): Promise<number> {
 }
 
 async function startLocalApi(reusePort = false): Promise<void> {
+  if (shuttingDown) throw new Error('The application is closing.');
+  if (localApi && localApi.exitCode === null && localApi.signalCode === null) throw new Error('The local backend is already running.');
   if (!reusePort) {
     localApiPort = await findAvailableLocalApiPort();
+    if (shuttingDown) throw new Error('The application is closing.');
   }
   process.env.LOCAL_API_PORT = String(localApiPort);
   const isPackaged = app.isPackaged;
@@ -306,7 +331,7 @@ async function startLocalApi(reusePort = false): Promise<void> {
         String(localApiPort),
       ];
 
-  if (isPackaged && !existsSync(python)) return;
+  if (isPackaged && !existsSync(python)) throw new Error('The packaged local backend is missing.');
   localApi = spawn(python, args, {
     cwd: servicePath,
     env: {
@@ -323,11 +348,13 @@ async function startLocalApi(reusePort = false): Promise<void> {
         : (process.env.DEVICE_ACTIVATION_REQUIRED ?? 'true'),
       LOCAL_API_HOST: '127.0.0.1',
       LOCAL_API_PORT: String(localApiPort),
+      YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()!) : join(suiteDataPath, 'launcher'), 'data'),
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [isPackaged ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   });
   localApi.on('error', (error) =>
     console.error('[local-api] failed to start', error.message),
@@ -401,17 +428,27 @@ function decryptCloudPasswordSync(config: StoredCloudConfig | null): string {
 }
 
 async function stopLocalApi(): Promise<void> {
-  if (localApi && localApi.exitCode === null && localApi.signalCode === null) {
+  if (localApiStopping) return localApiStopping;
+  if (localApi?.pid && localApi.exitCode === null && localApi.signalCode === null) {
     const processToStop = localApi;
-    await new Promise<void>((resolve, reject) => {
-      const force = setTimeout(() => processToStop.kill('SIGKILL'), 5000);
+    localApiStopping = new Promise<void>((resolve, reject) => {
+      const force = setTimeout(() => {
+        if (process.platform === 'win32' && processToStop.pid) {
+          const killer = spawn('taskkill.exe', ['/PID', String(processToStop.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          killer.on('error', () => processToStop.kill());
+        } else processToStop.kill('SIGKILL');
+      }, 5000);
       const timeout = setTimeout(() => reject(new Error('The previous workspace backend did not stop. Workspace switch cancelled.')), 10000);
       processToStop.once('exit', () => {
         clearTimeout(force); clearTimeout(timeout);
         resolve();
       });
-      processToStop.kill();
+      if (processToStop.stdin) {
+        processToStop.stdin.on('error', () => undefined);
+        processToStop.stdin.end();
+      } else if (process.platform !== 'win32') processToStop.kill();
     });
+    try { await localApiStopping; } finally { localApiStopping = undefined; }
   }
   localApi = undefined;
 }
@@ -427,6 +464,7 @@ async function waitForLocalApiReady(timeoutMs = 60_000): Promise<void> {
   let lastError: unknown;
 
   while (Date.now() < deadline) {
+    if (!localApi?.pid || localApi.exitCode !== null || localApi.signalCode !== null) throw new Error('The local backend exited before becoming ready.');
     try {
       const response = await fetch(
         `http://127.0.0.1:${localApiPort}/health`
@@ -508,7 +546,7 @@ window.webContents.on('console-message', (...args) => {
 
   const activePackage = app.isPackaged ? await getActiveIndustryEntry() : null;
   if (activePackage) {
-    await window.loadFile(activePackage);
+    await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: '1' } } : undefined);
   } else if (process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
@@ -516,12 +554,25 @@ window.webContents.on('console-message', (...args) => {
   }
 }
 
-async function getActiveIndustryEntry(): Promise<string | null> {
+function activeIndustryPath() {
+  const workspace = workspaces.active();
+  return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, 'launcher'), 'active-industry.json');
+}
+
+async function resolveIndustryEntry(industryId: IndustryId) {
+  const installed = (await industryPackages?.installedPackages())?.find(item => item.industryId === industryId);
+  if (!usesBundledSchool(industryId)) return installed ? { ...installed, bundled: false } : null;
+  const core = version(app.getVersion())!;
+  const installedVersion = installed && version(installed.version);
+  if (installed && installedVersion && compare(installedVersion, core) > 0) return { ...installed, bundled: false };
+  return { version: app.getVersion(), entryPoint: join(__dirname, '../renderer/index.html'), bundled: true };
+}
+
+async function getActiveIndustryEntry() {
   try {
-    const active = JSON.parse(await readFile(join(app.getPath('userData'), 'active-industry.json'), 'utf8')) as { industryId: IndustryId };
+    const active = JSON.parse(await readFile(activeIndustryPath(), 'utf8')) as { industryId: IndustryId };
     if (active.industryId !== workspaces.active()?.industryId) return null;
-    const installed = await industryPackages?.installedPackages();
-    return installed?.find((item) => item.industryId === active.industryId)?.entryPoint ?? null;
+    return await resolveIndustryEntry(active.industryId);
   } catch { return null; }
 }
 
@@ -562,9 +613,12 @@ let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId: IndustryId): Promise<boolean> {
   if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
   if (workspaces.active()?.industryId === industryId) return false;
-  if (switchingWorkspace) throw new Error('A workspace switch is already in progress.');
-  if (app.isPackaged && !(await industryPackages?.installedPackages())?.some(item => item.industryId === industryId)) throw new Error('Install the industry package from the launcher first.');
+  if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
   switchingWorkspace = true;
+  if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
+    switchingWorkspace = false;
+    throw new Error('Install the industry package from the launcher first.');
+  }
   const previous = workspaces.active();
   try {
     await stopLocalApi();
@@ -588,7 +642,7 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     return true;
   } catch (error) {
     await stopLocalApi();
-    if (previous) workspaces.activate(previous);
+    workspaces.setActive(previous);
     try { await startLocalApi(); await waitForLocalApiReady(); } catch (recoveryError) { console.error('[workspace] failed to recover previous backend', recoveryError); }
     switchingWorkspace = false;
     throw error;
@@ -596,8 +650,27 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
 }
 
 app.whenReady().then(async () => {
-  if (app.isPackaged) {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
+  const updater = registerUpdater({
+    cache: join(suiteDataPath, 'core-update-cache'),
+    parent: () => BrowserWindow.getAllWindows()[0],
+    loadScreen: window => {
+      if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
+        const url = new URL(process.env.ELECTRON_RENDERER_URL);
+        url.searchParams.set('coreUpdate', '1');
+        return window.loadURL(url.href);
+      }
+      return window.loadFile(join(__dirname, '../renderer/index.html'), { query: { coreUpdate: '1' } });
+    },
+    beforeInstall: async () => {
+      if (switchingWorkspace || savingCloudConfig || shuttingDown) throw new Error('Wait for the workspace backend to finish.');
+      updaterInstalling = true;
+      await stopLocalApi();
+    },
+    recover: async () => {
+      try { await restartLocalApi(); } finally { updaterInstalling = false; }
+    },
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
       { label: 'Workspaces', submenu: [
         { label: 'Choose industry...', accelerator: 'CmdOrCtrl+Shift+I', click: () => {
@@ -608,11 +681,12 @@ app.whenReady().then(async () => {
           void switchOrganizationWorkspace(item.industryId).catch(error => dialog.showErrorBox('Unable to switch workspace', String(error.message)));
         } })),
       ] },
+      { label: 'Settings', submenu: [{ label: 'Check for Updates', click: () => { void updater.check(); } }] },
       { role: 'editMenu' }, { role: 'windowMenu' },
-    ]));
-  }
+  ]));
   industryPackages = new IndustryPackageManager({
     rootPath: suiteDataPath, platform: process.platform, architecture: process.arch, coreVersion: app.getVersion(),
+    schoolBaseline: usesBundledSchool(bundledSchool) ? app.getVersion() : undefined,
     fetchImpl: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
     onProgress: (snapshot: PackageTransferSnapshot) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
@@ -630,11 +704,24 @@ app.whenReady().then(async () => {
   }
   process.env.LOCAL_API_PORT = String(localApiPort);
   await createWindow();
+  void updater.startup();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
-app.on('before-quit', () => { void stopLocalApi(); });
+app.on('before-quit', event => {
+  if (backendStoppedForQuit) return;
+  event.preventDefault();
+  if (shuttingDown) return;
+  shuttingDown = true;
+  void stopLocalApi().then(() => {
+    backendStoppedForQuit = true;
+    app.quit();
+  }).catch(error => {
+    shuttingDown = false;
+    console.error('[local-api] shutdown failed', error);
+  });
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

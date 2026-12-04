@@ -25,7 +25,7 @@ export function InstallationWelcomePage({
       <div className="installation-welcome-header">
         <div className="installation-brand-mark"><Building2 size={32} /></div>
         <div><strong>YenkasaBusinessSuite</strong><span>Inventory &amp; Business Management System</span></div>
-        <span className="installation-version">v1.0.0</span>
+        {window.desktopBridge?.version && <span className="installation-version">v{window.desktopBridge.version}</span>}
       </div>
       <div className="installation-status-strip">
         <div className="installation-status-item"><Database size={28} /><div><strong>Cloud PostgreSQL</strong><span className={databaseReady ? 'installation-connected' : 'installation-disconnected'}><Cloud size={15} /> {databaseReady ? 'Connected' : 'Configure first'}</span></div></div>

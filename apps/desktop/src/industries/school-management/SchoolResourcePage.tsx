@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Save, Trash2 } from 'lucide-react';
+import { Pencil, Save, Search, Trash2 } from 'lucide-react';
 import type { SchoolRecord } from '../../renderer/api';
 import { schoolRecordsApi } from '../../renderer/api';
 
@@ -207,19 +207,25 @@ export function SchoolResourcePage({
   visibleResources = dashboardResources,
   permissions = [],
   isOwner = false,
+  initialTab = 'exams',
 }: {
   module: ModuleName;
   visibleResources?: string[];
   permissions?: string[];
   isOwner?: boolean;
+  initialTab?: 'exams' | 'results';
 }) {
   const [records, setRecords] = useState<SchoolRecord[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [references, setReferences] = useState<Record<string, string[]>>({});
   const [loadingReferences, setLoadingReferences] = useState(true);
-  const [tab, setTab] = useState<'exams' | 'results'>('exams');
+  const [tab, setTab] = useState<'exams' | 'results'>(initialTab);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<SchoolRecord | null>(null);
+  const [refreshingReports, setRefreshingReports] = useState(false);
+  const [reportsRefreshedAt, setReportsRefreshedAt] = useState<Date | null>(null);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [lastAssignedStaffId, setLastAssignedStaffId] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -242,10 +248,19 @@ export function SchoolResourcePage({
   const canCreate = canPerform('create');
   const canEdit = canPerform('edit');
   const canDelete = canPerform('delete');
+  const isStaffResource = config?.resource === 'teachers';
+  const filteredRecords = isStaffResource && staffSearch.trim()
+    ? records.filter((record) =>
+        `${record.recordKey} ${JSON.stringify(record.data)}`
+          .toLowerCase()
+          .includes(staffSearch.trim().toLowerCase()),
+      )
+    : records;
 
   const load = async () => {
     setError('');
     if (module === 'Dashboard' || module === 'Reports') {
+      if (module === 'Reports') setRefreshingReports(true);
       try {
         const pairs = await Promise.all(
           visibleResources.map(
@@ -257,10 +272,13 @@ export function SchoolResourcePage({
         if (module === 'Reports' && visibleResources.includes('exam-results'))
           setRecords(await schoolRecordsApi.list('exam-results'));
         else setRecords([]);
+        if (module === 'Reports') setReportsRefreshedAt(new Date());
       } catch (e) {
         setError(
           e instanceof Error ? e.message : 'Unable to load school information.',
         );
+      } finally {
+        if (module === 'Reports') setRefreshingReports(false);
       }
       return;
     }
@@ -329,16 +347,22 @@ export function SchoolResourcePage({
   const reset = () => {
     setDraft({});
     setEditing(null);
+    setLastAssignedStaffId('');
+  };
+  const updateDraft = (key: string, value: string) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setLastAssignedStaffId('');
   };
   const submit = async () => {
     setBusy(true);
     setMessage('');
     setError('');
     try {
-      const payload = {
-        data: { ...draft },
-        recordKey: recordKey(config.resource, draft),
-      };
+      const data = { ...draft };
+      if (isStaffResource && !editing) delete data.staffNumber;
+      const payload = isStaffResource
+        ? { data, ...(editing ? { recordKey: editing.recordKey } : {}) }
+        : { data, recordKey: recordKey(config.resource, draft) };
       const result = editing
         ? await schoolRecordsApi.update(config.resource, editing.id, payload)
         : await schoolRecordsApi.create(config.resource, payload);
@@ -349,8 +373,19 @@ export function SchoolResourcePage({
             )
           : [result.record, ...current],
       );
-      setMessage('Saved to local SQLite and queued for synchronization.');
       reset();
+      if (isStaffResource && !editing) {
+        const staffId = String(result.record.data.staffNumber ?? result.record.recordKey);
+        const provisional = result.record.data.staffIdStatus === 'PROVISIONAL';
+        setLastAssignedStaffId(staffId);
+        setMessage(
+          provisional
+            ? `Saved. Provisional Staff ID ${staffId} will be finalized when cloud synchronization is available.`
+            : `Saved. Assigned Staff ID: ${staffId}.`,
+        );
+      } else {
+        setMessage('Saved to local SQLite and queued for synchronization.');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save this record.');
     } finally {
@@ -404,6 +439,12 @@ export function SchoolResourcePage({
         <header>
           <h1>Reports</h1>
           <p>Summary counts and recorded examination results.</p>
+          <button className="compact-outline" type="button" disabled={refreshingReports} onClick={() => void load()}>
+            {refreshingReports ? 'Refreshing reports…' : 'Refresh reports'}
+          </button>
+          {reportsRefreshedAt && (
+            <p role="status">Last refreshed at {reportsRefreshedAt.toLocaleTimeString()}</p>
+          )}
         </header>
         <div className="school-metric-grid">
           {visibleResources.map((key) => (
@@ -464,6 +505,7 @@ export function SchoolResourcePage({
           <div className="school-resource-form">
             {config.fields.map((field) => {
               const options = field.options ?? references[field.key];
+                      const isStaffIdField = isStaffResource && field.key === 'staffNumber';
               return (
                 <label key={field.key} className="school-config-field">
                   <span>{field.label}</span>
@@ -482,11 +524,19 @@ export function SchoolResourcePage({
                   ) : (
                     <input
                       type={field.type ?? 'text'}
-                      value={draft[field.key] ?? ''}
-                      onChange={(e) =>
-                        setDraft((v) => ({ ...v, [field.key]: e.target.value }))
+                      value={
+                        isStaffIdField
+                          ? editing
+                            ? String(editing.data.staffNumber ?? editing.recordKey)
+                            : lastAssignedStaffId || 'Automatically Generated'
+                          : draft[field.key] ?? ''
                       }
+                      readOnly={isStaffIdField}
+                      onChange={(e) => updateDraft(field.key, e.target.value)}
                     />
+                  )}
+                  {isStaffIdField && !editing && !lastAssignedStaffId && (
+                    <small>The backend assigns this ID when the staff record is saved.</small>
                   )}
                 </label>
               );
@@ -512,9 +562,20 @@ export function SchoolResourcePage({
         </div>
       )}
       <div className="school-module-panel">
-        <h2>Saved records ({records.length})</h2>
+        <h2>Saved records ({filteredRecords.length})</h2>
+        {isStaffResource && (
+          <label className="school-staff-search">
+            <Search size={17} />
+            <input
+              aria-label="Search staff by name or Staff ID"
+              placeholder="Search by name or Staff ID"
+              value={staffSearch}
+              onChange={(event) => setStaffSearch(event.target.value)}
+            />
+          </label>
+        )}
         <RecordsTable
-          records={records}
+          records={filteredRecords}
           fields={config.fields}
           onEdit={
             canEdit

@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 import base64
 import hashlib
 import hmac
@@ -12,13 +12,14 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
+from app.subscription_billing import school_billing_router
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, EmailStr
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func, update
+from pydantic import BaseModel, EmailStr, Field, StrictInt
+from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, create_engine, delete, select, inspect, text, or_, func, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from sqlalchemy.pool import StaticPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -126,6 +127,11 @@ SCHOOL_SPECIAL_PERMISSIONS = {
     'school_feedback_access',
     'school_financial_reports',
     'school_academic_records_manage',
+    'school_fee_assignments_manage',
+    'school_payments_create',
+    'school_payments_view',
+    'school_payments_reverse',
+    'school_receipts_print',
 }
 SCHOOL_ASSIGNABLE_PERMISSIONS = SCHOOL_SPECIAL_PERMISSIONS | {
     permission
@@ -153,20 +159,24 @@ SCHOOL_ROLE_DEFAULTS = {
     'CASHIER': [
         'school_dashboard_view',
         'school_feedback_access',
-        'students_view',
         'school_fees_view',
         'school_fees_create',
-        'school_fees_edit',
+        'school_payments_create',
+        'school_payments_view',
+        'school_receipts_print',
     ],
     'ACCOUNTANT': [
         'school_dashboard_view',
         'school_feedback_access',
-        'students_view',
         'school_fees_view',
         'school_fees_create',
         'school_fees_edit',
         'school_fees_delete',
         'school_financial_reports',
+        'school_fee_assignments_manage',
+        'school_payments_create',
+        'school_payments_view',
+        'school_receipts_print',
     ],
     'ADMISSIONS_OFFICER': [
         'school_dashboard_view',
@@ -276,6 +286,7 @@ class SchoolProfile(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     company_id: Mapped[int] = mapped_column(default=1, unique=True, index=True)
     school_name: Mapped[str] = mapped_column(String(200))
+    school_abbreviation: Mapped[str] = mapped_column(String(12), default='')
     school_type: Mapped[str] = mapped_column(String(100))
     school_levels_json: Mapped[str] = mapped_column(Text, default='[]')
     registration_number: Mapped[str] = mapped_column(String(120), default='')
@@ -290,6 +301,158 @@ class SchoolProfile(Base):
     setup_status: Mapped[str] = mapped_column(String(30), default='IN_PROGRESS')
     created_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
+
+class StaffIdReservation(Base):
+    __tablename__ = 'staff_id_reservations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(index=True)
+    registration_year: Mapped[int] = mapped_column(Integer)
+    start_number: Mapped[int] = mapped_column(Integer)
+    next_number: Mapped[int] = mapped_column(Integer)
+    end_number: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (
+        UniqueConstraint(
+            'company_id',
+            'registration_year',
+            'start_number',
+            name='uq_staff_id_reservation_company_year_start',
+        ),
+    )
+
+class SchoolFeeLegacyBalance(Base):
+    __tablename__ = 'school_fee_legacy_balances'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    fee_record_id: Mapped[str] = mapped_column(ForeignKey('school_records.id'), unique=True)
+    amount_pesewas: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String(40), default='')
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['company_id', 'fee_record_id'],
+            ['school_records.company_id', 'school_records.id'],
+            name='fk_school_fee_legacy_company_record',
+        ),
+        CheckConstraint('amount_pesewas >= 0', name='ck_school_fee_legacy_balance_nonnegative'),
+    )
+
+class SchoolFeePayment(Base):
+    __tablename__ = 'school_fee_payments'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    student_id: Mapped[str] = mapped_column(String(36), index=True)
+    academic_year_id: Mapped[str] = mapped_column(String(36), index=True)
+    term_id: Mapped[str] = mapped_column(String(36), index=True)
+    receipt_number: Mapped[str] = mapped_column(String(160))
+    amount_pesewas: Mapped[int] = mapped_column(Integer)
+    method: Mapped[str] = mapped_column(String(30))
+    transaction_reference: Mapped[str] = mapped_column(String(200), default='')
+    notes: Mapped[str] = mapped_column(String(1000), default='')
+    cashier_id: Mapped[str] = mapped_column(String(80))
+    cashier_name: Mapped[str] = mapped_column(String(200))
+    installation_id: Mapped[str] = mapped_column(String(36))
+    idempotency_key: Mapped[str] = mapped_column(String(100))
+    payload_fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default='COMPLETED')
+    snapshot_json: Mapped[str] = mapped_column(Text, default='{}')
+    created_at: Mapped[str] = mapped_column(String(40))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['company_id', 'student_id'],
+            ['school_records.company_id', 'school_records.id'],
+            name='fk_school_fee_payment_company_student',
+        ),
+        ForeignKeyConstraint(
+            ['company_id', 'academic_year_id'],
+            ['academic_years.company_id', 'academic_years.id'],
+            name='fk_school_fee_payment_company_year',
+        ),
+        ForeignKeyConstraint(
+            ['company_id', 'term_id'],
+            ['academic_terms.company_id', 'academic_terms.id'],
+            name='fk_school_fee_payment_company_term',
+        ),
+        UniqueConstraint('company_id', 'id', name='uq_school_fee_payment_company_id'),
+        UniqueConstraint('company_id', 'receipt_number', name='uq_school_fee_payment_company_receipt'),
+        UniqueConstraint('company_id', 'idempotency_key', name='uq_school_fee_payment_company_idempotency'),
+        CheckConstraint('amount_pesewas > 0', name='ck_school_fee_payment_positive_amount'),
+    )
+
+class SchoolFeePaymentAllocation(Base):
+    __tablename__ = 'school_fee_payment_allocations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    payment_id: Mapped[str] = mapped_column(ForeignKey('school_fee_payments.id'), index=True)
+    fee_record_id: Mapped[str] = mapped_column(ForeignKey('school_records.id'), index=True)
+    amount_pesewas: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String(40))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['company_id', 'payment_id'],
+            ['school_fee_payments.company_id', 'school_fee_payments.id'],
+            name='fk_school_fee_allocation_company_payment',
+        ),
+        ForeignKeyConstraint(
+            ['company_id', 'fee_record_id'],
+            ['school_records.company_id', 'school_records.id'],
+            name='fk_school_fee_allocation_company_record',
+        ),
+        UniqueConstraint('payment_id', 'fee_record_id', name='uq_school_fee_payment_allocation_fee'),
+        CheckConstraint('amount_pesewas > 0', name='ck_school_fee_payment_allocation_positive_amount'),
+    )
+
+class SchoolFeePaymentReversal(Base):
+    __tablename__ = 'school_fee_payment_reversals'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    payment_id: Mapped[str] = mapped_column(ForeignKey('school_fee_payments.id'), unique=True)
+    reason: Mapped[str] = mapped_column(String(1000))
+    reversed_by: Mapped[str] = mapped_column(String(80))
+    reversed_by_name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[str] = mapped_column(String(40))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['company_id', 'payment_id'],
+            ['school_fee_payments.company_id', 'school_fee_payments.id'],
+            name='fk_school_fee_reversal_company_payment',
+        ),
+        UniqueConstraint('payment_id', name='uq_school_fee_payment_reversal_once'),
+    )
+
+class SchoolFeeReceiptSequence(Base):
+    __tablename__ = 'school_fee_receipt_sequences'
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), primary_key=True)
+    registration_year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    next_number: Mapped[int] = mapped_column(Integer, default=1)
+
+class SchoolFeeCollectionAuthority(Base):
+    __tablename__ = 'school_fee_collection_authorities'
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), primary_key=True)
+    fee_record_id: Mapped[str] = mapped_column(ForeignKey('school_records.id'), primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(36))
+    claimed_at: Mapped[str] = mapped_column(String(40))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ['company_id', 'fee_record_id'],
+            ['school_records.company_id', 'school_records.id'],
+            name='fk_school_fee_authority_company_record',
+        ),
+    )
+
+class SchoolFeeAssignmentKey(Base):
+    __tablename__ = 'school_fee_assignment_keys'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey('companies.id'), index=True)
+    fee_record_id: Mapped[str] = mapped_column(ForeignKey('school_records.id'), unique=True)
+    assignment_key: Mapped[str] = mapped_column(String(400))
+    __table_args__ = (
+        UniqueConstraint('company_id', 'assignment_key', name='uq_school_fee_assignment_scope'),
+        ForeignKeyConstraint(
+            ['company_id', 'fee_record_id'],
+            ['school_records.company_id', 'school_records.id'],
+            name='fk_school_fee_assignment_key_company_record',
+        ),
+    )
 
 class SchoolSetupProgress(Base):
     __tablename__ = 'school_setup_progress'
@@ -311,7 +474,10 @@ class AcademicYear(Base):
     active: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
-    __table_args__ = (UniqueConstraint('company_id', 'name', name='uq_academic_year_company_name'),)
+    __table_args__ = (
+        UniqueConstraint('company_id', 'name', name='uq_academic_year_company_name'),
+        UniqueConstraint('company_id', 'id', name='uq_academic_year_company_id'),
+    )
 
 class AcademicTerm(Base):
     __tablename__ = 'academic_terms'
@@ -326,7 +492,15 @@ class AcademicTerm(Base):
     is_current: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
-    __table_args__ = (UniqueConstraint('academic_year_id', 'name', name='uq_academic_term_year_name'),)
+    __table_args__ = (
+        UniqueConstraint('academic_year_id', 'name', name='uq_academic_term_year_name'),
+        UniqueConstraint('company_id', 'id', name='uq_academic_term_company_id'),
+        ForeignKeyConstraint(
+            ['company_id', 'academic_year_id'],
+            ['academic_years.company_id', 'academic_years.id'],
+            name='fk_academic_term_company_year',
+        ),
+    )
 
 class SchoolRecord(Base):
     """Company-scoped, typed school records for the offline-first school workspace."""
@@ -339,7 +513,10 @@ class SchoolRecord(Base):
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[str] = mapped_column(String(40), default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
-    __table_args__ = (UniqueConstraint('company_id', 'resource', 'record_key', name='uq_school_record_company_resource_key'),)
+    __table_args__ = (
+        UniqueConstraint('company_id', 'resource', 'record_key', name='uq_school_record_company_resource_key'),
+        UniqueConstraint('company_id', 'id', name='uq_school_record_company_id'),
+    )
 
 class Owner(Base):
     __tablename__ = 'owners'
@@ -843,6 +1020,7 @@ class IndustrySelectionPayload(BaseModel):
 
 class SchoolProfilePayload(BaseModel):
     schoolName: str
+    schoolAbbreviation: str = ''
     schoolType: str
     schoolLevels: list[str]
     registrationNumber: str = ''
@@ -874,6 +1052,30 @@ class SchoolRecordPayload(BaseModel):
     recordKey: str = ''
     data: dict
     active: bool = True
+
+class SchoolFeePaymentPayload(BaseModel):
+    student_id: str = Field(min_length=1, max_length=36)
+    academic_year_id: str = Field(min_length=1, max_length=36)
+    term_id: str = Field(min_length=1, max_length=36)
+    fee_ids: list[str] = Field(min_length=1, max_length=100)
+    amount_pesewas: StrictInt = Field(gt=0)
+    method: Literal['cash', 'mobile_money', 'bank_transfer']
+    transaction_reference: str | None = Field(default=None, max_length=200)
+    notes: str | None = Field(default=None, max_length=1000)
+    idempotency_key: str = Field(min_length=16, max_length=100)
+
+class SchoolFeeAssignmentPayload(BaseModel):
+    student_id: str = ''
+    class_name: str = ''
+    academic_year_id: str = Field(min_length=1, max_length=36)
+    term_id: str = Field(min_length=1, max_length=36)
+    description: str = Field(min_length=1, max_length=160)
+    amount_pesewas: StrictInt = Field(gt=0)
+    due_date: str = ''
+    confirm_class_assignment: bool = False
+
+class SchoolFeePaymentReversalPayload(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
 
 class AdmissionCompletePayload(BaseModel):
     draftId: str = ''
@@ -1319,12 +1521,19 @@ def ensure_company_columns() -> None:
             'ui_icon_scale': 'FLOAT DEFAULT 1.0',
             'ui_control_scale': 'FLOAT DEFAULT 1.0',
             'industry_profile': "VARCHAR(60) DEFAULT 'BLOCK_FACTORY_MANUFACTURING'",
+            'document_templates_json': "TEXT DEFAULT '{}'",
         }
         for name, definition in additions.items():
             if name not in columns:
                 connection.execute(text(f'ALTER TABLE companies ADD COLUMN {name} {definition}'))
-        if 'document_templates_json' not in columns:
-            connection.execute(text("ALTER TABLE companies ADD COLUMN document_templates_json TEXT DEFAULT '{}'"))
+
+def ensure_school_profile_columns() -> None:
+    if not settings.local_database_url.startswith('sqlite') or 'school_profiles' not in inspect(engine).get_table_names():
+        return
+    columns = {column['name'] for column in inspect(engine).get_columns('school_profiles')}
+    if 'school_abbreviation' not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE school_profiles ADD COLUMN school_abbreviation VARCHAR(12) DEFAULT ''"))
 
 def ensure_sales_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'sales_records' not in inspect(engine).get_table_names():
@@ -1370,6 +1579,7 @@ ensure_device_columns()
 ensure_user_columns()
 ensure_owner_columns()
 ensure_company_columns()
+ensure_school_profile_columns()
 ensure_sales_columns()
 ensure_product_columns()
 
@@ -1563,6 +1773,11 @@ def validate_school_logo(logo_ref: str) -> None:
     if len(decoded) > 2 * 1024 * 1024:
         raise HTTPException(422, 'School logo must not exceed 2 MB')
 
+def derive_school_abbreviation(school_name: str) -> str:
+    words = re.findall(r'[A-Z0-9]+', school_name.upper())
+    abbreviation = ''.join(word[0] for word in words) if len(words) > 1 else (words[0][:3] if words else '')
+    return abbreviation[:12] or 'SCH'
+
 def to_school_profile_payload(profile: SchoolProfile) -> dict:
     try:
         levels = json.loads(profile.school_levels_json or '[]')
@@ -1570,6 +1785,7 @@ def to_school_profile_payload(profile: SchoolProfile) -> dict:
         levels = []
     return {
         'id': profile.id, 'companyId': profile.company_id, 'schoolName': profile.school_name,
+        'schoolAbbreviation': profile.school_abbreviation or derive_school_abbreviation(profile.school_name),
         'schoolType': profile.school_type, 'schoolLevels': levels if isinstance(levels, list) else [],
         'registrationNumber': profile.registration_number, 'motto': profile.motto,
         'country': profile.country, 'region': profile.region, 'district': profile.district,
@@ -1610,6 +1826,9 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
         raise HTTPException(422, 'Select one or more valid and unique educational levels')
     if payload.schoolType.strip().upper() not in SUPPORTED_SCHOOL_TYPES:
         raise HTTPException(422, 'Select a supported school type')
+    abbreviation = payload.schoolAbbreviation.strip().upper() or derive_school_abbreviation(payload.schoolName)
+    if not re.fullmatch(r'[A-Z0-9]{2,12}', abbreviation):
+        raise HTTPException(422, 'School abbreviation must contain 2–12 letters or numbers')
     if payload.email.strip() and not re.match(r'^[^\s@]+@[^\s@]+\.[^\s@]+$', payload.email.strip()):
         raise HTTPException(422, 'Enter a valid school email address')
     if payload.telephone.strip() and not re.match(r'^[+0-9][0-9 ()-]{7,}$', payload.telephone.strip()):
@@ -1636,7 +1855,7 @@ def save_school_profile(payload: SchoolProfilePayload, request: Request) -> dict
             profile = SchoolProfile(id=str(uuid4()), company_id=company_id, created_at=now)
             session.add(profile)
         was_completed = profile.setup_status == 'COMPLETED'
-        profile.school_name = payload.schoolName.strip(); profile.school_type = payload.schoolType.strip().upper(); profile.school_levels_json = json.dumps(levels); profile.registration_number = payload.registrationNumber.strip(); profile.motto = payload.motto.strip(); profile.country = payload.country.strip(); profile.region = payload.region.strip(); profile.district = payload.district.strip(); profile.address = payload.address.strip(); profile.telephone = payload.telephone.strip(); profile.email = payload.email.strip(); profile.logo_ref = payload.logoRef; profile.setup_status = 'COMPLETED' if was_completed else 'IN_PROGRESS'; profile.updated_at = now
+        profile.school_name = payload.schoolName.strip(); profile.school_abbreviation = abbreviation; profile.school_type = payload.schoolType.strip().upper(); profile.school_levels_json = json.dumps(levels); profile.registration_number = payload.registrationNumber.strip(); profile.motto = payload.motto.strip(); profile.country = payload.country.strip(); profile.region = payload.region.strip(); profile.district = payload.district.strip(); profile.address = payload.address.strip(); profile.telephone = payload.telephone.strip(); profile.email = payload.email.strip(); profile.logo_ref = payload.logoRef; profile.setup_status = 'COMPLETED' if was_completed else 'IN_PROGRESS'; profile.updated_at = now
         company.logo_ref = payload.logoRef
         company.registered_name = payload.schoolName.strip(); company.trading_name = payload.schoolName.strip()
         company.category = 'Education'; company.email = payload.email.strip(); company.phone = payload.telephone.strip()
@@ -1820,6 +2039,33 @@ def save_academic_year_record(payload: AcademicYearPayload, request: Request, ye
         session.commit()
         return {'academicYear': academic_year_payload(session, year), 'academicYears': [academic_year_payload(session, item) for item in session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id).order_by(AcademicYear.start_date.desc())).all()], 'activeAcademicYearId': active_year.id if active_year else '', 'activeAcademicPeriodId': active_period.id if active_period else '', 'canComplete': active_year is not None and active_period is not None, 'progress': school_setup_progress_payload(session, company_id)}
 
+@app.get('/api/school/report-context')
+def get_school_report_context(request: Request) -> dict:
+    if request.headers.get('x-owner-session'):
+        require_hq(request)
+        company_id = 1
+    else:
+        company_id = require_school_actor(request, permission='school_reports_view').company_id
+    with Session(engine) as session:
+        company = session.get(Company, company_id)
+        if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(409, 'School Management must be selected first')
+        profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+        years = session.scalars(select(AcademicYear).where(
+            AcademicYear.company_id == company_id,
+        ).order_by(AcademicYear.start_date.desc())).all()
+        return {
+            'profile': {
+                'schoolName': profile.school_name,
+                'logoRef': profile.logo_ref,
+                'address': profile.address,
+                'telephone': profile.telephone,
+                'email': profile.email,
+            } if profile else None,
+            'academicYears': [academic_year_payload(session, year) for year in years],
+        }
+
+
 @app.post('/api/school/academic-years')
 def create_academic_year(payload: AcademicYearPayload, request: Request) -> dict:
     return save_academic_year_record(payload, request)
@@ -1840,7 +2086,7 @@ def validate_school_record(resource: str, data: dict) -> None:
         'classes': ('name', 'educationalLevel'), 'subjects': ('name', 'code'),
         'students': ('studentNumber', 'firstName', 'lastName', 'className'),
         'admissions': ('applicantName', 'level', 'guardianName'),
-        'teachers': ('staffNumber', 'fullName'), 'fees': ('studentNumber', 'feeName', 'amount'),
+        'teachers': ('fullName',), 'fees': ('studentNumber', 'feeName', 'amount'),
         'attendance': ('date', 'studentNumber', 'status'),
         'examinations': ('title', 'className', 'subject', 'date'),
         'exam-results': ('examName', 'studentNumber', 'score'),
@@ -1898,6 +2144,226 @@ def validate_school_record(resource: str, data: dict) -> None:
         try: score = float(data['score'])
         except (TypeError, ValueError): raise HTTPException(422, 'Result score must be numeric') from None
         if not 0 <= score <= 100: raise HTTPException(422, 'Result score must be between 0 and 100')
+
+STAFF_ID_RANGE_SIZE = 100
+
+def _staff_number_from_value(value: str, year: int) -> int | None:
+    parts = value.strip().upper().split('-')
+    if len(parts) < 4 or parts[-3] != 'STF' or parts[-2] != str(year) or not parts[-1].isdigit():
+        return None
+    return int(parts[-1])
+
+def reserve_cloud_staff_id_range(cloud_url: str, company_id: int, year: int) -> tuple[int, int]:
+    import psycopg
+
+    company_key = str(company_id)
+    with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO staff_id_sequences (company_id, registration_year, next_number)
+                VALUES (%s, %s, 1)
+                ON CONFLICT (company_id, registration_year) DO NOTHING
+                """,
+                (company_key, year),
+            )
+            cursor.execute(
+                """
+                SELECT next_number FROM staff_id_sequences
+                WHERE company_id = %s AND registration_year = %s
+                FOR UPDATE
+                """,
+                (company_key, year),
+            )
+            start_number = int(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                SELECT record_key, data_json FROM school_records
+                WHERE company_id = %s AND resource = 'teachers'
+                """,
+                (company_key,),
+            )
+            used_numbers: set[int] = set()
+            for record_key, data_json in cursor.fetchall():
+                used = _staff_number_from_value(str(record_key or ''), year)
+                if used is not None:
+                    used_numbers.add(used)
+                try:
+                    data = json.loads(data_json or '{}')
+                except (TypeError, json.JSONDecodeError):
+                    data = {}
+                if isinstance(data, dict):
+                    used = _staff_number_from_value(str(data.get('staffNumber', '')), year)
+                    if used is not None:
+                        used_numbers.add(used)
+            while any(
+                number in used_numbers
+                for number in range(start_number, start_number + STAFF_ID_RANGE_SIZE)
+            ):
+                start_number += 1
+            end_number = start_number + STAFF_ID_RANGE_SIZE - 1
+            cursor.execute(
+                """
+                UPDATE staff_id_sequences SET next_number = %s
+                WHERE company_id = %s AND registration_year = %s
+                """,
+                (end_number + 1, company_key, year),
+            )
+            return start_number, end_number
+
+def _local_staff_id_in_use(session: Session, company_id: int, staff_id: str) -> bool:
+    records = session.scalars(select(SchoolRecord).where(
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'teachers',
+    )).all()
+    normalized_id = staff_id.upper()
+    for record in records:
+        if record.record_key.upper() == normalized_id:
+            return True
+        try:
+            data = json.loads(record.data_json or '{}')
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and str(data.get('staffNumber', '')).upper() == normalized_id:
+            return True
+    return False
+
+def _take_reserved_staff_id(
+    session: Session,
+    company_id: int,
+    year: int,
+    abbreviation: str,
+) -> str:
+    while True:
+        allocation = session.execute(text(
+            """
+            UPDATE staff_id_reservations
+               SET next_number = next_number + 1
+             WHERE id = (
+                 SELECT id FROM staff_id_reservations
+                  WHERE company_id = :company_id
+                    AND registration_year = :registration_year
+                    AND next_number <= end_number
+                  ORDER BY start_number
+                  LIMIT 1
+             )
+            RETURNING registration_year, next_number - 1
+            """
+        ), {'company_id': company_id, 'registration_year': year}).first()
+        if allocation is None:
+            return ''
+        number = int(allocation[1])
+        staff_id = f'{abbreviation}-STF-{year}-{number:04d}'
+        if not _local_staff_id_in_use(session, company_id, staff_id):
+            return staff_id
+
+def allocate_school_staff_id(
+    session: Session,
+    company_id: int,
+    abbreviation: str,
+    year: int,
+) -> tuple[str, str]:
+    staff_id = _take_reserved_staff_id(session, company_id, year, abbreviation)
+    if staff_id:
+        return staff_id, 'FINAL'
+
+    cloud_url = (
+        os.getenv('SYNC_BACKEND_URL', '').strip()
+        or os.getenv('DATABASE_URL', '').strip()
+        or os.getenv('CLOUD_DATABASE_URL', '').strip()
+    )
+    if cloud_url:
+        import psycopg
+
+        try:
+            start_number, end_number = reserve_cloud_staff_id_range(cloud_url, company_id, year)
+            session.add(StaffIdReservation(
+                id=str(uuid4()),
+                company_id=company_id,
+                registration_year=year,
+                start_number=start_number,
+                next_number=start_number,
+                end_number=end_number,
+            ))
+            session.flush()
+            staff_id = _take_reserved_staff_id(session, company_id, year, abbreviation)
+            if staff_id:
+                return staff_id, 'FINAL'
+        except (RuntimeError, psycopg.Error) as error:
+            print(f'[staff-id] cloud range reservation unavailable: {type(error).__name__}')
+
+    provisional_id = f'PROV-STF-{uuid4().hex.upper()}'
+    while _local_staff_id_in_use(session, company_id, provisional_id):
+        provisional_id = f'PROV-STF-{uuid4().hex.upper()}'
+    return provisional_id, 'PROVISIONAL'
+
+def finalize_provisional_staff_ids(session: Session, company_id: int) -> int:
+    profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+    abbreviation = (
+        profile.school_abbreviation
+        if profile and profile.school_abbreviation
+        else derive_school_abbreviation(profile.school_name if profile else '')
+    )
+    records = session.scalars(select(SchoolRecord).where(
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'teachers',
+    )).all()
+    finalized = 0
+    for record in records:
+        try:
+            data = json.loads(record.data_json or '{}')
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict) or data.get('staffIdStatus') != 'PROVISIONAL':
+            continue
+        pending = session.scalars(select(SyncOutboxModel).where(
+            SyncOutboxModel.company_id == company_id,
+            SyncOutboxModel.entity_id == record.id,
+            SyncOutboxModel.status == 'PENDING',
+        )).all()
+        if any(entry.conflict_status != 'NONE' for entry in pending):
+            continue
+        try:
+            year = int(data.get('staffIdYear'))
+        except (TypeError, ValueError):
+            year = datetime.fromisoformat(record.created_at.replace('Z', '+00:00')).year if record.created_at else datetime.now(timezone.utc).year
+        staff_abbreviation = str(data.get('staffIdAbbreviation') or abbreviation).upper()
+        staff_id, status = allocate_school_staff_id(
+            session, company_id, staff_abbreviation, year,
+        )
+        if status != 'FINAL':
+            continue
+        data['staffNumber'] = staff_id
+        data['staffIdStatus'] = 'FINAL'
+        data['staffIdYear'] = year
+        data['staffIdAbbreviation'] = staff_abbreviation
+        record.record_key = staff_id
+        record.data_json = json.dumps(data, ensure_ascii=False)
+        record.updated_at = now_iso()
+        linked_users = session.scalars(select(UserAccount).where(
+            UserAccount.company_id == company_id,
+            UserAccount.branch_id == '',
+            UserAccount.staff_record_id == record.id,
+        )).all()
+        for user in linked_users:
+            user.staff_id = staff_id
+        result = school_record_payload(record)
+        if pending:
+            for entry in pending:
+                entry.payload_json = json.dumps(result, ensure_ascii=False)
+        else:
+            enqueue_outbox(
+                session,
+                company_id=company_id,
+                branch_id='',
+                entity_type='school_teachers',
+                entity_id=record.id,
+                operation='UPSERT',
+                payload=result,
+                idempotency_key=f'school-record:{record.id}:{record.updated_at}',
+            )
+        finalized += 1
+    return finalized
 
 def school_record_payload(record: SchoolRecord) -> dict:
     try: data = json.loads(record.data_json)
@@ -2019,13 +2485,36 @@ def list_school_records(resource: str, request: Request, include_inactive: bool 
 def create_school_record(resource: str, payload: SchoolRecordPayload, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
     company_id, branch_id = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
+    if resource == 'fees':
+        raise HTTPException(405, 'Use the dedicated school fee assignment endpoint to manage fee records')
     validate_school_record(resource, payload.data)
-    now = now_iso(); key = school_record_key(resource, payload.data, payload.recordKey)
+    now = now_iso()
     with Session(engine) as session:
+        if resource == 'teachers' and session.get_bind().dialect.name == 'sqlite':
+            session.connection().exec_driver_sql('BEGIN IMMEDIATE')
         company = session.get(Company, company_id)
         if company is None or company.industry_profile != 'SCHOOL_MANAGEMENT': raise HTTPException(409, 'School Management must be selected first')
         require_completed_school_setup(session, company_id, resource)
-        data = apply_school_grade(session, company_id, payload.data) if resource == 'exam-results' else payload.data
+        data = dict(payload.data)
+        if resource == 'teachers':
+            profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
+            abbreviation = (
+                profile.school_abbreviation
+                if profile and profile.school_abbreviation
+                else derive_school_abbreviation(profile.school_name if profile else company.trading_name)
+            )
+            registration_year = datetime.now(timezone.utc).year
+            staff_id, staff_id_status = allocate_school_staff_id(
+                session, company_id, abbreviation, registration_year,
+            )
+            data['staffNumber'] = staff_id
+            data['staffIdStatus'] = staff_id_status
+            data['staffIdYear'] = registration_year
+            data['staffIdAbbreviation'] = abbreviation
+            key = staff_id
+        else:
+            key = school_record_key(resource, data, payload.recordKey)
+        data = apply_school_grade(session, company_id, data) if resource == 'exam-results' else data
         validate_school_record(resource, data)
         if resource == 'classes':
             profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
@@ -2047,6 +2536,8 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
 def update_school_record(resource: str, record_id: str, payload: SchoolRecordPayload, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
     company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][2])
+    if resource == 'fees':
+        raise HTTPException(405, 'Use the dedicated school fee assignment endpoint to manage fee records')
     validate_school_record(resource, payload.data); now = now_iso()
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
@@ -2054,7 +2545,20 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
         validate_school_record(resource, data)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
         if record is None: raise HTTPException(404, 'School record not found')
-        key = school_record_key(resource, data, payload.recordKey or record.record_key)
+        if resource == 'teachers':
+            try:
+                existing_data = json.loads(record.data_json or '{}')
+            except json.JSONDecodeError:
+                existing_data = {}
+            existing_data = existing_data if isinstance(existing_data, dict) else {}
+            data = dict(data)
+            data['staffNumber'] = str(existing_data.get('staffNumber') or record.record_key)
+            data['staffIdStatus'] = str(existing_data.get('staffIdStatus') or 'FINAL')
+            data['staffIdYear'] = existing_data.get('staffIdYear', '')
+            data['staffIdAbbreviation'] = existing_data.get('staffIdAbbreviation', '')
+            key = record.record_key
+        else:
+            key = school_record_key(resource, data, payload.recordKey or record.record_key)
         duplicate = session.scalar(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource, SchoolRecord.record_key.ilike(key), SchoolRecord.id != record.id))
         if duplicate is not None: raise HTTPException(409, 'Another record already uses this identifier')
         if resource == 'classes':
@@ -2073,6 +2577,8 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
 def deactivate_school_record(resource: str, record_id: str, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
     company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][3])
+    if resource == 'fees':
+        raise HTTPException(405, 'Fee assignments cannot be deleted; use the authorized financial correction workflow')
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
@@ -2133,18 +2639,33 @@ def run_school_sync(request: Request) -> dict:
     company_id = require_school_sync_access(request)
     cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
     with Session(engine) as session:
-        pending = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')).all()
         if not cloud_url:
+            pending = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')).all()
             return {'syncedCount': 0, 'pendingCount': len(pending), 'syncState': 'CLOUD_NOT_CONFIGURED', 'message': 'No central PostgreSQL sync endpoint is configured; local data remains saved.'}
-        school_types = {'school_profile','academic_year','academic_term','school_setup_progress','school_classes','school_subjects','school_grading','school_students','school_admissions','school_teachers','school_fees','school_attendance','school_examinations','school_exam_results','school_timetable','school_account_credentials','password_recovery_request','account_recovery_code','account_security_event'}
+        school_types = {
+            'school_profile', 'academic_year', 'academic_term', 'school_setup_progress',
+            'school_classes', 'school_subjects', 'school_grading', 'school_students',
+            'school_admissions', 'school_teachers', 'school_fees', 'school_attendance',
+            'school_examinations', 'school_exam_results', 'school_timetable',
+            'school_account_credentials', 'password_recovery_request',
+            'account_recovery_code', 'account_security_event',
+            'school_fee_assignment_key', 'school_fee_payment',
+            'school_fee_payment_reversal',
+        }
         try:
             pulled, conflicts = pull_school_cloud_changes(session, company_id, cloud_url)
+            finalized_staff_ids = finalize_provisional_staff_ids(session, company_id)
+            pending = session.scalars(select(SyncOutboxModel).where(
+                SyncOutboxModel.company_id == company_id,
+                SyncOutboxModel.branch_id == '',
+                SyncOutboxModel.status == 'PENDING',
+            )).all()
             school_entries = [entry for entry in pending if entry.entity_type in school_types and entry.conflict_status != 'REMOTE_NEWER']
             synced = sync_school_outbox_entries(session, school_entries, cloud_url) if school_entries else 0
             session.commit()
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
             state = 'CONFLICT' if conflicts else ('SYNCED' if remaining == 0 else ('PARTIAL' if synced or pulled else 'PENDING'))
-            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded and {pulled} cloud change(s) downloaded.'}
+            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'finalizedStaffIds': finalized_staff_ids, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded, {pulled} cloud change(s) downloaded and {finalized_staff_ids} provisional Staff ID(s) finalized.'}
         except Exception as exc:
             print(f'[school-sync] delivery failed: {type(exc).__name__}')
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
@@ -4564,9 +5085,9 @@ def validate_school_user_fields(
         raise HTTPException(422, 'Phone, staff ID, position or department exceeds the allowed length')
     return normalized_name, normalized_username, normalized_email
 
-def validate_school_staff_record(session: Session, company_id: int, staff_record_id: str, except_user_id: str = '') -> None:
+def validate_school_staff_record(session: Session, company_id: int, staff_record_id: str, except_user_id: str = '') -> SchoolRecord | None:
     if not staff_record_id:
-        return
+        return None
     if len(staff_record_id) > 36:
         raise HTTPException(422, 'Invalid staff record')
     record = session.scalar(select(SchoolRecord).where(
@@ -4585,6 +5106,7 @@ def validate_school_staff_record(session: Session, company_id: int, staff_record
     ))
     if linked_user is not None:
         raise HTTPException(409, 'This staff record is already linked to a user account')
+    return record
 
 def school_user_query(company_id: int):
     return select(UserAccount).where(
@@ -4986,7 +5508,14 @@ def create_school_user(payload: SchoolUserCreatePayload, request: Request) -> di
         role_permissions = school_role_permissions(session, company.id, payload.role)
         if actor_id != 'HQ_OWNER' and not set(role_permissions).issubset(actor_permissions):
             raise HTTPException(403, 'You cannot assign permissions you do not have')
-        validate_school_staff_record(session, company.id, payload.staffRecordId)
+        staff_record = validate_school_staff_record(session, company.id, payload.staffRecordId)
+        staff_id = ''
+        if staff_record is not None:
+            try:
+                staff_data = json.loads(staff_record.data_json or '{}')
+            except json.JSONDecodeError:
+                staff_data = {}
+            staff_id = str(staff_data.get('staffNumber') or staff_record.record_key)
         now = now_iso()
         user = UserAccount(
             id=str(uuid4()),
@@ -4999,7 +5528,7 @@ def create_school_user(payload: SchoolUserCreatePayload, request: Request) -> di
             password_hash=hash_password(payload.password),
             phone=payload.phone.strip(),
             staff_record_id=payload.staffRecordId,
-            staff_id=payload.staffId.strip(),
+            staff_id=staff_id,
             position=payload.position.strip(),
             department=payload.department.strip(),
             active=payload.active,
@@ -5051,7 +5580,6 @@ def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: 
             payload.email,
             payload.phone,
             payload.staffRecordId,
-            payload.staffId,
             payload.position,
             payload.department,
         ))
@@ -5060,23 +5588,31 @@ def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: 
         email = payload.email if payload.email is not None else user.email
         phone = payload.phone if payload.phone is not None else user.phone
         role = payload.role if payload.role is not None else user.role
-        staff_id = payload.staffId if payload.staffId is not None else user.staff_id
+        staff_id = user.staff_id
         position = payload.position if payload.position is not None else user.position
         department = payload.department if payload.department is not None else user.department
         normalized_name, _, normalized_email = validate_school_user_fields(
             full_name, username, email, phone, role, staff_id, position, department,
         )
         if payload.staffRecordId is not None:
-            validate_school_staff_record(session, company.id, payload.staffRecordId, user.id)
+            staff_record = validate_school_staff_record(
+                session, company.id, payload.staffRecordId, user.id,
+            )
             user.staff_record_id = payload.staffRecordId
+            if staff_record is None:
+                user.staff_id = ''
+            else:
+                try:
+                    staff_data = json.loads(staff_record.data_json or '{}')
+                except json.JSONDecodeError:
+                    staff_data = {}
+                user.staff_id = str(staff_data.get('staffNumber') or staff_record.record_key)
         if payload.fullName is not None:
             user.full_name = normalized_name
         if payload.email is not None:
             user.email = normalized_email
         if payload.phone is not None:
             user.phone = payload.phone.strip()
-        if payload.staffId is not None:
-            user.staff_id = payload.staffId.strip()
         if payload.position is not None:
             user.position = payload.position.strip()
         if payload.department is not None:
@@ -5728,6 +6264,11 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
         'academic_year': 3,
         'academic_term': 4,
         'school_setup_progress': 5,
+        'school_students': 6,
+        'school_fees': 7,
+        'school_fee_assignment_key': 8,
+        'school_fee_payment': 9,
+        'school_fee_payment_reversal': 10,
     }
     entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
     with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
@@ -5880,14 +6421,16 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     cursor.execute(
                         """
                         INSERT INTO school_profiles
-                          (id, company_id, school_name, school_type, school_levels_json,
+                          (id, company_id, school_name, school_abbreviation, school_type, school_levels_json,
                            registration_number, motto, country, region, district, address,
                            telephone, email, logo_ref, setup_status, created_at, updated_at,
                            record_version, sync_status, origin_device_id)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
                         ON CONFLICT (company_id) DO UPDATE SET
-                          school_name = EXCLUDED.school_name, school_type = EXCLUDED.school_type,
+                          school_name = EXCLUDED.school_name,
+                          school_abbreviation = EXCLUDED.school_abbreviation,
+                          school_type = EXCLUDED.school_type,
                           school_levels_json = EXCLUDED.school_levels_json,
                           registration_number = EXCLUDED.registration_number, motto = EXCLUDED.motto,
                           country = EXCLUDED.country, region = EXCLUDED.region, district = EXCLUDED.district,
@@ -5896,7 +6439,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                           setup_status = EXCLUDED.setup_status, updated_at = CURRENT_TIMESTAMP,
                           record_version = school_profiles.record_version + 1, sync_status = 'SYNCED'
                         """,
-                        (entry.entity_id, str(entry.company_id), payload.get('schoolName', ''), payload.get('schoolType', ''), json.dumps(payload.get('schoolLevels', [])), payload.get('registrationNumber', ''), payload.get('motto', ''), payload.get('country', ''), payload.get('region', ''), payload.get('district', ''), payload.get('address', ''), payload.get('telephone', ''), payload.get('email', ''), payload.get('logoRef', ''), payload.get('setupStatus', 'IN_PROGRESS')),
+                        (entry.entity_id, str(entry.company_id), payload.get('schoolName', ''), payload.get('schoolAbbreviation', ''), payload.get('schoolType', ''), json.dumps(payload.get('schoolLevels', [])), payload.get('registrationNumber', ''), payload.get('motto', ''), payload.get('country', ''), payload.get('region', ''), payload.get('district', ''), payload.get('address', ''), payload.get('telephone', ''), payload.get('email', ''), payload.get('logoRef', ''), payload.get('setupStatus', 'IN_PROGRESS')),
                     )
                 elif entry.entity_type == 'school_setup_progress':
                     cursor.execute(
@@ -5948,12 +6491,156 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         """,
                         (entry.entity_id, str(entry.company_id), payload.get('academicYearId', ''), payload.get('name', ''), payload.get('startDate', ''), payload.get('endDate', ''), int(payload.get('sortOrder', 0)), bool(payload.get('active', True)), bool(payload.get('isCurrent', False))),
                     )
+                elif entry.entity_type == 'school_fee_assignment_key':
+                    cursor.execute(
+                        """SELECT fee_record_id FROM school_fee_assignment_keys
+                           WHERE company_id=%s AND assignment_key=%s""",
+                        (str(entry.company_id), payload['assignmentKey']),
+                    )
+                    existing_assignment = cursor.fetchone()
+                    if (
+                        existing_assignment is not None
+                        and existing_assignment[0] != payload['feeRecordId']
+                    ):
+                        entry.conflict_status = 'DUPLICATE_FEE_ASSIGNMENT'
+                        continue
+                    cursor.execute(
+                        """INSERT INTO school_fee_assignment_keys
+                           (id, company_id, fee_record_id, assignment_key)
+                           VALUES (%s, %s, %s, %s)
+                           ON CONFLICT (company_id, fee_record_id)
+                           DO UPDATE SET assignment_key=EXCLUDED.assignment_key""",
+                        (
+                            payload['id'], str(entry.company_id),
+                            payload['feeRecordId'], payload['assignmentKey'],
+                        ),
+                    )
+                    cursor.execute(
+                        """SELECT assignment_key FROM school_fee_assignment_keys
+                           WHERE company_id=%s AND fee_record_id=%s""",
+                        (str(entry.company_id), payload['feeRecordId']),
+                    )
+                    saved_assignment = cursor.fetchone()
+                    if (
+                        saved_assignment is None
+                        or saved_assignment[0] != payload['assignmentKey']
+                    ):
+                        entry.conflict_status = 'DUPLICATE_FEE_ASSIGNMENT'
+                        continue
+                elif entry.entity_type == 'school_fee_payment':
+                    payment = payload['payment']
+                    cursor.execute(
+                        """INSERT INTO school_fee_payments
+                           (id, company_id, student_id, academic_year_id, term_id,
+                            receipt_number, amount_pesewas, method, transaction_reference,
+                            notes, cashier_id, cashier_name, installation_id,
+                            idempotency_key, payload_fingerprint, status, snapshot_json, created_at)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::json, %s)
+                           ON CONFLICT (id) DO NOTHING""",
+                        (
+                            payment['id'], str(entry.company_id), payment['studentId'],
+                            payment['snapshot'].get('academicYearId', ''),
+                            payment['snapshot'].get('termId', ''),
+                            payment['receiptNumber'], int(payment['amountPesewas']),
+                            payment['method'], payment.get('transactionReference', ''),
+                            payment.get('notes', ''),
+                            payment['cashierId'], payment['cashierName'],
+                            payment['snapshot'].get('installationId', ''),
+                            payment.get('idempotencyKey', payment['id']),
+                            payment.get('payloadFingerprint', ''),
+                            payment['status'].upper(),
+                            json.dumps(payment['snapshot'], ensure_ascii=False),
+                            payment['createdAt'],
+                        ),
+                    )
+                    cursor.execute(
+                        """SELECT company_id, student_id, receipt_number, amount_pesewas,
+                                  method, idempotency_key, payload_fingerprint
+                           FROM school_fee_payments WHERE id=%s""",
+                        (payment['id'],),
+                    )
+                    saved_payment = cursor.fetchone()
+                    expected_payment = (
+                        str(entry.company_id), payment['studentId'], payment['receiptNumber'],
+                        int(payment['amountPesewas']), payment['method'],
+                        payment.get('idempotencyKey', payment['id']),
+                        payment.get('payloadFingerprint', ''),
+                    )
+                    if saved_payment != expected_payment:
+                        entry.conflict_status = 'PAYMENT_IDENTITY_CONFLICT'
+                        continue
+                    for allocation in payload.get('allocations', []):
+                        cursor.execute(
+                            """INSERT INTO school_fee_payment_allocations
+                               (id, company_id, payment_id, fee_record_id, amount_pesewas, created_at)
+                               VALUES (%s, %s, %s, %s, %s, %s)
+                               ON CONFLICT (payment_id, fee_record_id) DO NOTHING""",
+                            (
+                                allocation['id'], str(entry.company_id), payment['id'],
+                                allocation['feeRecordId'], int(allocation['amountPesewas']),
+                                payment['createdAt'],
+                            ),
+                        )
+                        cursor.execute(
+                            """SELECT amount_pesewas FROM school_fee_payment_allocations
+                               WHERE payment_id=%s AND fee_record_id=%s""",
+                            (payment['id'], allocation['feeRecordId']),
+                        )
+                        saved_allocation = cursor.fetchone()
+                        if saved_allocation is None or int(saved_allocation[0]) != int(allocation['amountPesewas']):
+                            entry.conflict_status = 'PAYMENT_ALLOCATION_CONFLICT'
+                            break
+                    if entry.conflict_status != 'NONE':
+                        continue
+                elif entry.entity_type == 'school_fee_payment_reversal':
+                    cursor.execute(
+                        """INSERT INTO school_fee_payment_reversals
+                           (id, company_id, payment_id, reason, reversed_by, reversed_by_name, created_at)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s)
+                           ON CONFLICT (payment_id) DO NOTHING""",
+                        (
+                            payload['id'], str(entry.company_id), payload['paymentId'],
+                            payload['reason'], payload['reversedBy'],
+                            payload['reversedByName'], payload['createdAt'],
+                        ),
+                    )
+                    cursor.execute(
+                        """SELECT id, reason, reversed_by, created_at
+                           FROM school_fee_payment_reversals WHERE payment_id=%s""",
+                        (payload['paymentId'],),
+                    )
+                    saved_reversal = cursor.fetchone()
+                    expected_reversal = (
+                        payload['id'], payload['reason'], payload['reversedBy'],
+                        payload['createdAt'],
+                    )
+                    if saved_reversal != expected_reversal:
+                        entry.conflict_status = 'PAYMENT_REVERSAL_CONFLICT'
+                        continue
+                    cursor.execute(
+                        """UPDATE school_fee_payments SET status='REVERSED'
+                           WHERE id=%s AND company_id=%s AND status='COMPLETED'""",
+                        (payload['paymentId'], str(entry.company_id)),
+                    )
                 elif entry.entity_type.startswith('school_'):
                     record = payload if payload.get('resource') else {}
                     resource = str(record.get('resource') or entry.entity_type.removeprefix('school_').replace('_', '-'))
                     record_key = str(record.get('recordKey', entry.entity_id))
                     data_json = json.dumps(record.get('data', {}), ensure_ascii=False)
                     active = bool(record.get('active', True))
+                    if resource == 'teachers':
+                        cursor.execute(
+                            """
+                            SELECT id FROM school_records
+                            WHERE company_id = %s AND resource = %s
+                              AND upper(record_key) = upper(%s) AND id <> %s
+                            LIMIT 1
+                            """,
+                            (str(entry.company_id), resource, record_key, entry.entity_id),
+                        )
+                        if cursor.fetchone() is not None:
+                            entry.conflict_status = 'DUPLICATE_STAFF_ID'
+                            continue
                     cursor.execute(
                         """
                         UPDATE school_records SET resource = %s, record_key = %s, data_json = %s,
@@ -5966,21 +6653,47 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     if cursor.rowcount:
                         entry.status = 'SYNCED'; entry.processed_at = now_iso(); synced += 1
                         continue
-                    cursor.execute(
-                        """
-                        INSERT INTO school_records
-                          (id, company_id, resource, record_key, data_json, active, created_at,
-                           updated_at, record_version, sync_status, origin_device_id)
-                        VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
-                                1, 'SYNCED', 'local-device')
-                        ON CONFLICT (company_id, resource, record_key) DO UPDATE SET
-                          data_json = EXCLUDED.data_json, active = EXCLUDED.active,
-                          updated_at = CURRENT_TIMESTAMP,
-                          record_version = school_records.record_version + 1,
-                          sync_status = 'SYNCED'
-                        """,
-                        (entry.entity_id, str(entry.company_id), resource, record_key, data_json, active),
-                    )
+                    if resource == 'teachers':
+                        cursor.execute(
+                            """
+                            INSERT INTO school_records
+                              (id, company_id, resource, record_key, data_json, active, created_at,
+                               updated_at, record_version, sync_status, origin_device_id)
+                            VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                                    1, 'SYNCED', 'local-device')
+                            ON CONFLICT (company_id, resource, record_key) DO NOTHING
+                            """,
+                            (entry.entity_id, str(entry.company_id), resource, record_key, data_json, active),
+                        )
+                        cursor.execute(
+                            """
+                            SELECT id FROM school_records
+                            WHERE company_id = %s AND resource = %s
+                              AND upper(record_key) = upper(%s)
+                            LIMIT 1
+                            """,
+                            (str(entry.company_id), resource, record_key),
+                        )
+                        existing = cursor.fetchone()
+                        if existing is None or existing[0] != entry.entity_id:
+                            entry.conflict_status = 'DUPLICATE_STAFF_ID'
+                            continue
+                    else:
+                        cursor.execute(
+                            """
+                            INSERT INTO school_records
+                              (id, company_id, resource, record_key, data_json, active, created_at,
+                               updated_at, record_version, sync_status, origin_device_id)
+                            VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                                    1, 'SYNCED', 'local-device')
+                            ON CONFLICT (company_id, resource, record_key) DO UPDATE SET
+                              data_json = EXCLUDED.data_json, active = EXCLUDED.active,
+                              updated_at = CURRENT_TIMESTAMP,
+                              record_version = school_records.record_version + 1,
+                              sync_status = 'SYNCED'
+                            """,
+                            (entry.entity_id, str(entry.company_id), resource, record_key, data_json, active),
+                        )
                 else:
                     continue
                 entry.status = 'SYNCED'
@@ -6016,18 +6729,18 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
     company_key = str(company_id)
     with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
-            cursor.execute('SELECT id, school_name, school_type, school_levels_json, registration_number, motto, country, region, district, address, telephone, email, logo_ref, setup_status, created_at, updated_at FROM school_profiles WHERE company_id=%s', (company_key,))
+            cursor.execute('SELECT id, school_name, school_abbreviation, school_type, school_levels_json, registration_number, motto, country, region, district, address, telephone, email, logo_ref, setup_status, created_at, updated_at FROM school_profiles WHERE company_id=%s', (company_key,))
             for row in cursor.fetchall():
                 local = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
-                if local is not None and not remote_is_newer(row[15], local.updated_at): continue
+                if local is not None and not remote_is_newer(row[16], local.updated_at): continue
                 pending = pending_edit(local.id if local else row[0])
                 if pending:
                     pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
                 if local is None:
-                    local = SchoolProfile(id=row[0], company_id=company_id, created_at=cloud_iso(row[14])); session.add(local)
-                (local.school_name, local.school_type, local.school_levels_json, local.registration_number,
+                    local = SchoolProfile(id=row[0], company_id=company_id, created_at=cloud_iso(row[15])); session.add(local)
+                (local.school_name, local.school_abbreviation, local.school_type, local.school_levels_json, local.registration_number,
                  local.motto, local.country, local.region, local.district, local.address, local.telephone,
-                 local.email, local.logo_ref, local.setup_status, local.updated_at) = (*row[1:14], cloud_iso(row[15]))
+                 local.email, local.logo_ref, local.setup_status, local.updated_at) = (*row[1:15], cloud_iso(row[16]))
                 company = session.get(Company, company_id)
                 if company:
                     company.registered_name = local.school_name; company.trading_name = local.school_name
@@ -6080,6 +6793,177 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
                 if local is None: local = SchoolRecord(id=row[0], company_id=company_id, created_at=cloud_iso(row[5])); session.add(local)
                 local.resource = row[1]; local.record_key = row[2]; local.data_json = row[3]
                 local.active = row[4]; local.updated_at = cloud_iso(row[6]); pulled += 1
+
+            cursor.execute(
+                """SELECT id, student_id, academic_year_id, term_id, receipt_number,
+                          amount_pesewas, method, transaction_reference, notes, cashier_id,
+                          cashier_name, installation_id, idempotency_key, payload_fingerprint,
+                          status, snapshot_json, created_at
+                   FROM school_fee_payments WHERE company_id=%s ORDER BY created_at""",
+                (company_key,),
+            )
+            for row in cursor.fetchall():
+                local = session.get(SchoolFeePayment, row[0])
+                if local is None:
+                    pending = pending_edit(row[0])
+                    if pending:
+                        pending.conflict_status = 'REMOTE_PAYMENT_ID_COLLISION'
+                        conflicts += 1
+                        continue
+                    local = SchoolFeePayment(
+                        id=row[0],
+                        company_id=company_id,
+                        student_id=row[1],
+                        academic_year_id=row[2],
+                        term_id=row[3],
+                        receipt_number=row[4],
+                        amount_pesewas=int(row[5]),
+                        method=row[6],
+                        transaction_reference=row[7] or '',
+                        notes=row[8] or '',
+                        cashier_id=row[9],
+                        cashier_name=row[10],
+                        installation_id=row[11],
+                        idempotency_key=row[12],
+                        payload_fingerprint=row[13],
+                        status=row[14],
+                        snapshot_json=json.dumps(row[15] or {}, ensure_ascii=False),
+                        created_at=cloud_iso(row[16]),
+                    )
+                    session.add(local)
+                    pulled += 1
+                    continue
+                immutable_local = (
+                    local.company_id, local.student_id, local.academic_year_id,
+                    local.term_id, local.receipt_number, local.amount_pesewas,
+                    local.method, local.idempotency_key, local.payload_fingerprint,
+                )
+                immutable_remote = (
+                    company_id, row[1], row[2], row[3], row[4], int(row[5]),
+                    row[6], row[12], row[13],
+                )
+                if immutable_local != immutable_remote:
+                    conflicts += 1
+                    pending = pending_edit(local.id)
+                    if pending:
+                        pending.conflict_status = 'REMOTE_PAYMENT_CONFLICT'
+                    continue
+                if row[14] == 'REVERSED' and local.status != 'REVERSED':
+                    pending = pending_edit(local.id)
+                    if pending:
+                        pending.conflict_status = 'REMOTE_PAYMENT_REVERSAL'
+                        conflicts += 1
+                    else:
+                        local.status = 'REVERSED'
+                        pulled += 1
+
+            cursor.execute(
+                """SELECT id, payment_id, fee_record_id, amount_pesewas, created_at
+                   FROM school_fee_payment_allocations WHERE company_id=%s""",
+                (company_key,),
+            )
+            for row in cursor.fetchall():
+                local = session.get(SchoolFeePaymentAllocation, row[0])
+                if local is None:
+                    existing = session.scalar(select(SchoolFeePaymentAllocation).where(
+                        SchoolFeePaymentAllocation.payment_id == row[1],
+                        SchoolFeePaymentAllocation.fee_record_id == row[2],
+                    ))
+                    if existing:
+                        if existing.amount_pesewas != int(row[3]):
+                            conflicts += 1
+                        continue
+                    session.add(SchoolFeePaymentAllocation(
+                        id=row[0],
+                        company_id=company_id,
+                        payment_id=row[1],
+                        fee_record_id=row[2],
+                        amount_pesewas=int(row[3]),
+                        created_at=cloud_iso(row[4]),
+                    ))
+                    pulled += 1
+
+            cursor.execute(
+                """SELECT id, payment_id, reason, reversed_by, reversed_by_name, created_at
+                   FROM school_fee_payment_reversals WHERE company_id=%s""",
+                (company_key,),
+            )
+            for row in cursor.fetchall():
+                local = session.get(SchoolFeePaymentReversal, row[0])
+                if local is None:
+                    existing = session.scalar(select(SchoolFeePaymentReversal).where(
+                        SchoolFeePaymentReversal.payment_id == row[1],
+                    ))
+                    if existing:
+                        if (
+                            existing.reason != row[2]
+                            or existing.reversed_by != row[3]
+                        ):
+                            conflicts += 1
+                        continue
+                    session.add(SchoolFeePaymentReversal(
+                        id=row[0],
+                        company_id=company_id,
+                        payment_id=row[1],
+                        reason=row[2],
+                        reversed_by=row[3],
+                        reversed_by_name=row[4],
+                        created_at=cloud_iso(row[5]),
+                    ))
+                    local_payment = session.get(SchoolFeePayment, row[1])
+                    if local_payment:
+                        local_payment.status = 'REVERSED'
+                    pulled += 1
+
+            cursor.execute(
+                """SELECT id, fee_record_id, amount_pesewas, created_at
+                   FROM school_fee_legacy_balances WHERE company_id=%s""",
+                (company_key,),
+            )
+            for row in cursor.fetchall():
+                local = session.scalar(select(SchoolFeeLegacyBalance).where(
+                    SchoolFeeLegacyBalance.company_id == company_id,
+                    SchoolFeeLegacyBalance.fee_record_id == row[1],
+                ))
+                if local is None:
+                    session.add(SchoolFeeLegacyBalance(
+                        id=row[0],
+                        company_id=company_id,
+                        fee_record_id=row[1],
+                        amount_pesewas=int(row[2]),
+                        created_at=cloud_iso(row[3]),
+                    ))
+                    pulled += 1
+                elif local.amount_pesewas != int(row[2]):
+                    conflicts += 1
+
+            cursor.execute(
+                """SELECT id, fee_record_id, assignment_key
+                   FROM school_fee_assignment_keys WHERE company_id=%s""",
+                (company_key,),
+            )
+            for row in cursor.fetchall():
+                local = session.scalar(select(SchoolFeeAssignmentKey).where(
+                    SchoolFeeAssignmentKey.company_id == company_id,
+                    SchoolFeeAssignmentKey.fee_record_id == row[1],
+                ))
+                if local is None:
+                    duplicate = session.scalar(select(SchoolFeeAssignmentKey.id).where(
+                        SchoolFeeAssignmentKey.company_id == company_id,
+                        SchoolFeeAssignmentKey.assignment_key == row[2],
+                    ))
+                    if duplicate:
+                        conflicts += 1
+                        continue
+                    session.add(SchoolFeeAssignmentKey(
+                        id=row[0],
+                        company_id=company_id,
+                        fee_record_id=row[1],
+                        assignment_key=row[2],
+                    ))
+                    pulled += 1
+                elif local.assignment_key != row[2]:
+                    conflicts += 1
     session.commit()
     return pulled, conflicts
 
@@ -6747,3 +7631,27 @@ def complete_recovery_password(
     return {'message': 'Password updated. Sign in with your new password.'}
 
 
+
+def require_school_billing_owner(request: Request) -> None:
+    require_hq(request)
+    with Session(engine) as session:
+        if current_industry_profile(session, 1) != 'SCHOOL_MANAGEMENT':
+            raise HTTPException(403, 'School billing requires an active School Management workspace')
+    configured_database = os.getenv('YENKASA_BILLING_WORKSPACE_DATABASE')
+    database = engine.url.database
+    if (
+        not configured_database or not database or database == ':memory:'
+        or Path(configured_database).resolve() != Path(database).resolve()
+    ):
+        raise HTTPException(503, 'Billing has not been connected to this school workspace')
+
+
+app.include_router(school_billing_router(require_school_billing_owner))
+
+from app.school_fees import router as school_fees_router
+
+app.include_router(school_fees_router)
+
+from app.school_dashboard import router as school_dashboard_router
+
+app.include_router(school_dashboard_router)

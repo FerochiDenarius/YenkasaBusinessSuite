@@ -1291,7 +1291,7 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
         'email': 'teacher@example.test',
         'phone': '+233200000001',
         'role': 'TEACHER',
-        'staffId': 'ST-001',
+        'staffId': 'CLIENT-SUPPLIED-STAFF-ID',
         'position': 'Class Teacher',
         'department': 'Teaching',
         'password': 'TeacherPass123',
@@ -1305,6 +1305,7 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
     assert account['branchId'] == ''
     assert account['username'] == 'validation.teacher'
     assert account['role'] == 'TEACHER'
+    assert account['staffId'] == ''
     assert 'password' not in account and 'passwordHash' not in account
     assert 'TeacherPass123' not in created.text
 
@@ -1320,7 +1321,7 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
     assert [row['id'] for row in listing.json()] == [account['id']]
     individual = client.get(f"/api/school/users/{account['id']}", headers=owner)
     assert individual.status_code == 200
-    assert individual.json()['staffId'] == 'ST-001'
+    assert individual.json()['staffId'] == ''
 
     login = client.post('/api/school/auth/login', json={
         'username': 'validation.teacher',
@@ -1436,6 +1437,7 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
         **payload, 'username': 'linked.teacher', 'staffRecordId': staff_record_id,
     })
     assert linked.status_code == 200, linked.text
+    assert linked.json()['staffId'] == 'ST-002'
     duplicate_link = client.post('/api/school/users', headers=owner, json={
         **payload, 'username': 'another.teacher', 'staffRecordId': staff_record_id,
     })

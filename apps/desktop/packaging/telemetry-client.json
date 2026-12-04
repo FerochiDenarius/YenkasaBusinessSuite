@@ -1,4 +1,4 @@
 {
-  "apiUrl": "",
+  "apiUrl": "https://zzbdrzxyrwywrbmqietk.supabase.co/functions/v1/registration-api",
   "enrollmentToken": ""
 }

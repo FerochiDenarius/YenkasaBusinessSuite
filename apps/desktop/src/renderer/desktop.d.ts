@@ -3,12 +3,21 @@ export {};
 import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
 import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 
+import type { UpdateState } from '../update-types';
+
 declare global {
   interface Window {
     desktopBridge?: {
+      updates: {
+        state: () => Promise<UpdateState | null>;
+        retry: () => Promise<void>;
+        install: () => Promise<void>;
+        subscribe: (callback: (state: UpdateState) => void) => () => void;
+      };
       platform: string;
       architecture: string;
       version: string;
+      bundledSchool?: boolean;
       apiBaseUrl: string;
       workspace: {
         current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean } | null>;

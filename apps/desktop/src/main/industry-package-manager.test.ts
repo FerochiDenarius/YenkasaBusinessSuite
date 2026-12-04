@@ -83,6 +83,14 @@ describe('IndustryPackageManager', () => {
     expect(await readFile(installed.entryPoint, 'utf8')).toContain('Yenkasa School Management');
     expect((await manager.installedPackages()).map((item) => item.industryId)).toEqual(['SCHOOL_MANAGEMENT']);
 
+    const bundledManager = new IndustryPackageManager({
+      rootPath: join(root, 'user-data'), platform: 'darwin', architecture: 'x64', coreVersion: '1.0.0',
+      schoolBaseline: '0.1.3', releaseApiUrl: releasesUrl, trustedKeys: { test: createKeyPublicPem() },
+      allowedDownloadHosts: new Set(['127.0.0.1']), onProgress: () => undefined,
+    });
+    expect(await bundledManager.installedPackages()).toEqual([]);
+    expect(await bundledManager.availablePackages()).toEqual([]);
+
     const updateArchive = await makePackage(root, 0, '0.2.0');
     const updateBytes = await readFile(updateArchive);
     registry = { schemaVersion: 1, generatedAt: new Date().toISOString(), releaseTag: 'industry-packages-test', packages: [signManifestForUrl(updateBytes, `http://127.0.0.1:${port}/package.tar.gz`, '0.2.0')] };
@@ -90,6 +98,7 @@ describe('IndustryPackageManager', () => {
     await manager.beginDownload('SCHOOL_MANAGEMENT');
     const update = await manager.installDownloadedPackage('SCHOOL_MANAGEMENT', () => undefined);
     expect(update.version).toBe('0.2.0');
+    expect((await bundledManager.installedPackages())[0]?.version).toBe('0.2.0');
     expect((await manager.rollbackInstalledPackage('SCHOOL_MANAGEMENT')).version).toBe('0.1.0');
 
     const largeArchive = await makePackage(root, 6 * 1024 * 1024);

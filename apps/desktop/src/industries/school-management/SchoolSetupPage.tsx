@@ -12,7 +12,7 @@ type Errors = Partial<Record<keyof ProfileDraft | 'schoolLevels', string>>;
 type PeriodDraft = AcademicYearDraft['periods'][number];
 
 const emptyDraft: ProfileDraft = {
-  schoolName: '', schoolType: '', schoolLevels: [], registrationNumber: '', motto: '', country: 'Ghana',
+  schoolName: '', schoolAbbreviation: '', schoolType: '', schoolLevels: [], registrationNumber: '', motto: '', country: 'Ghana',
   region: '', district: '', address: '', telephone: '', email: '', logoRef: '',
 };
 const emptyYear: AcademicYearDraft = { name: '', startDate: '', endDate: '', periodType: 'TERMS', isActive: false, periods: [] };
@@ -89,6 +89,7 @@ export function SchoolSetupPage({ session, ownerRequired, onOwnerCreated, onCanc
   const validateProfile = (): Errors => {
     const next: Errors = {};
     if (!draft.schoolName.trim()) next.schoolName = 'Enter the school name.';
+    if (!/^[A-Z0-9]{2,12}$/.test(draft.schoolAbbreviation.trim().toUpperCase())) next.schoolAbbreviation = 'Enter a 2–12 character abbreviation using letters or numbers.';
     if (!draft.schoolType) next.schoolType = 'Choose the school type.';
     if (!draft.schoolLevels.length) next.schoolLevels = 'Select at least one educational level.';
     if (!draft.country) next.country = 'Choose the country.';
@@ -254,6 +255,7 @@ export function SchoolSetupPage({ session, ownerRequired, onOwnerCreated, onCanc
               <div className="school-card-heading"><div className="school-card-icon"><Settings size={23} /></div><div><h2>School Profile</h2><p>Enter the basic information about your school.</p></div></div>
               <div className="school-profile-form"><div className="school-profile-fields">
                 <SchoolField label="School Name" required value={draft.schoolName} error={errors.schoolName} onChange={(value) => update('schoolName', value)} />
+                <SchoolField label="School Abbreviation" required value={draft.schoolAbbreviation} error={errors.schoolAbbreviation} onChange={(value) => update('schoolAbbreviation', value.toUpperCase())} />
                 <SchoolSelect label="School Type" required value={draft.schoolType} error={errors.schoolType} options={schoolTypes.map(([value, label]) => [value, label])} onChange={(value) => update('schoolType', value)} />
                 <fieldset className={errors.schoolLevels ? 'school-levels invalid' : 'school-levels'}><legend>School Level(s) <em>*</em></legend><div className="school-level-options">{schoolLevels.map(([value, label]) => <label key={value}><input type="checkbox" checked={draft.schoolLevels.includes(value)} onChange={() => toggleLevel(value)} /> <span>{label}</span></label>)}</div>{errors.schoolLevels && <small className="school-field-error">{errors.schoolLevels}</small>}</fieldset>
                 <SchoolField label="Registration Number" value={draft.registrationNumber} onChange={(value) => update('registrationNumber', value)} />
@@ -273,7 +275,7 @@ export function SchoolSetupPage({ session, ownerRequired, onOwnerCreated, onCanc
 
 function formatDate(value: string) { if (!value) return '—'; return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`)); }
 function yearToDraft(year: AcademicYear): AcademicYearDraft { return { name: year.name, startDate: year.startDate, endDate: year.endDate, periodType: year.periodType, isActive: year.isActive, periods: year.periods.filter((period) => period.active !== false).map((period) => ({ id: period.id, name: period.name, startDate: period.startDate, endDate: period.endDate, isCurrent: period.isCurrent })) }; }
-function profileToDraft(profile: SchoolProfile): ProfileDraft { return { schoolName: profile.schoolName, schoolType: profile.schoolType, schoolLevels: profile.schoolLevels, registrationNumber: profile.registrationNumber, motto: profile.motto, country: profile.country, region: profile.region, district: profile.district, address: profile.address, telephone: profile.telephone, email: profile.email, logoRef: profile.logoRef }; }
+function profileToDraft(profile: SchoolProfile): ProfileDraft { return { schoolName: profile.schoolName, schoolAbbreviation: profile.schoolAbbreviation, schoolType: profile.schoolType, schoolLevels: profile.schoolLevels, registrationNumber: profile.registrationNumber, motto: profile.motto, country: profile.country, region: profile.region, district: profile.district, address: profile.address, telephone: profile.telephone, email: profile.email, logoRef: profile.logoRef }; }
 function HorizontalScrollArea({ className, label, children }: { className: string; label: string; children: ReactNode }) {
   const viewport = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ max: 0, position: 0 });

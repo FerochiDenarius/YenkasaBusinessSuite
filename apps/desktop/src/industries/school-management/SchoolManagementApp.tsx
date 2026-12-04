@@ -21,8 +21,13 @@ import {
 } from 'lucide-react';
 import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import { SchoolSetupPage } from './SchoolSetupPage';
+import { SchoolReportsPage } from './SchoolReportsPage';
 import { SchoolResourcePage } from './SchoolResourcePage';
+import { SchoolFeesPage } from './SchoolFeesPage';
+import { SchoolDashboardPage } from './SchoolDashboardPage';
 import { SchoolFeedbackPage } from './SchoolFeedbackPage';
+import { SchoolSubscriptionPaymentPage } from './SchoolSubscriptionPaymentPage';
+import { SchoolSubscriptionPage, type SchoolPlan } from './SchoolSubscriptionPage';
 import { AdmissionPage } from './AdmissionPage';
 import { StudentsPage } from './StudentsPage';
 import { SchoolSyncPage } from './SchoolSyncPage';
@@ -62,6 +67,7 @@ const adminNavigation = [
   { label: 'Settings', icon: Settings },
   { label: 'Cloud Sync', icon: RefreshCw },
   { label: 'Feedback & Support', icon: MessageSquare },
+  { label: 'Subscription', icon: CreditCard },
 ];
 
 export function SchoolManagementApp() {
@@ -86,7 +92,12 @@ function SchoolManagementShell() {
     retryRestore,
     clearError,
   } = useSchoolAuth();
+  const [selectedPlan, selectPlan] = useState<SchoolPlan | null>(null);
   const [active, setActive] = useState('School Login');
+  const [examinationInitialTab, setExaminationInitialTab] = useState<'exams' | 'results'>('exams');
+  useEffect(() => {
+    if (active !== 'Subscription') selectPlan(null);
+  }, [active]);
   const [ownerRequired, setOwnerRequired] = useState(false);
   const [networkOnline, setNetworkOnline] = useState(navigator.onLine);
   const [syncStatus, setSyncStatus] = useState<SchoolSyncStatus | null>(null);
@@ -188,6 +199,7 @@ function SchoolManagementShell() {
         if (!cancelled) {
           setSyncStatus(result);
           setSyncMessage(result.message ?? result.syncState);
+          window.dispatchEvent(new Event('school:sync-complete'));
         }
       } catch (reason) {
         if (!cancelled)
@@ -261,6 +273,7 @@ function SchoolManagementShell() {
       const result = await schoolSyncApi.run();
       setSyncStatus(result);
       setSyncMessage(result.message ?? result.syncState);
+      window.dispatchEvent(new Event('school:sync-complete'));
     } catch (reason) {
       setSyncMessage(
         reason instanceof Error ? reason.message : 'Sync could not run.',
@@ -269,7 +282,11 @@ function SchoolManagementShell() {
       setSyncBusy(false);
     }
   };
-  const navigate = (label: string, setupJustCompleted = false) => {
+  const navigate = (
+    label: string,
+    setupJustCompleted = false,
+    examinationTab: 'exams' | 'results' = 'exams',
+  ) => {
     const permittedPages = new Set([
       ...schoolNavigation.map((item) => item.label),
       ...adminNavigation.map((item) => item.label),
@@ -349,6 +366,7 @@ function SchoolManagementShell() {
     }
     setSetupNotice('');
     setDeniedMessage('');
+    if (label === 'Examinations') setExaminationInitialTab(examinationTab);
     setActive(label);
     setSidebarOpen(false);
   };
@@ -639,6 +657,16 @@ function SchoolManagementShell() {
                 <SchoolFeedbackPage />
               </SchoolPermissionGuard>
             </SchoolAuthenticationGuard>
+          ) : active === 'Subscription' ? (
+            <SchoolAuthenticationGuard>
+              <SchoolPermissionGuard permission="owner_settings">
+                {selectedPlan ? (
+                  <SchoolSubscriptionPaymentPage plan={selectedPlan} onBack={() => selectPlan(null)} />
+                ) : (
+                  <SchoolSubscriptionPage onChoose={selectPlan} />
+                )}
+              </SchoolPermissionGuard>
+            </SchoolAuthenticationGuard>
           ) : active === 'Cloud Sync' ? (
             <SchoolAuthenticationGuard>
               <SchoolPermissionGuard permission="owner_settings">
@@ -669,10 +697,34 @@ function SchoolManagementShell() {
                 <UserManagementPage />
               </SchoolPermissionGuard>
             </SchoolAuthenticationGuard>
+          ) : active === 'School Fees' ? (
+            <SchoolAuthenticationGuard>
+              <SchoolPermissionGuard permission="school_fees_view">
+                <SchoolFeesPage />
+              </SchoolPermissionGuard>
+            </SchoolAuthenticationGuard>
+          ) : active === 'Dashboard' ? (
+            <SchoolAuthenticationGuard>
+              <SchoolPermissionGuard permission="school_dashboard_view">
+                <SchoolDashboardPage
+                  onNavigate={(destination) => {
+                    if (destination === 'Scores') {
+                      navigate('Examinations', false, 'results');
+                    } else {
+                      navigate(destination);
+                    }
+                  }}
+                />
+              </SchoolPermissionGuard>
+            </SchoolAuthenticationGuard>
+          ) : active === 'Reports' ? (
+            <SchoolAuthenticationGuard>
+              <SchoolPermissionGuard permission="school_reports_view">
+                <SchoolReportsPage resources={visibleDashboardResources} />
+              </SchoolPermissionGuard>
+            </SchoolAuthenticationGuard>
           ) : [
-              'Dashboard',
               'Teachers & Staff',
-              'School Fees',
               'Attendance',
               'Examinations',
               'Timetable',
@@ -690,13 +742,13 @@ function SchoolManagementShell() {
                       : []
                   }
                   isOwner={identity?.kind === 'owner'}
+                  initialTab={examinationInitialTab}
                   module={
                     active as
                       | 'Dashboard'
                       | 'Students'
                       | 'Admissions'
                       | 'Teachers & Staff'
-                      | 'School Fees'
                       | 'Attendance'
                       | 'Examinations'
                       | 'Timetable'

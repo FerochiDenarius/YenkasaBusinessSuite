@@ -1,0 +1,116 @@
+name: Build signed Windows staging installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      installed_version:
+        required: true
+        type: string
+      release_version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    environment: windows-staging-signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify staging connectivity and check for an existing update
+        shell: pwsh
+        env:
+          BASE_VERSION: ${{ inputs.installed_version }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          if ($env:BASE_VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+$') {
+            throw 'Both versions must use major.minor.patch.'
+          }
+          if ([version]$env:RELEASE_VERSION -le [version]$env:BASE_VERSION) {
+            throw 'The release version must be newer than the installed version.'
+          }
+          $server = 'https://yenkasa-update-server-staging.enkasa-ontrol-enter.workers.dev'
+          $health = Invoke-RestMethod -Uri "$server/health" -TimeoutSec 20
+          if ($health.ok -ne $true -or $health.environment -ne 'staging') {
+            throw 'The configured Update Server did not identify itself as staging.'
+          }
+          $check = Invoke-RestMethod -Uri "$server/v1/check?application=business-suite&version=$env:BASE_VERSION&channel=beta&os=windows&arch=x64" -TimeoutSec 20
+          if ($check.update) {
+            throw "Staging already offers v$($check.update.manifest.version) to v$env:BASE_VERSION. Review version allocation before packaging."
+          }
+      - run: npm ci
+      - name: Package local API
+        shell: pwsh
+        run: |
+          python -m venv services/local-api/.venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & services/local-api/.venv/Scripts/python.exe -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:YENKASA_LOCAL_API_OUTPUT = Join-Path $env:RUNNER_TEMP 'yenkasa-api'
+          python scripts/package_local_api.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "YENKASA_LOCAL_API_OUTPUT=$env:YENKASA_LOCAL_API_OUTPUT" >> $env:GITHUB_ENV
+      - name: Resolve NSIS compiler
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path -LiteralPath $nsis)) { throw 'NSIS compiler not found.' }
+          "YENKASA_MAKENSIS=$nsis" >> $env:GITHUB_ENV
+      - name: Sign and verify Windows staging packages
+        shell: pwsh
+        env:
+          BASE_VERSION: ${{ inputs.installed_version }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
+          YENKASA_BUILD_STANDALONE: '1'
+          YENKASA_STAGING_OUTPUT: ${{ runner.temp }}/yenkasa-staging
+        run: |
+          if ($env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Missing Windows certificate thumbprint.' }
+          $pfx = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.pfx')
+          $imported = @()
+          $trusted = $null
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX))
+            $password = ConvertTo-SecureString $env:WINDOWS_PASSWORD -AsPlainText -Force
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+            $cert = $imported | Where-Object { $_.Thumbprint -eq $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -and $_.HasPrivateKey }
+            if (!$cert) { throw 'Imported signing certificate does not match the configured thumbprint.' }
+            if ($cert.Subject -eq $cert.Issuer) {
+              # Trust only the pinned testing certificate on this disposable runner.
+              $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+              $store.Open('ReadWrite')
+              try {
+                if (!($store.Certificates | Where-Object Thumbprint -eq $cert.Thumbprint)) {
+                  $trusted = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+                  $store.Add($trusted)
+                }
+              } finally { $store.Close() }
+            }
+            Remove-Item -LiteralPath $pfx
+            Remove-Item Env:WINDOWS_PFX, Env:WINDOWS_PASSWORD
+            node scripts/build-staging-upgrade.mjs $env:BASE_VERSION $env:RELEASE_VERSION
+            if ($LASTEXITCODE) { throw "Staging packaging failed (exit $LASTEXITCODE)." }
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
+            foreach ($item in $imported) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($item.Thumbprint)" }
+            if ($trusted) { Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($trusted.Thumbprint)" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-windows-staging
+          path: |
+            ${{ runner.temp }}/yenkasa-staging/*.exe
+            ${{ runner.temp }}/yenkasa-staging/SHA256SUMS.txt
+          if-no-files-found: error

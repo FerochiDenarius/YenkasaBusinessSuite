@@ -33,6 +33,7 @@ type SchoolUser = {
   id: string;
   fullName: string;
   username: string;
+  staffId: string;
   role: string;
   status: 'Active' | 'Inactive';
   lastLogin: string;
@@ -65,7 +66,6 @@ export function UserManagementPage() {
     email: '',
     phone: '',
     role: '',
-    staffId: '',
     position: '',
     department: '',
   });
@@ -113,6 +113,7 @@ export function UserManagementPage() {
           id: account.id,
           fullName: account.fullName,
           username: account.username,
+          staffId: account.staffId,
           role: roleLabels[account.role] ?? account.role,
           status: account.active ? 'Active' : 'Inactive',
           lastLogin: account.lastLogin
@@ -229,7 +230,6 @@ export function UserManagementPage() {
       email: data.email,
       phone: data.phone,
       role: data.role,
-      staffId: data.staffId,
       staffRecordId: data.staffRecordId ?? '',
       position: data.position,
       department: data.department,
@@ -276,7 +276,6 @@ export function UserManagementPage() {
         email: account.email,
         phone: account.phone,
         role: account.role,
-        staffId: account.staffId,
         position: account.position,
         department: account.department,
       });
@@ -341,6 +340,7 @@ export function UserManagementPage() {
     const matchesSearch =
       user.fullName.toLowerCase().includes(query) ||
       user.username.toLowerCase().includes(query) ||
+      user.staffId.toLowerCase().includes(query) ||
       user.role.toLowerCase().includes(query);
 
     const matchesRole = !roleFilter || user.role === roleFilter;
@@ -481,14 +481,8 @@ export function UserManagementPage() {
               <label>
                 Staff ID
                 <input
-                  maxLength={120}
-                  value={editDraft.staffId}
-                  onChange={(event) =>
-                    setEditDraft((current) => ({
-                      ...current,
-                      staffId: event.target.value,
-                    }))
-                  }
+                  value={editingUser.staffId}
+                  readOnly
                 />
               </label>
               <label>
@@ -593,7 +587,7 @@ export function UserManagementPage() {
               <Search size={18} />
 
               <input
-                placeholder="Search name, username or role..."
+                placeholder="Search name, username, Staff ID or role..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -664,6 +658,7 @@ export function UserManagementPage() {
                         <div>
                           <strong>{user.fullName}</strong>
                           <small>{user.username}</small>
+                          <small>{user.staffId ? `Staff ID: ${user.staffId}` : 'No linked Staff ID'}</small>
                         </div>
                       </div>
                     </td>

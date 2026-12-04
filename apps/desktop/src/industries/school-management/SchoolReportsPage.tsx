@@ -1,0 +1,232 @@
+import { useEffect, useState } from 'react';
+import { BarChart3, BookOpen, Box, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Wallet } from 'lucide-react';
+import { schoolDashboardApi, schoolRecordsApi, schoolReportApi, type SchoolDashboardSummary, type SchoolRecord, type SchoolReportContext } from '../../renderer/api';
+import './school-reports.css';
+
+const categories = [
+  { id: 'students', label: 'Student Reports', icon: GraduationCap, resources: ['students'] },
+  { id: 'finance', label: 'Financial Reports', icon: Wallet, resources: [] },
+  { id: 'attendance', label: 'Attendance Reports', icon: CalendarCheck, resources: ['attendance', 'students'] },
+  { id: 'academic', label: 'Academic Reports', icon: BookOpen, resources: ['examinations'] },
+  { id: 'results', deferred: true, label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations', 'students'] },
+  { id: 'terminal', deferred: true, label: 'Terminal Reports', icon: FileText, resources: ['exam-results', 'examinations', 'students', 'attendance'] },
+  { id: 'staff', label: 'Staff Reports', icon: Users, resources: ['teachers'] },
+  { id: 'inventory', deferred: true, label: 'Inventory Reports', icon: Box, resources: [] },
+] as const;
+type Category = typeof categories[number];
+type Cell = string | number;
+type Table = { title: string; columns: string[]; rows: Cell[][]; notes?: string[] };
+type Filters = { year: string; term: string; className: string; stream: string; student: string; subject: string; from: string; to: string; mode: string };
+const defaults: Filters = { year: '', term: '', className: '', stream: '', student: '', subject: '', from: '', to: '', mode: 'detail' };
+const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+const normalize = (value: unknown) => text(value).trim().toLowerCase();
+const matches = (value: unknown, filter: string) => !filter || normalize(value) === normalize(filter);
+const options = (values: unknown[]) => [...new Set(values.map(text).filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
+const money = (value: number | undefined) => value === undefined ? 'â€”' : new Intl.NumberFormat('en-GH', {style:'currency', currency:'GHS'}).format(value / 100);
+const studentName = (data: SchoolRecord['data']) => [data.firstName, data.lastName].map(text).filter(Boolean).join(' ');
+const inRange = (value: unknown, from: string, to: string) => {
+  const date = text(value).slice(0, 10);
+  return (!from && !to) || (date !== '' && (!from || date >= from) && (!to || date <= to));
+};
+
+const xml = (value: Cell) => String(value).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
+function exportWorkbook(tables: Table[]) {
+  const sheets = tables.map((table, i) => {
+    const rows = [[table.title], ...(table.notes ?? []).map(note => [note]), table.columns, ...table.rows];
+    return '<Worksheet ss:Name="Report ' + (i + 1) + '"><Table>' + rows.map(row => '<Row>' +
+      row.map(value => '<Cell><Data ss:Type="' + (typeof value === 'number' ? 'Number' : 'String') + '">' + xml(value) + '</Data></Cell>').join('') +
+      '</Row>').join('') + '</Table></Worksheet>';
+  }).join('');
+  const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' + sheets + '</Workbook>'], { type: 'application/vnd.ms-excel' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'Yenkasa-school-report.xml';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function SchoolReportsPage({ resources }: { resources: string[] }) {
+  const [category, setCategory] = useState<Category>(categories[0]);
+  const [filters, setFilters] = useState(defaults);
+  const [records, setRecords] = useState<Record<string, SchoolRecord[]>>({});
+  const [context, setContext] = useState<SchoolReportContext>();
+  const [dashboard, setDashboard] = useState<SchoolDashboardSummary>();
+  const [report, setReport] = useState<Table[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const allowed = resources.join('|');
+  const access = category.resources.every(key => resources.includes(key));
+  const update = (patch: Partial<Filters>) => { setFilters(old => ({ ...old, ...patch })); setReport([]); setNotice(''); };
+  function select(next: Category) {
+    setCategory(next); setFilters(defaults); setReport([]); setPreview(false); setError(''); setNotice('');
+  }
+  useEffect(() => {
+    let live = true;
+    void schoolReportApi.context().then(value => { if (live) setContext(value); }).catch(e => { if (live) setError(String(e.message)); });
+    void schoolDashboardApi.get().then(value => { if (live) setDashboard(value); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    setRecords({});
+    const authorized = allowed.split('|');
+    const keys = [...new Set([...category.resources, 'students', 'teachers'])].filter(key => authorized.includes(key));
+    setBusy(true);
+    void Promise.allSettled(keys.map(async key => [key, await schoolRecordsApi.list(key)] as const)).then(results => {
+      if (!live) return;
+      const loaded: Record<string, SchoolRecord[]> = {};
+      for (const result of results) {
+        if (result.status === 'fulfilled') loaded[result.value[0]] = result.value[1];
+      }
+      setRecords(loaded);
+      setBusy(false);
+    });
+    return () => { live = false; };
+  }, [category, allowed]);
+
+  const { year, term, className, stream, student, subject, from, to } = filters;
+  const selectedYear = context?.academicYears.find(item => item.name === year);
+  const selectedTerm = selectedYear?.periods.find(item => item.name === term);
+  const students = records.students ?? [];
+  const exams = records.examinations ?? [];
+  const examCategory = ['academic', 'results', 'terminal'].includes(category.id);
+  const classFilter = ['students', 'attendance', 'academic', 'results', 'terminal'].includes(category.id);
+  const studentFilter = ['students', 'attendance', 'results', 'terminal'].includes(category.id);
+  const dateFilter = ['students', 'attendance', 'academic', 'results'].includes(category.id);
+  const classOptions = options([...students.map(item => item.data.className), ...exams.map(item => item.data.className)]);
+  const streamOptions = options(students.filter(item => matches(item.data.className, className)).map(item => item.data.stream));
+  const studentOptions = students.filter(item => matches(item.data.className, className) && matches(item.data.stream, stream));
+
+  function generate() {
+    setError(''); setNotice(''); setReport([]);
+    if (from && to && from > to) { setError('The end date must be on or after the start date.'); return; }
+    if (!access || category.resources.some(key => !records[key])) { setError('The required school records could not be loaded with this account.'); return; }
+    const selectedStudents = studentOptions.filter(item => matches(item.data.studentNumber || item.recordKey, student));
+    const studentsByNumber = new Map(selectedStudents.map(item => [normalize(item.data.studentNumber || item.recordKey), item.data]));
+    const examsInScope = exams.filter(({data}) => matches(data.academicYear, year) && matches(data.period, term) &&
+      matches(data.className, className) && matches(data.subject, subject) && inRange(data.date, from, to));
+    const attendance = (records.attendance ?? []).filter(({data}) => studentsByNumber.has(normalize(data.studentNumber)) &&
+      inRange(data.date, from, to) &&
+      inRange(data.date, selectedTerm?.startDate || selectedYear?.startDate || '', selectedTerm?.endDate || selectedYear?.endDate || ''));
+    const uniqueAttendance = [...new Map([...attendance].reverse().map(row => [
+      normalize(row.data.studentNumber) + '|' + text(row.data.date).slice(0, 10), row,
+    ])).values()];
+    const title = category.label;
+    const notes = ['Academic year: ' + year, 'Term: ' + term, 'Class: ' + className, 'Stream: ' + stream].filter(item => !item.endsWith(': '));
+    const table = (columns: string[], rows: Cell[][]) => setReport([{title, notes, columns, rows}]);
+    switch (category.id) {
+      case 'students':
+        table(['Student ID','Student','Class','Stream','Admission date'], selectedStudents.filter(({data}) => inRange(data.admissionDate, from,to))
+          .map(({data,recordKey}) => [text(data.studentNumber || recordKey), studentName(data), text(data.className), text(data.stream), text(data.admissionDate)]));
+        break;
+      case 'staff':
+        table(['Staff ID','Name','Role'], (records.teachers ?? []).map(({data,recordKey}) => [text(data.staffNumber || recordKey), text(data.fullName), text(data.role)]));
+        break;
+      case 'finance': {
+        const f = dashboard?.financial;
+        if (!f?.available) { setNotice('Fee ledger totals are unavailable for this account or academic period.'); return; }
+        setReport([{title, notes: [f.academicYear, f.term], columns:['Assigned fees','Collected','Outstanding'],
+          rows:[[money(f.assignedPesewas), money(f.collectedPesewas), money(f.outstandingPesewas)]]}]);
+        break;
+      }
+      case 'attendance':
+        table(['Date','Student ID','Student','Status'], uniqueAttendance.map(({data}) => [text(data.date),text(data.studentNumber), studentName(studentsByNumber.get(normalize(data.studentNumber))!),text(data.status)]));
+        break;
+      case 'academic':
+        table(['Examination','Class','Subject','Date','Year','Term'], examsInScope.map(({data}) => [text(data.title),text(data.className),text(data.subject),text(data.date),text(data.academicYear),text(data.period)]));
+        break;
+      case 'results':
+        setNotice('Official results require a recorded approval from the school examination system.');
+        break;
+      case 'terminal':
+        setNotice('Terminal reports require approved results and separate class assessment and examination scores.');
+        break;
+      case 'inventory':
+        setNotice('School inventory records are unavailable.'); break;
+    }
+  }
+  const school = context?.profile;
+  const field = (label: string, value: string, values: string[], onChange: (value: string) => void, empty = 'All') =>
+    <label>{label}<select value={value} onChange={event => onChange(event.target.value)}><option value="">{empty}</option>
+      {values.map(item => <option key={item}>{item}</option>)}</select></label>;
+  const perform = async (format: 'print' | 'pdf') => {
+    try {
+      if (format === 'print') {
+        if (await window.desktopBridge?.print() !== true) setError('Printing was cancelled or unavailable.');
+      } else {
+        const path = await window.desktopBridge?.exportPdf('Yenkasa-school-report.pdf', 'A4');
+        if (!path) setNotice('PDF export was cancelled or unavailable.');
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to export the report.'); }
+  };
+
+  return <section className="school-module-page school-reports">
+    <header className="school-reports-heading"><BarChart3 aria-hidden="true" /><div><h1>Reports</h1><p>Generate and manage school reports.</p></div></header>
+    <div className="school-report-metrics">
+      {[
+        ['Total students', dashboard?.studentCount ?? records.students?.length],
+        ['Total staff', dashboard?.staffCount ?? records.teachers?.length],
+        ['Fees collected', money(dashboard?.financial?.available ? dashboard.financial.collectedPesewas : undefined)],
+        ['Outstanding fees', money(dashboard?.financial?.available ? dashboard.financial.outstandingPesewas : undefined)],
+      ].map(([label,value]) => <article key={label}><span>{label}</span><strong>{value ?? 'â€”'}</strong></article>)}
+    </div>
+    <h2>Report categories</h2>
+    <div className="school-report-categories">
+      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" disabled={'deferred' in item} aria-pressed={category.id === item.id} onClick={() => select({ ...item, icon: Icon })}>
+        <Icon aria-hidden="true" /><strong>{item.label}{'deferred' in item ? ' · Coming soon' : ''}</strong>
+      </button>)}
+    </div>
+    <div className="school-report-workspace">
+      <form className="school-report-controls" onSubmit={event => { event.preventDefault(); generate(); }}>
+        <h2>Generate report</h2>
+        <label>Report type<select value={category.id} onChange={event => select(categories.find(item => item.id === event.target.value)!)}>
+          {categories.map(item => <option value={item.id} key={item.id} disabled={'deferred' in item}>{item.label}{'deferred' in item ? ' (Coming soon)' : ''}</option>)}
+        </select></label>
+        <div className="school-report-filters">
+          {(examCategory || category.id === 'attendance') && <>
+            {field('Academic year', year, context?.academicYears.map(item => item.name) ?? [], value => update({year:value,term:''}))}
+            {field('Academic term', term, selectedYear?.periods.map(item => item.name) ?? [], value => update({term:value}))}
+          </>}
+          {classFilter && field('Class',className,classOptions,value => update({className:value,stream:'',student:''}))}
+          {studentFilter && field('Stream',stream,streamOptions,value => update({stream:value,student:''}))}
+          {studentFilter && <label>Student<select value={student} onChange={event => update({student:event.target.value})}><option value="">All students</option>
+            {studentOptions.map(({id,data,recordKey}) => <option key={id} value={text(data.studentNumber || recordKey)}>{studentName(data)} ({text(data.studentNumber || recordKey)})</option>)}</select></label>}
+          {examCategory && field('Subject',subject,options(exams.map(item => item.data.subject)),value => update({subject:value}))}
+          {category.id === 'results' && <label>Results format<select value={filters.mode} onChange={event => update({mode:event.target.value})}>
+            <option value="detail">Student results</option><option value="subject">Subject performance</option><option value="class">Class performance</option></select></label>}
+          {dateFilter && <><label>From<input type="date" value={from} onChange={event => update({from:event.target.value})}/></label>
+            <label>To<input type="date" value={to} onChange={event => update({to:event.target.value})}/></label></>}
+        </div>
+        <button type="submit" className="compact-primary" disabled={busy || !access}>{busy ? 'Loading recordsâ€¦' : 'Generate report'}</button>
+        {!access && <p>Access to the underlying school records is required.</p>}
+        {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+      </form>
+      <section className="school-report-preview">
+        <h2>Report preview</h2>
+        {!report.length && <p>Generate a report to preview its records here.</p>}
+        <div className={'school-report-documents' + (preview ? ' school-report-expanded' : '')}>
+          {report.map((entry,index) => <article key={index} className="school-report-document">
+            <header>
+              {school?.logoRef && <img src={school.logoRef} alt="" />}
+              <div>{school && <><strong>{school.schoolName}</strong><p>{[school.address,school.telephone,school.email].filter(Boolean).join(' Â· ')}</p></>}<h3>{entry.title}</h3></div>
+            </header>
+            <table><thead><tr>{entry.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
+              <tbody>{entry.rows.length ? entry.rows.map((row,i) => <tr key={i}>{row.map((cell,k) => <td key={k}>{cell}</td>)}</tr>) :
+                <tr><td colSpan={entry.columns.length}>No matching records.</td></tr>}</tbody></table>
+            {entry.notes?.map((note,i) => <p key={i}>{note}</p>)}
+          </article>)}
+        </div>
+        {report.length > 0 && <div className="school-report-actions">
+          <button type="button" aria-expanded={preview} onClick={() => setPreview(!preview)}>{preview ? 'Collapse preview' : 'Expand preview'}</button>
+          <button type="button" onClick={() => void perform('print')}>Print</button>
+          <button type="button" onClick={() => void perform('pdf')}>PDF</button>
+          <button type="button" onClick={() => exportWorkbook(report)}>Excel</button>
+        </div>}
+      </section>
+    </div>
+  </section>;
+}

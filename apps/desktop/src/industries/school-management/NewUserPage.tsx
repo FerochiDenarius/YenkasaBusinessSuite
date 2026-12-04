@@ -125,7 +125,7 @@ export function NewUserPage({ onCancel, onCreate }: Props) {
       .catch(() => {
         if (active) {
           setStaffRecordsError(
-            'Existing staff records could not be loaded. You can still enter a Staff ID manually.',
+            'Existing staff records could not be loaded. This account can be created without a Staff ID, or you can retry after loading the staff records.',
           );
         }
       });
@@ -355,17 +355,11 @@ export function NewUserPage({ onCancel, onCreate }: Props) {
               </label>
 
               <label>
-                Staff ID (Optional)
+                Staff ID (from linked staff record)
                 <input
                   value={data.staffId}
-                  placeholder="e.g. ST-001"
-                  onChange={(e) => {
-                    set('staffId', e.target.value);
-                    setData((previous) => ({
-                      ...previous,
-                      staffRecordId: '',
-                    }));
-                  }}
+                  placeholder="Select an existing staff record"
+                  readOnly
                 />
               </label>
 

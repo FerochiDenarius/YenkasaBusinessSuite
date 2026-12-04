@@ -2,11 +2,26 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
 import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 
+import type { UpdateState } from '../update-types';
+
+const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; apiBaseUrl: string };
+
 contextBridge.exposeInMainWorld('desktopBridge', {
+  updates: {
+    state: () => ipcRenderer.invoke('updates:state') as Promise<UpdateState | null>,
+    retry: () => ipcRenderer.invoke('updates:retry'),
+    install: () => ipcRenderer.invoke('updates:install'),
+    subscribe: (callback: (state: UpdateState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: UpdateState) => callback(state);
+      ipcRenderer.on('updates:state', listener);
+      return () => ipcRenderer.removeListener('updates:state', listener);
+    },
+  },
   platform: process.platform,
   architecture: process.arch,
-  version: '0.1.0',
-  apiBaseUrl: `http://127.0.0.1:${process.env.LOCAL_API_PORT ?? '8765'}`,
+  version: releaseInfo.version,
+  bundledSchool: releaseInfo.bundledSchool,
+  apiBaseUrl: releaseInfo.apiBaseUrl,
   print: () => ipcRenderer.invoke('desktop:print'),
   exportPdf: (requestedPath?: string, pageSize?: string) =>
     ipcRenderer.invoke('desktop:export-pdf', requestedPath, pageSize),

@@ -99,6 +99,7 @@ export interface SchoolProfile {
   id: string;
   companyId: number;
   schoolName: string;
+  schoolAbbreviation: string;
   schoolType: string;
   schoolLevels: string[];
   registrationNumber: string;

@@ -62,6 +62,31 @@ const specialPermissions = [
     key: 'school_academic_records_manage',
     group: 'Academic',
   },
+  {
+    label: 'Manage fee assignments',
+    key: 'school_fee_assignments_manage',
+    group: 'Financial',
+  },
+  {
+    label: 'Create school fee payments',
+    key: 'school_payments_create',
+    group: 'Financial',
+  },
+  {
+    label: 'View school fee payments',
+    key: 'school_payments_view',
+    group: 'Financial',
+  },
+  {
+    label: 'Reverse school fee payments',
+    key: 'school_payments_reverse',
+    group: 'Financial',
+  },
+  {
+    label: 'Print school fee receipts',
+    key: 'school_receipts_print',
+    group: 'Financial',
+  },
 ] as const;
 
 function modulePermission(module: string, action: string) {

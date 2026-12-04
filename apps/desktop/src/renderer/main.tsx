@@ -3,4 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 
 const root = createRoot(document.getElementById('root')!);
-void import('./CoreLauncherApp').then(({ CoreLauncherApp }) => root.render(<React.StrictMode><CoreLauncherApp /></React.StrictMode>));
+if (new URLSearchParams(location.search).get('coreUpdate') === '1') {
+  void import('./UpdateScreen').then(({ UpdateScreen }) => root.render(<UpdateScreen />));
+} else if (new URLSearchParams(location.search).get('bundledSchool') === '1') {
+  void import('../industries/school-management').then(({ SchoolManagementApp }) =>
+    root.render(<React.StrictMode><SchoolManagementApp /></React.StrictMode>));
+} else void import('./CoreLauncherApp').then(({ CoreLauncherApp }) => root.render(<React.StrictMode><CoreLauncherApp /></React.StrictMode>));
