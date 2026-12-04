@@ -19,7 +19,15 @@ if (!$tool) {
 if (!$tool -or !(Test-Path -LiteralPath $tool)) { throw 'Set YENKASA_SIGNTOOL to the Windows SDK SignTool.' }
 function Invoke-StagingSignTool([string[]]$Arguments, [string]$Operation) {
     Write-Host "[signing] Starting $Operation."
-    $child = Start-Process -FilePath $tool -ArgumentList $Arguments -NoNewWindow -PassThru
+    $child = [System.Diagnostics.Process]::new()
+    $child.StartInfo.FileName = $tool
+    $child.StartInfo.Arguments = ($Arguments -join ' ')
+    $child.StartInfo.UseShellExecute = $false
+    $child.StartInfo.CreateNoWindow = $true
+    if (!$child.Start()) {
+        $child.Dispose()
+        throw "Unable to start SignTool."
+    }
     try {
         if (!$child.WaitForExit(180000)) {
             try { $child.Kill() } catch { if (!$child.HasExited) { throw } }
