@@ -7,7 +7,7 @@ function signWindows(file, requiredPublisher = false, verifyOnly = false) {
     '-NoProfile', '-NonInteractive', '-File', script, '-Path', file,
     ...(requiredPublisher ? ['-RequiredPublisher'] : []),
     ...(verifyOnly ? ['-VerifyOnly'] : []),
-  ], { stdio: 'inherit' });
+  ], { stdio: 'inherit', timeout: 8 * 60_000 });
 }
 
 exports.sign = ({ path }) => signWindows(path);

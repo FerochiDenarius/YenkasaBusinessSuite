@@ -31,11 +31,15 @@ const localApi = process.env.YENKASA_LOCAL_API_OUTPUT && resolve(process.env.YEN
 if (!localApi || !existsSync(join(localApi, 'local-api.exe'))) {
   throw new Error('Build the current local API and set YENKASA_LOCAL_API_OUTPUT before packaging a staging release.');
 }
+const progress = message => console.log(`[staging-build] ${message}`);
+progress('Signing packaged local API.');
 signWindows(join(localApi, 'local-api.exe'), true);
+progress('Local API signature verified.');
 const renderer = join(output, 'compiled');
 await mkdir(output, { recursive: true });
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: app, stdio: 'inherit' });
+  const result = spawnSync(command, args, { cwd: app, stdio: 'inherit', timeout: 10 * 60_000 });
+  if (result.error?.code === 'ETIMEDOUT') throw new Error('NSIS compilation exceeded 10 minutes.');
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed with exit code ${result.status}`);
 }
@@ -44,6 +48,7 @@ process.chdir(app);
 const { default: config } = await import(new URL('../apps/desktop/electron.vite.config.ts', import.meta.url));
 const external = [...builtinModules, ...builtinModules.map(name => 'node:' + name), 'electron', 'tar'];
 for (const [name, entryFileNames] of [['main', 'index.js'], ['preload', 'index.mjs']]) {
+  progress(`Compiling Electron ${name}.`);
   await compile({
     configFile: false,
     build: {
@@ -58,7 +63,9 @@ for (const [name, entryFileNames] of [['main', 'index.js'], ['preload', 'index.m
       },
     },
   });
+  progress(`Electron ${name} compiled.`);
 }
+progress('Compiling the Electron renderer.');
 await compile({
   ...config.renderer,
   configFile: false,
@@ -71,6 +78,7 @@ await compile({
     rollupOptions: { input: join(app, 'src', 'renderer', 'index.html') },
   },
 });
+progress('Renderer compiled. Preparing Electron Builder configuration.');
 const builderConfig = join(output, 'staging-builder.json');
 const baseConfig = loadYaml(await readFile(join(app, 'electron-builder.yml'), 'utf8'));
 await writeFile(builderConfig, JSON.stringify({
@@ -93,12 +101,14 @@ await writeFile(builderConfig, JSON.stringify({
   forceCodeSigning: true,
   npmRebuild: false,
 }));
+progress(standalone ? 'Electron Builder packaging Windows x64 and compiling the standalone NSIS installer.' : 'Electron Builder packaging Windows x64.');
 await build({
   projectDir: app,
   targets: Platform.WINDOWS.createTarget(standalone ? 'nsis' : 'dir', 1),
   publish: 'never',
   config: builderConfig,
 });
+progress('Electron Builder finished. Verifying packaged application signature and updater metadata.');
 signWindows(join(output, 'win-unpacked', 'YenkasaBusinessSuite.exe'), true, true);
 const archive = join(output, 'win-unpacked', 'resources', 'app.asar');
 const packaged = JSON.parse(extractFile(archive, 'package.json').toString());
@@ -109,19 +119,23 @@ if (packaged.version !== version || packaged.yenkasaStagingUpdater !== true ||
 }
 extractFile(archive, join('out', 'renderer', 'index.html'));
 const artifact = join(output, `YenkasaBusinessSuite-StagingUpgrade-${requiredVersion}-to-${version}-x64.exe`);
+progress('Compiling the staging upgrade installer with NSIS.');
 run(nsis, [
   '/V3', '/DOUTPUT_FILE=' + artifact, '/DREQUIRED_VERSION=' + requiredVersion,
   '/DRELEASE_VERSION=' + version, '/DPAYLOAD_DIR=' + join(output, 'win-unpacked'),
   join(app, 'staging-upgrade.nsi'),
 ]);
+progress('Upgrade NSIS compilation finished. Signing the staging upgrade installer.');
 signWindows(artifact, true);
 const artifacts = [artifact];
 if (standalone) artifacts.push(join(output, `YenkasaBusinessSuite-${version}-x64.exe`));
 const sums = [];
 for (const file of artifacts) {
   signWindows(file, true, true);
+  progress(`Generating SHA-256 for ${file.split(/[\\/]/).pop()}.`);
   const digest = createHash('sha256').update(await readFile(file)).digest('hex');
   sums.push(`${digest}  ${file.split(/[\\/]/).pop()}`);
 }
 await writeFile(join(output, 'SHA256SUMS.txt'), sums.join('\n') + '\n');
+progress('Signature verification and checksum generation finished.');
 console.log(artifact);

@@ -1,0 +1,38 @@
+name: Diagnose Windows staging signing
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  certificate-probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: windows-staging-signing
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import and verify pinned Windows signing certificate
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
+        run: pwsh -NoProfile -NonInteractive -File scripts/setup-windows-staging-certificate.ps1
+      - name: Compile, timestamp-sign and verify a disposable executable
+        timeout-minutes: 8
+        shell: powershell
+        env:
+          YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
+        run: .\scripts\test-windows-staging-signature.ps1
+      - name: Clean up staging signing material
+        if: always()
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath scripts/setup-windows-staging-certificate.ps1) {
+            pwsh -NoProfile -NonInteractive -File scripts/setup-windows-staging-certificate.ps1 -Cleanup
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
