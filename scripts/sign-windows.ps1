@@ -3,6 +3,12 @@ param(
     [switch]$RequiredPublisher, [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
+
+Write-Host '[signing] Loading Windows PowerShell security module.'
+
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+
+Write-Host '[signing] Security module loaded successfully.'
 $Path = (Resolve-Path -LiteralPath $Path).Path
 $thumbprint = $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT
 if ($thumbprint -notmatch '^[0-9a-fA-F]{40}$') {

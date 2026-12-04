@@ -13,6 +13,9 @@ jobs:
     environment: windows-staging-signing
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Import and verify pinned Windows signing certificate
         timeout-minutes: 5
         shell: pwsh
@@ -23,7 +26,7 @@ jobs:
         run: pwsh -NoProfile -NonInteractive -File scripts/setup-windows-staging-certificate.ps1
       - name: Compile, timestamp-sign and verify a disposable executable
         timeout-minutes: 8
-        shell: powershell
+        shell: pwsh
         env:
           YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
         run: .\scripts\test-windows-staging-signature.ps1

@@ -19,8 +19,21 @@ try {
         $socket.Dispose()
     }
 
-    & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Path $probe -RequiredPublisher
-    & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Path $probe -RequiredPublisher -VerifyOnly
+    Write-Host '[diagnostic] Testing the actual Node.js signing wrapper.'
+
+    $wrapper = Join-Path $PSScriptRoot 'sign-windows.cjs'
+
+    & node -e 'require(process.argv[1]).signWindows(process.argv[2], true, false)' $wrapper $probe
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Node signing wrapper failed with exit code $LASTEXITCODE."
+    }
+
+    & node -e 'require(process.argv[1]).signWindows(process.argv[2], true, true)' $wrapper $probe
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Node signature verification failed with exit code $LASTEXITCODE."
+    }
     Write-Host '[diagnostic] Disposable executable passed pinned Authenticode and timestamp verification.'
 } finally {
     Write-Host '[diagnostic] Removing disposable executable.'
