@@ -3,6 +3,10 @@ name: Build signed Windows staging installers
 on:
   workflow_dispatch:
     inputs:
+      diagnostic_run_id:
+        description: Successful Windows signing diagnostic run ID for this exact commit
+        required: true
+        type: string
       installed_version:
         required: true
         type: string
@@ -12,12 +16,29 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   package:
     runs-on: windows-latest
+    timeout-minutes: 75
     environment: windows-staging-signing
     steps:
+      - name: Require a successful signing diagnostic on this commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIAGNOSTIC_RUN_ID: ${{ inputs.diagnostic_run_id }}
+        run: |
+          if ($env:DIAGNOSTIC_RUN_ID -notmatch '^[0-9]+$') { throw 'Enter a numeric diagnostic run ID.' }
+          $raw = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:DIAGNOSTIC_RUN_ID"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $run = $raw | ConvertFrom-Json
+          if ($run.path -ne '.github/workflows/windows-signing-diagnostic.yml' -or
+              $run.conclusion -ne 'success' -or $run.head_sha -ne $env:GITHUB_SHA) {
+            throw 'A successful certificate diagnostic on this exact commit is required before packaging.'
+          }
+          Write-Host 'Certificate diagnostic passed on this commit.'
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -66,46 +87,34 @@ jobs:
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
           if (!(Test-Path -LiteralPath $nsis)) { throw 'NSIS compiler not found.' }
           "YENKASA_MAKENSIS=$nsis" >> $env:GITHUB_ENV
+      - name: Import and verify pinned Windows signing certificate
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
+        run: pwsh -NoProfile -NonInteractive -File scripts/setup-windows-staging-certificate.ps1
       - name: Sign and verify Windows staging packages
+        timeout-minutes: 40
         shell: pwsh
         env:
           BASE_VERSION: ${{ inputs.installed_version }}
           RELEASE_VERSION: ${{ inputs.release_version }}
-          WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
           YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
           YENKASA_BUILD_STANDALONE: '1'
           YENKASA_STAGING_OUTPUT: ${{ runner.temp }}/yenkasa-staging
         run: |
-          if ($env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Missing Windows certificate thumbprint.' }
-          $pfx = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.pfx')
-          $imported = @()
-          $trusted = $null
-          try {
-            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX))
-            $password = ConvertTo-SecureString $env:WINDOWS_PASSWORD -AsPlainText -Force
-            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
-            $cert = $imported | Where-Object { $_.Thumbprint -eq $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -and $_.HasPrivateKey }
-            if (!$cert) { throw 'Imported signing certificate does not match the configured thumbprint.' }
-            if ($cert.Subject -eq $cert.Issuer) {
-              # Trust only the pinned testing certificate on this disposable runner.
-              $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
-              $store.Open('ReadWrite')
-              try {
-                if (!($store.Certificates | Where-Object Thumbprint -eq $cert.Thumbprint)) {
-                  $trusted = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
-                  $store.Add($trusted)
-                }
-              } finally { $store.Close() }
-            }
-            Remove-Item -LiteralPath $pfx
-            Remove-Item Env:WINDOWS_PFX, Env:WINDOWS_PASSWORD
-            node scripts/build-staging-upgrade.mjs $env:BASE_VERSION $env:RELEASE_VERSION
-            if ($LASTEXITCODE) { throw "Staging packaging failed (exit $LASTEXITCODE)." }
-          } finally {
-            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
-            foreach ($item in $imported) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($item.Thumbprint)" }
-            if ($trusted) { Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($trusted.Thumbprint)" }
+          node scripts/build-staging-upgrade.mjs $env:BASE_VERSION $env:RELEASE_VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Clean up staging signing material
+        if: always()
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath scripts/setup-windows-staging-certificate.ps1) {
+            pwsh -NoProfile -NonInteractive -File scripts/setup-windows-staging-certificate.ps1 -Cleanup
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - uses: actions/upload-artifact@v4
         with:
