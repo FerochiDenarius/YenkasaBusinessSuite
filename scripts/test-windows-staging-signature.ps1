@@ -2,7 +2,27 @@ $ErrorActionPreference = 'Stop'
 $probe = Join-Path (Join-Path $env:RUNNER_TEMP 'yenkasa-signing-state') 'signing-probe.exe'
 try {
     Write-Host '[diagnostic] Compiling a disposable executable.'
-    Add-Type -TypeDefinition 'public static class YenkasaSigningProbe { public static void Main() {} }' -OutputAssembly $probe -OutputType ConsoleApplication
+    $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+
+    if (!(Test-Path -LiteralPath $compiler)) {
+        throw 'Windows C# compiler not found.'
+    }
+
+    $source = [System.IO.Path]::ChangeExtension($probe, '.cs')
+
+    try {
+        Set-Content -LiteralPath $source -Encoding ASCII -Value 'public static class YenkasaSigningProbe { public static void Main() {} }'
+
+        & $compiler /nologo /target:exe "/out:$probe" $source
+
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $probe)) {
+            throw 'Disposable executable compilation failed.'
+        }
+    } finally {
+        if (Test-Path -LiteralPath $source) {
+            Remove-Item -LiteralPath $source -Force
+        }
+    }
     Write-Host '[diagnostic] Disposable executable compiled.'
 
     $timestamp = $env:YENKASA_TIMESTAMP_URL
