@@ -1162,6 +1162,7 @@ class SchoolLoginPayload(BaseModel):
 
 class SchoolDeviceActivationPayload(BaseModel):
     deviceRole: str = 'School Workstation'
+    enrollmentToken: str = ''
 
 class SchoolActivationActor(BaseModel):
     actor_id: str
@@ -3889,14 +3890,14 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
         device.updated_at = now_iso()
         company = session.get(Company, actor.company_id)
         try:
-            registered = bool(company and sync_installation_to_developer_console(company, None, info))
+            registered = bool(company and sync_installation_to_developer_console(company, None, info, payload.enrollmentToken))
             device.registration_status = 'REGISTERED' if registered else 'PENDING'
             device.registered_at = now_iso() if registered else device.registered_at
             device.registration_error = '' if registered else 'Developer Console provisioning is not configured or enrollment is pending'
         except Exception as error:
             registered = False
             device.registration_status = 'PENDING'
-            device.registration_error = str(error)[:500]
+            device.registration_error = 'Developer Console registration failed. Check enrollment authorization and connectivity.'
         session.flush()
         dashboard_allowed, _, _ = school_device_authorization(device)
         session.add(AuditLog(
@@ -3968,7 +3969,7 @@ def developer_console_source_company_id(company_id: int) -> str:
     workspace_id = os.getenv('YENKASA_WORKSPACE_ID', '').strip()
     return f'{workspace_id}:{company_id}' if workspace_id else str(company_id)
 
-def telemetry_feedback_client(info) -> TelemetryClient:
+def telemetry_feedback_client(info, enrollment_token_override: str = '') -> TelemetryClient:
     data_root = Path(os.getenv('YENKASA_DATA_DIR', 'data'))
     api_url = (settings.yenkasa_telemetry_api_url or os.getenv('YENKASA_TELEMETRY_API_URL', '')).strip()
     enrollment_token = (settings.yenkasa_telemetry_enrollment_token or os.getenv('YENKASA_TELEMETRY_ENROLLMENT_TOKEN', '')).strip()
@@ -3977,7 +3978,7 @@ def telemetry_feedback_client(info) -> TelemetryClient:
         application_key='yenkasa-business-suite',
         application_version=info.application_version,
         queue_path=data_root / 'telemetry-outbox.sqlite',
-        enrollment_token=enrollment_token or None,
+        enrollment_token=enrollment_token_override.strip() or enrollment_token or None,
     ))
 
 def ensure_developer_console_enrollment(client: TelemetryClient, company: Company, branch: Optional[Branch], info) -> bool:
@@ -3997,10 +3998,10 @@ def ensure_developer_console_enrollment(client: TelemetryClient, company: Compan
         client.update_branch(branch_identity)
     return True
 
-def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info) -> bool:
+def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info, enrollment_token: str = '') -> bool:
     if os.getenv('PYTEST_CURRENT_TEST'):
         return False
-    client = telemetry_feedback_client(info)
+    client = telemetry_feedback_client(info, enrollment_token)
     if not ensure_developer_console_enrollment(client, company, branch, info):
         return False
     source_company_id = developer_console_source_company_id(company.id)
