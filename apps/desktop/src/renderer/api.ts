@@ -1020,6 +1020,7 @@ export type SchoolFeeAssignmentDraft = {
 };
 
 export const schoolFeesApi = {
+    applyTemplate: (id: string) => request<{created: number; skipped: number}>(`/api/school/fees/templates/${encodeURIComponent(id)}/apply`, {method: 'POST', headers: schoolAccountHeaders()}),
     periods: (session?: SchoolActivationSession) =>
       request<SchoolFeePeriods>('/api/school/fees/periods', {
         headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
