@@ -116,6 +116,10 @@ export function SchoolFeesPage() {
   const [selectedStudent, setSelectedStudent] =
     useState<SchoolFeeStudent | null>(null);
   const [studentQuery, setStudentQuery] = useState('');
+  const [studentClass, setStudentClass] = useState('');
+  const [studentClasses, setStudentClasses] = useState<string[]>([]);
+  const [classError, setClassError] = useState('');
+  const [loadingClasses, setLoadingClasses] = useState(true);
   const [studentMatches, setStudentMatches] = useState<SchoolFeeStudent[]>([]);
   const [statement, setStatement] = useState<SchoolFeeStatement | null>(null);
   const [selectedFees, setSelectedFees] = useState<string[]>([]);
@@ -319,16 +323,25 @@ export function SchoolFeesPage() {
   }, [session]);
 
   useEffect(() => {
+    let active = true;
+    setLoadingClasses(true);
+    schoolFeesApi.studentClasses(session).then(result => { if (active) { setStudentClasses(result.classes); setClassError(''); } }).catch(reason => { if (active) setClassError(reason instanceof Error ? reason.message : 'Unable to load classes'); }).finally(() => { if (active) setLoadingClasses(false); });
+    return () => { active = false; };
+  }, [session]);
+
+  useEffect(() => {
     const query = studentQuery.trim();
-    if (!query) {
+    if (!query && !studentClass) {
+      setLoadingStudents(false);
       setStudentMatches([]);
       return undefined;
     }
     let active = true;
+    setStudentMatches([]);
+    setLoadingStudents(true);
     const timer = window.setTimeout(() => {
-      setLoadingStudents(true);
       schoolFeesApi
-        .students(query, session)
+        .students(query, session, studentClass)
         .then((result) => {
           if (active) setStudentMatches(result.students);
         })
@@ -348,7 +361,7 @@ export function SchoolFeesPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [session, studentQuery]);
+  }, [session, studentQuery, studentClass]);
 
   useEffect(() => {
     if (!selectedStudent || !academicYearId || !termId) {
@@ -483,6 +496,7 @@ export function SchoolFeesPage() {
 
   function selectStudent(student: SchoolFeeStudent) {
     setSelectedStudent(student);
+    setStudentClass('');
     setStudentQuery('');
     setStudentMatches([]);
     setSelectedFees([]);
@@ -912,6 +926,8 @@ export function SchoolFeesPage() {
         <>
           <section className="sc-card">
             <h2>Find Student</h2>
+            <div className="sc-student-filters">
+              <label>Class<select value={studentClass} disabled={loadingClasses || submitting || Boolean(pendingPayment)} onChange={event => setStudentClass(event.target.value)}><option value="">{loadingClasses ? 'Loading classes…' : 'All classes'}</option>{studentClasses.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
             <div className="sc-search">
               <Search size={20} />
               <input
@@ -921,17 +937,20 @@ export function SchoolFeesPage() {
                 aria-label="Search students by name or student ID"
               />
             </div>
-            {studentQuery && (
+            </div>
+            {classError && <p role="alert">{classError}</p>}
+            {(studentQuery || studentClass) && (
               <div className="sc-search-results" role="listbox">
                 {studentMatches.map((student) => (
                   <button
                     key={student.id}
                     type="button"
                     role="option"
+                    disabled={submitting || Boolean(pendingPayment)}
                     onClick={() => selectStudent(student)}
                   >
                     <strong>{displayName(student)}</strong>
-                    <span>{student.studentNumber}</span>
+                    <span>{student.studentNumber} · {student.className || 'Unassigned'}</span>
                   </button>
                 ))}
                 {!studentMatches.length && !loadingStudents && (
