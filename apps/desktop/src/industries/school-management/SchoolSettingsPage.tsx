@@ -26,9 +26,11 @@ import {
 } from '../../renderer/api';
 import { applySchoolAppearance } from './school-appearance';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
+import { SchoolFeeStructureSettings } from './SchoolFeeStructureSettings';
 import './school-settings.css';
 
 type SettingsSection =
+  | 'Fee Structure & Payment Types'
   | 'Receipt Template'
   | 'Prospectus Management'
   | 'Class Book Allocation'
@@ -75,6 +77,11 @@ const sections: Array<{
   icon: typeof Settings;
   description: string;
 }> = [
+  {
+    label: 'Fee Structure & Payment Types',
+    icon: ReceiptText,
+    description: 'Configure class fees and assign student payment obligations',
+  },
   {
     label: 'Receipt Template',
     icon: ReceiptText,
@@ -588,6 +595,8 @@ export function SchoolSettingsPage({
         <div className="school-settings-loading" role="status">
           Loading saved settings…
         </div>
+      ) : section === 'Fee Structure & Payment Types' && isOwner ? (
+        <SchoolFeeStructureSettings />
       ) : section === 'Receipt Template' ? (
         <div className="school-settings-grid">
           <form
