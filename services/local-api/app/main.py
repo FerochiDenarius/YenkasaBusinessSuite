@@ -2556,6 +2556,9 @@ def validate_school_exam_submission(
             weights[name] = float(assessment.get('weight'))
         except (AttributeError, TypeError, ValueError):
             raise HTTPException(409, 'Configured assessment weights are invalid') from None
+    if len(weights) != len(assessment_names) or any(not name or not 0 < weight <= 100 for name, weight in weights.items()) or abs(sum(weights.values()) - 100) > 0.000001:
+        raise HTTPException(409, 'Assessment allocations must be unique, positive and total 100')
+    result['scoreCalculation'] = 'ALLOCATED_MARKS_SUM_V1'
     result['assessmentSnapshot'] = [{'name': name, 'weight': weights[name]} for name in assessment_names]
     result['passMarkSnapshot'] = grading.get('passMark')
     result['gradeBoundariesSnapshot'] = grading.get('gradeBoundaries', [])
@@ -2600,10 +2603,10 @@ def validate_school_exam_submission(
                 score = float(value)
             except (TypeError, ValueError):
                 raise HTTPException(422, f'{name} score for {student_number} must be numeric') from None
-            if not 0 <= score <= 100:
-                raise HTTPException(422, f'{name} score for {student_number} must be between 0 and 100')
+            if not 0 <= score <= weights[name]:
+                raise HTTPException(422, f'{name} score for {student_number} must be between 0 and {weights[name]:g}')
             normalized_scores[name] = score
-            weighted_score += score * weights[name] / 100
+            weighted_score += score
         if require_complete and not complete:
             raise HTTPException(422, f'Complete every assessment score or mark {student_number} absent before submission')
         student_name = ' '.join(filter(None, [
@@ -2617,7 +2620,7 @@ def validate_school_exam_submission(
             'absent': absent,
         }
         if complete:
-            grade = apply_school_grade(session, company_id, {'score': 0 if absent else round(weighted_score, 2)})
+            grade = apply_school_grade(session, company_id, {'score': 0 if absent else round(weighted_score, 2)}, grading=grading)
             normalized.update(grade)
             if absent:
                 normalized['remark'] = 'Absent'
@@ -2640,11 +2643,11 @@ def validate_school_exam_submission(
     result['results'] = normalized_rows
     return result
 
-def apply_school_grade(session: Session, company_id: int, data: dict) -> dict:
+def apply_school_grade(session: Session, company_id: int, data: dict, grading: Optional[dict] = None) -> dict:
     result = dict(data)
     score = float(result['score'])
     configurations = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'grading', SchoolRecord.active == True)).all()
-    grading = json.loads(configurations[0].data_json) if configurations else {}
+    grading = grading if grading is not None else (json.loads(configurations[0].data_json) if configurations else {})
     boundary = next((item for item in grading.get('gradeBoundaries', []) if float(item.get('minimum', -1)) <= score <= float(item.get('maximum', -1))), None)
     if boundary is None: raise HTTPException(422, 'The score does not fall within a configured grade boundary')
     result['grade'] = str(boundary.get('grade', ''))
