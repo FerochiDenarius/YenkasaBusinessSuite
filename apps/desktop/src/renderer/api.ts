@@ -1024,9 +1024,11 @@ export const schoolFeesApi = {
       request<SchoolFeePeriods>('/api/school/fees/periods', {
         headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
       }),
-    students: (query: string, session?: SchoolActivationSession) =>
+    studentClasses: (session?: SchoolActivationSession) =>
+      request<{ classes: string[] }>('/api/school/fees/student-classes', { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() }),
+    students: (query: string, session?: SchoolActivationSession, className = '') =>
       request<{ students: SchoolFeeStudent[] }>(
-        `/api/school/fees/students?q=${encodeURIComponent(query)}`,
+        `/api/school/fees/students?q=${encodeURIComponent(query)}&class_name=${encodeURIComponent(className)}`,
         { headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders() },
       ),
     statement: (
