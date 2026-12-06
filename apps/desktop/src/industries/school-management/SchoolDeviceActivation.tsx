@@ -35,6 +35,9 @@ export function SchoolDeviceActivation({
     let cancelled = false;
     activationDeliveredRef.current = false;
     setError('');
+    setStatus(null);
+    setMessage('');
+    setEnrollmentToken('');
     schoolAuthApi.activationStatus(sessionRef.current)
       .then((value) => {
         if (cancelled) return;
@@ -55,13 +58,17 @@ export function SchoolDeviceActivation({
   }, [session.companyId, session.token]);
 
   const activate = async () => {
+    if (busy || !status || status.revoked) return;
+    const activatingSession = sessionRef.current;
     setBusy(true);
     setError('');
     try {
-      const result = await schoolAuthApi.activate(sessionRef.current, 'School Workstation', enrollmentToken.trim());
+      const result = await schoolAuthApi.activate(activatingSession, 'School Workstation', status.registered ? '' : enrollmentToken.trim());
+      if (sessionRef.current.token !== activatingSession.token) return;
       setEnrollmentToken('');
       setMessage(result.message);
-      const refreshed = await schoolAuthApi.activationStatus(sessionRef.current);
+      const refreshed = await schoolAuthApi.activationStatus(activatingSession);
+      if (sessionRef.current.token !== activatingSession.token) return;
       setStatus(refreshed);
       if (result.dashboardAllowed && refreshed.dashboardAllowed && !activationDeliveredRef.current) {
         activationDeliveredRef.current = true;
@@ -75,11 +82,12 @@ export function SchoolDeviceActivation({
   };
 
   const info = status?.deviceInformation;
+  const accountOnly = Boolean(status?.registered && !status.revoked && !status.dashboardAllowed);
   return (
     <section className="school-device-activation">
       <header><ProductLogo className="school-device-product-logo" /><div><strong>YenkasaBusinessSuite</strong><span>School Management</span></div><b><Laptop size={18} /> First Time Login – Device Activation</b></header>
       <main>
-        <div className="school-device-hero"><Laptop size={64} /><CheckCircle2 /><h1>Activate This Device</h1><p>Register and activate this installation for secure school access and Developer Console support.</p></div>
+        <div className="school-device-hero"><Laptop size={64} /><CheckCircle2 /><h1>{accountOnly ? 'Activate Your Account on This Device' : 'Activate This Device'}</h1><p>{accountOnly ? 'This computer is already registered. Confirm activation for your school account to continue.' : 'Register and activate this installation for secure school access and Developer Console support.'}</p></div>
         <section className="school-device-card">
           <h2>Detected Device Information <small>(Auto-captured)</small></h2>
           <dl>
@@ -93,11 +101,12 @@ export function SchoolDeviceActivation({
             <div><dt>Account</dt><dd>{session.fullName} – {session.role.replaceAll('_', ' ')}</dd></div>
           </dl>
           <div className="school-device-registration"><ShieldCheck /><span><strong>Developer Console Registration</strong><small>{status?.device?.registrationStatus || 'NOT REGISTERED'}</small></span></div>
-          <label>Enrollment token <input type="password" autoComplete="off" value={enrollmentToken} disabled={busy} onChange={event => setEnrollmentToken(event.target.value)} placeholder="Enter token issued by Yenkasa" /></label>
-          <p>Enter a valid enrollment token for a new installation, or retry using existing installation credentials.</p>
+          {!accountOnly && <><label>Enrollment token <input type="password" autoComplete="off" value={enrollmentToken} disabled={busy} onChange={event => setEnrollmentToken(event.target.value)} placeholder="Enter token issued by Yenkasa" /></label>
+          <p>Enter a valid enrollment token for a new installation, or retry using existing installation credentials.</p></>}
+          {accountOnly && <p>No new enrollment token is required. Your account will use the existing installation.</p>}
           {error && <p className="login-error">{error}</p>}
           {message && <p className="school-support-notice">{message}</p>}
-          <footer><button className="button secondary" onClick={onLogout}><LogOut size={17} /> Cancel & Logout</button><button className="primary-button" disabled={busy || !status || status.revoked} onClick={() => void activate()}><ShieldCheck size={18} />{busy ? 'Registering…' : 'Save & Activate Device'}</button></footer>
+          <footer><button className="button secondary" onClick={onLogout}><LogOut size={17} /> Cancel & Logout</button><button className="primary-button" disabled={busy || !status || status.revoked} onClick={() => void activate()}><ShieldCheck size={18} />{busy ? 'Activating…' : accountOnly ? 'Activate My Account' : 'Save & Activate Device'}</button></footer>
         </section>
       </main>
     </section>
