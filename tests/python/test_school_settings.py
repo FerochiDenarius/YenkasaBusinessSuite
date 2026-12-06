@@ -388,7 +388,7 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
             'status': 'DRAFT',
             'results': [{
                 'studentNumber': 'STU-001',
-                'scores': {'Class Test': 80, 'Final Exam': 90},
+                'scores': {'Class Test': 32, 'Final Exam': 54},
                 'absent': False,
             }],
         },
@@ -422,7 +422,7 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
                 'results': [
                     {
                         'studentNumber': 'STU-001',
-                        'scores': {'Class Test': 80, 'Final Exam': None},
+                        'scores': {'Class Test': 32, 'Final Exam': None},
                         'absent': False,
                     },
                     {
@@ -440,7 +440,7 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
     full_rows = [
         {
             'studentNumber': 'STU-001',
-            'scores': {'Class Test': 80, 'Final Exam': 90},
+            'scores': {'Class Test': 32, 'Final Exam': 54},
             'absent': False,
         },
         {
