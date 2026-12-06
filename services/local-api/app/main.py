@@ -3616,7 +3616,7 @@ def require_school_actor(
                 DeviceActivation.company_id == user.company_id,
                 DeviceActivation.installation_id == installation_id,
             ))
-            allowed, _, reason = school_device_authorization(device)
+            allowed, _, reason = school_account_device_authorization(session, device, user.id)
             if not allowed:
                 raise HTTPException(403, f'Device activation required: {reason}')
         if administrators_only and user.role not in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}:
@@ -3656,6 +3656,18 @@ def require_school_activation_actor(
         role=user.role,
     )
 
+
+def school_account_device_authorization(session: Session, device, actor_id: str) -> tuple[bool, bool, str]:
+    allowed, revoked, reason = school_device_authorization(device)
+    if not allowed:
+        return allowed, revoked, reason
+    activation = session.scalar(select(AuditLog.id).where(
+        AuditLog.company_id == device.company_id,
+        AuditLog.actor_user_id == actor_id,
+        AuditLog.target_user_id == device.installation_id,
+        AuditLog.action == 'school_device_activation',
+    ).limit(1))
+    return (True, False, 'AUTHORIZED') if activation else (False, False, 'ACCOUNT_ACTIVATION_REQUIRED')
 
 def school_device_authorization(device: DeviceActivation | None) -> tuple[bool, bool, str]:
     if device is None:
@@ -3698,7 +3710,7 @@ def school_login(payload: SchoolLoginPayload) -> dict:
         session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id=user.id, action='school_login_success', target_user_id=user.id, created_at=now_iso()))
         session.commit()
         school_user_sessions[token] = user.id
-        activated = bool(device and device.active and device.registration_status == 'REGISTERED')
+        activated, _, _ = school_account_device_authorization(session, device, user.id)
         return {'token': token, 'userId': user.id, 'companyId': 1, 'branchId': '', 'username': user.username, 'fullName': user.full_name, 'role': user.role, 'permissions': permissions_for_user_record(user), 'installationId': installation_id, 'deviceActivationRequired': not activated, 'device': to_device_payload(device, '') if device else None}
 
 @app.post('/api/school/auth/password-recovery/request')
@@ -3818,11 +3830,7 @@ def restore_school_session(request: Request) -> dict:
             DeviceActivation.company_id == actor.company_id,
             DeviceActivation.installation_id == installation_id,
         ))
-        activated = bool(
-            device
-            and device.active
-            and device.registration_status == 'REGISTERED'
-        )
+        activated, _, _ = school_account_device_authorization(session, device, actor.id)
         return {
             'token': request.headers.get('x-school-user-session', ''),
             'userId': actor.id,
@@ -3847,7 +3855,7 @@ def school_device_activation_status(request: Request) -> dict:
             DeviceActivation.installation_id == installation_id,
         ))
         info = detect_device_information(settings.yenkasa_app_version, installation_id)
-        dashboard_allowed, revoked, reason = school_device_authorization(device)
+        dashboard_allowed, revoked, reason = school_account_device_authorization(session, device, actor.actor_id)
         return {
             'installationId': installation_id,
             'activated': bool(device and device.active),
@@ -3891,11 +3899,12 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
         device.mac_address = info.mac_address
         device.local_ip_address = info.local_ip_address
         device.application_version = info.application_version
-        device.activated_by_user_id = actor.actor_id
+        if not device.activated_by_user_id:
+            device.activated_by_user_id = actor.actor_id
         device.updated_at = now_iso()
         company = session.get(Company, actor.company_id)
         try:
-            registered = bool(company and sync_installation_to_developer_console(company, None, info, payload.enrollmentToken))
+            registered = device.registration_status == 'REGISTERED' or bool(company and sync_installation_to_developer_console(company, None, info, payload.enrollmentToken))
             device.registration_status = 'REGISTERED' if registered else 'PENDING'
             device.registered_at = now_iso() if registered else device.registered_at
             device.registration_error = '' if registered else 'Developer Console provisioning is not configured or enrollment is pending'
@@ -3905,11 +3914,12 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             device.registration_error = 'Developer Console registration failed. Check enrollment authorization and connectivity.'
         session.flush()
         dashboard_allowed, _, _ = school_device_authorization(device)
-        session.add(AuditLog(
-            id=str(uuid4()), company_id=actor.company_id, branch_id='',
-            actor_user_id=actor.actor_id, action='school_device_activation',
-            target_user_id=installation_id, created_at=now_iso(),
-        ))
+        if dashboard_allowed:
+            session.add(AuditLog(
+                id=str(uuid4()), company_id=actor.company_id, branch_id='',
+                actor_user_id=actor.actor_id, action='school_device_activation',
+                target_user_id=installation_id, created_at=now_iso(),
+            ))
         session.commit()
         session.refresh(device)
         return {
@@ -7984,7 +7994,7 @@ def require_hq(request: Request, allow_initial_setup: bool = False) -> None:
                             DeviceActivation.company_id == owner.company_id,
                             DeviceActivation.installation_id == installation_id,
                         ))
-                        allowed, _, reason = school_device_authorization(device)
+                        allowed, _, reason = school_account_device_authorization(session, device, f'OWNER:{owner.id}')
                         if not allowed:
                             raise HTTPException(403, f'Device activation required: {reason}')
                 return
