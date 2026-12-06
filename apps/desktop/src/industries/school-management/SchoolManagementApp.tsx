@@ -219,7 +219,10 @@ function SchoolManagementShell() {
   useEffect(() => {
     if (!identity || !networkOnline || activationPending || !setupComplete) return undefined;
     let cancelled = false;
+    let inFlight = false;
     const synchronize = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const result = await schoolSyncApi.run();
         if (!cancelled) {
@@ -234,6 +237,8 @@ function SchoolManagementShell() {
               ? reason.message
               : 'Automatic sync could not run.',
           );
+      } finally {
+        inFlight = false;
       }
     };
     void synchronize();
