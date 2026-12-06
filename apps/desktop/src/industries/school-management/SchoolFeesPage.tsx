@@ -300,7 +300,7 @@ export function SchoolFeesPage() {
             periodsForYear[0]?.id ||
             '',
         );
-        setPageError('');
+        setPageError(!year ? 'No academic years configured. Ask the school administrator to configure an academic year and term.' : !periodsForYear.length ? 'No terms configured for this academic year.' : '');
       })
       .catch((reason: unknown) => {
         if (active)
