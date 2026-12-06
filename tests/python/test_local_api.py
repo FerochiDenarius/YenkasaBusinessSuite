@@ -1996,7 +1996,7 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
     )
     monkeypatch.setattr(
         'app.main.sync_installation_to_developer_console',
-        lambda company, branch, info: remote_calls.append((company.id, branch, info.installation_id)) or True,
+        lambda company, branch, info, enrollment_token='': remote_calls.append((company.id, branch, info.installation_id)) or True,
     )
 
     # Owner activation uses the existing owner session contract and no branch.
