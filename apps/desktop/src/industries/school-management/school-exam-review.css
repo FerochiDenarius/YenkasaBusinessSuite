@@ -256,3 +256,13 @@
   .exam-export-document tr { break-inside:avoid; }
   .exam-export-document h3 { break-after:avoid; }
 }
+
+/* Keep review tables within the workspace and give student marks full width. */
+.school-exam-review { min-width:0; grid-template-columns:minmax(0,1fr); }
+.exam-review-dashboard { grid-template-columns:minmax(0,1fr); max-width:100%; }
+.exam-review-dashboard .school-exam-review-table-wrap { min-width:0; }
+.exam-review-dashboard .school-exam-review-table th,.exam-review-dashboard .school-exam-review-table td { white-space:normal; overflow-wrap:anywhere; padding:8px; }
+.exam-review-dashboard > .exam-review-details { grid-template-columns:minmax(0,1fr); }
+.exam-review-details dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:6px 18px; }
+.exam-review-filters { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
+.exam-review-dashboard .school-exam-review-table td button { white-space:nowrap; }
