@@ -24,6 +24,7 @@ export function SchoolDeviceActivation({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [enrollmentToken, setEnrollmentToken] = useState('');
   const sessionRef = useRef(session);
   const onActivatedRef = useRef(onActivated);
   const activationDeliveredRef = useRef(false);
@@ -57,7 +58,8 @@ export function SchoolDeviceActivation({
     setBusy(true);
     setError('');
     try {
-      const result = await schoolAuthApi.activate(sessionRef.current);
+      const result = await schoolAuthApi.activate(sessionRef.current, 'School Workstation', enrollmentToken.trim());
+      setEnrollmentToken('');
       setMessage(result.message);
       const refreshed = await schoolAuthApi.activationStatus(sessionRef.current);
       setStatus(refreshed);
@@ -91,6 +93,8 @@ export function SchoolDeviceActivation({
             <div><dt>Account</dt><dd>{session.fullName} – {session.role.replaceAll('_', ' ')}</dd></div>
           </dl>
           <div className="school-device-registration"><ShieldCheck /><span><strong>Developer Console Registration</strong><small>{status?.device?.registrationStatus || 'NOT REGISTERED'}</small></span></div>
+          <label>Enrollment token <input type="password" autoComplete="off" value={enrollmentToken} disabled={busy} onChange={event => setEnrollmentToken(event.target.value)} placeholder="Enter token issued by Yenkasa" /></label>
+          <p>Enter a valid enrollment token for a new installation, or retry using existing installation credentials.</p>
           {error && <p className="login-error">{error}</p>}
           {message && <p className="school-support-notice">{message}</p>}
           <footer><button className="button secondary" onClick={onLogout}><LogOut size={17} /> Cancel & Logout</button><button className="primary-button" disabled={busy || !status || status.revoked} onClick={() => void activate()}><ShieldCheck size={18} />{busy ? 'Registering…' : 'Save & Activate Device'}</button></footer>
