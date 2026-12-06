@@ -364,6 +364,7 @@ export const schoolAuthApi = {
   activate: (
     session: SchoolActivationSession,
     deviceRole = 'School Workstation',
+    enrollmentToken = '',
   ) =>
     request<{
       device: DeviceRecord;
@@ -374,7 +375,7 @@ export const schoolAuthApi = {
     }>('/api/school/device-activation', {
       method: 'POST',
       headers: schoolActivationHeaders(session),
-      body: JSON.stringify({ deviceRole }),
+      body: JSON.stringify({ deviceRole, enrollmentToken }),
     }),
   devices: (session: SchoolActivationSession) =>
     request<DeviceRecord[]>('/api/school/devices', {
