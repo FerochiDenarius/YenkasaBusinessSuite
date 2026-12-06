@@ -51,6 +51,17 @@ export function SchoolFeeStructureSettings() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save template.'); }
     finally { setBusy(false); }
   }
+  async function applyTemplate() {
+    if (busy || !template || !selectedClass?.studentCount) return;
+    if (!window.confirm('Apply all saved term fees to eligible students in ' + className + '? Existing assignments will be skipped. Admission and manual fees are excluded.')) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await schoolFeesApi.applyTemplate(template.id);
+      setMessage(result.created + ' fee assignments created; ' + result.skipped + ' existing assignments skipped.');
+      setRows((await schoolFeesApi.assignments(year, term)).assignments);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to apply template.'); }
+    finally { setBusy(false); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -79,6 +90,7 @@ export function SchoolFeeStructureSettings() {
     <label className="school-settings-field">Amount per student (GH₵)<input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
     <label className="school-settings-field">Billing frequency<select value={frequency} onChange={e => setFrequency(e.target.value)}><option value="TERM">Every term</option><option value="ADMISSION_ONCE">Once on admission</option><option value="MANUAL">Manual assignment</option></select></label>
     <button type="button" className="primary-button" disabled={busy || !ready || !selectedClass} onClick={() => void saveTemplate()}>Save Fee Template</button>
+    <button type="button" className="primary-button" disabled={busy || !template || !selectedClass?.studentCount || !items.some(i => i.frequency === 'TERM')} onClick={() => void applyTemplate()}>Apply All Saved Term Fees</button>
     <button className="primary-button" type="submit" disabled={busy || !selectedClass?.studentCount}>{busy ? 'Assigning…' : 'Assign Fees to Existing Students'}</button></fieldset>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </form><section className="school-settings-card"><h3>Saved fee template</h3><p>Select an item to edit its amount and frequency. Saving does not bill students.</p>{items.map(item => <div key={item.description} className="school-settings-field"><strong>{item.description} — GH₵{(item.amountPesewas / 100).toFixed(2)}</strong><span>{item.frequency}</span><button type="button" disabled={busy} onClick={() => {setName(paymentTypes.includes(item.description) ? item.description : 'Custom'); setCustom(item.description); setAmount((item.amountPesewas / 100).toFixed(2)); setFrequency(item.frequency);}}>Edit</button></div>)}<h3>Existing student fee assignments</h3><p>Current period, selected class. These are individual billed obligations, not reusable fee templates.</p>
