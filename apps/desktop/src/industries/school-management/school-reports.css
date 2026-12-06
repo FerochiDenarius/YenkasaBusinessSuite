@@ -47,3 +47,11 @@
   body:has(.school-report-document) .school-report-document:first-child { break-before: auto; }
   body:has(.school-report-document) .school-report-document tr { break-inside: avoid; }
 }
+
+/* Compact report navigation immediately below the page heading. */
+.school-reports .school-report-categories { display:flex; flex-wrap:wrap; gap:4px 12px; overflow:visible; padding:0; border-bottom:1px solid #dbe3ee; margin:0 0 12px; }
+.school-reports .school-report-categories button { flex:0 0 auto; min-width:0; min-height:34px; padding:6px 8px; gap:6px; border:0; border-bottom:2px solid transparent; border-radius:4px 4px 0 0; background:transparent; box-shadow:none; font-size:12px; white-space:nowrap; }
+.school-reports .school-report-categories button svg { width:15px; height:15px; flex-shrink:0; }
+.school-reports .school-report-categories button strong { font-size:12px; font-weight:600; }
+.school-reports .school-report-categories button.active { border-bottom-color:#1765d8; background:rgba(23,101,216,.08); }
+.school-reports .school-report-categories button:focus-visible { outline:2px solid #1765d8; outline-offset:-2px; }
