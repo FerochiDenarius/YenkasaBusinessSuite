@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Save, Search, Trash2 } from 'lucide-react';
-import type { SchoolRecord, AcademicYear } from '../../renderer/api';
+import type { AcademicYear } from '@yenkasa/contracts';
+import type { SchoolRecord } from '../../renderer/api';
 import { schoolRecordsApi } from '../../renderer/api';
 import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 
