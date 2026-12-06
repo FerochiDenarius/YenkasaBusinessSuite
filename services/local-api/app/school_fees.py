@@ -540,6 +540,56 @@ def school_fees_router():
                 results.append(school_record_payload(row))
             return {'assignments': results}
 
+    @router.post('/templates/{template_id}/apply')
+    def apply_template(template_id: str, request: Request):
+        company_id, actor_id, _, _ = authorize(request, 'school_fee_assignments_manage')
+        now = now_iso()
+        created = 0
+        skipped = 0
+        with Session(engine) as session:
+            if session.get_bind().dialect.name == 'sqlite':
+                session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+            template = session.scalar(select(SchoolRecord).where(SchoolRecord.id == template_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == 'school-settings', SchoolRecord.active.is_(True)))
+            if template is None:
+                raise HTTPException(404, 'Fee template not found')
+            config = record_data(template)
+            if config.get('settingsType') != 'FEE_STRUCTURE':
+                raise HTTPException(422, 'Not a fee structure')
+            from app.main import validate_school_record
+            validate_school_record('school-settings', config)
+            year = session.scalar(select(AcademicYear).where(AcademicYear.id == config['academicYearId'], AcademicYear.company_id == company_id))
+            term = session.scalar(select(AcademicTerm).where(AcademicTerm.id == config['termId'], AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == config['academicYearId']))
+            if year is None or term is None:
+                raise HTTPException(422, 'Invalid academic period')
+            students = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active.is_(True))).all()
+            for student in students:
+                data = record_data(student)
+                if str(data.get('className', '')).strip().casefold() != config['className'].strip().casefold() or str(data.get('status', 'ACTIVE')).upper() in {'INACTIVE', 'WITHDRAWN', 'ARCHIVED'}:
+                    continue
+                for item in config['items']:
+                    # Bulk term billing must never charge admission-only or manual items.
+                    if item['frequency'] != 'TERM':
+                        continue
+                    description = item['description'].strip()
+                    key = '|'.join((year.id, term.id, student.id, description.casefold()))
+                    if session.scalar(select(SchoolFeeAssignmentKey.id).where(SchoolFeeAssignmentKey.company_id == company_id, SchoolFeeAssignmentKey.assignment_key == key)):
+                        skipped += 1
+                        continue
+                    record_id = str(uuid4())
+                    amount = item['amountPesewas']
+                    fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': data.get('className', ''), 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': 'TERM'}
+                    record = SchoolRecord(id=record_id, company_id=company_id, resource='fees', record_key=f'FEE-{record_id}', data_json=json.dumps(fee_data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
+                    assignment = SchoolFeeAssignmentKey(id=str(uuid4()), company_id=company_id, fee_record_id=record_id, assignment_key=key)
+                    session.add(record)
+                    session.add(assignment)
+                    session.flush()
+                    enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fees', entity_id=record_id, operation='UPSERT', payload=school_record_payload(record), idempotency_key=f'school-fee-assignment:{record_id}')
+                    enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fee_assignment_key', entity_id=assignment.id, operation='UPSERT', payload={'id': assignment.id, 'feeRecordId': record_id, 'assignmentKey': key}, idempotency_key=f'school-fee-assignment-key:{assignment.id}')
+                    created += 1
+            session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=actor_id, action='school_fee_template_applied', target_user_id=template.id, created_at=now))
+            session.commit()
+        return {'created': created, 'skipped': skipped}
+
     @router.post('/assignments')
     def create_assignment(payload: SchoolFeeAssignmentPayload, request: Request):
         company_id, actor_id, _, _ = authorize(request, 'school_fee_assignments_manage')
