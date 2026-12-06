@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Save, Search, Trash2 } from 'lucide-react';
-import type { SchoolRecord } from '../../renderer/api';
+import type { SchoolRecord, AcademicYear } from '../../renderer/api';
 import { schoolRecordsApi } from '../../renderer/api';
 import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 
@@ -162,6 +162,7 @@ const configs: Record<string, { resource: string; fields: FieldDef[] }> = {
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'academicYear', label: 'Academic Year' },
       { key: 'period', label: 'Term / Semester' },
+      { key: 'invigilator', label: 'Invigilator' },
     ],
   },
   Results: {
@@ -218,6 +219,7 @@ export function SchoolResourcePage({
 }) {
   const [records, setRecords] = useState<SchoolRecord[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [examYears, setExamYears] = useState<AcademicYear[]>([]);
   const [references, setReferences] = useState<Record<string, string[]>>({});
   const [loadingReferences, setLoadingReferences] = useState(true);
   const [tab, setTab] = useState<'exams' | 'results'>(initialTab);
@@ -287,6 +289,14 @@ export function SchoolResourcePage({
     try {
       const loaded = await schoolRecordsApi.list(config.resource);
       setRecords(loaded);
+      if (selectedModule === 'Examinations') {
+        const result = await schoolRecordsApi.examinationOptions();
+        setExamYears(result.academicYears);
+        setReferences({...result.options, academicYear: result.academicYears.map(y=>y.name)});
+        const year = result.academicYears.find(y=>y.isActive);
+        if (year) setDraft(old=>({...old, academicYear:old.academicYear || year.name, period:old.period || year.periods.find(p=>p.isCurrent)?.name || ''}));
+        return;
+      }
       const refs: Record<string, string[]> = {};
       const [students, classes, subjects, teachers, exams] = await Promise.all([
         ['School Fees', 'Attendance', 'Results'].includes(selectedModule)
@@ -360,6 +370,11 @@ export function SchoolResourcePage({
     setError('');
     try {
       const data = { ...draft };
+      if (selectedModule === 'Examinations') {
+        const year = examYears.find(y=>y.name===draft.academicYear);
+        if (!year || !year.periods.some(p=>p.name===draft.period) || !draft.date || !['title','className','subject'].every(k=>references[k]?.includes(draft[k]))) throw new Error('Select valid examination, class, subject, academic year, term and date.');
+        data.examType = draft.title;
+      }
       if (isStaffResource && !editing) delete data.staffNumber;
       const payload = isStaffResource
         ? { data, ...(editing ? { recordKey: editing.recordKey } : {}) }
@@ -523,7 +538,9 @@ export function SchoolResourcePage({
           <h2>{editing ? `Edit ${title} record` : `Add ${title} record`}</h2>
           <div className="school-resource-form">
             {config.fields.map((field) => {
-              const options = field.options ?? references[field.key];
+              const options = selectedModule === 'Examinations' && field.key !== 'date'
+                ? (field.key === 'period' ? examYears.find(y=>y.name===draft.academicYear)?.periods.map(p=>p.name) ?? [] : references[field.key] ?? [])
+                : field.options ?? references[field.key];
                       const isStaffIdField = isStaffResource && field.key === 'staffNumber';
               return (
                 <label key={field.key} className="school-config-field">
@@ -532,7 +549,7 @@ export function SchoolResourcePage({
                     <select
                       value={draft[field.key] ?? ''}
                       onChange={(e) =>
-                        setDraft((v) => ({ ...v, [field.key]: e.target.value }))
+                        setDraft((v) => ({ ...v, [field.key]: e.target.value, ...(selectedModule==='Examinations' && field.key==='academicYear'?{period:''}:{}) }))
                       }
                     >
                       <option value="">Select…</option>
@@ -709,6 +726,7 @@ function human(value: string) {
     .replace(/\b\w/g, (v) => v.toUpperCase());
 }
 function recordKey(resource: string, draft: Record<string, string>) {
+  if (resource === 'examinations') return JSON.stringify([draft.title,draft.className,draft.subject,draft.academicYear,draft.period,draft.date]);
   if (resource === 'attendance') return `${draft.date}:${draft.studentNumber}`;
   if (resource === 'exam-results')
     return `${draft.examName}:${draft.subject}:${draft.studentNumber}`;
