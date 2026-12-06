@@ -294,7 +294,7 @@ def test_legacy_exam_results_keep_student_link_validation(school_settings_engine
 
 
 def test_examination_submission_requires_complete_class_and_publishes_immutably(
-    school_settings_engine,
+    school_settings_engine, monkeypatch,
 ):
     with Session(school_settings_engine) as session:
         seed_records = [
@@ -370,7 +370,16 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
         session.commit()
 
     client = TestClient(app)
-    headers = {'X-Role': 'HQ_ADMIN'}
+    from app.main import Owner, owner_sessions
+    with Session(school_settings_engine) as session:
+        owner = Owner(company_id=1, full_name='Test Owner', role='School Owner',
+                      phone='0200000000', email='owner@example.test', password_hash='test-hash')
+        session.add(owner)
+        session.commit()
+        owner_id = owner.id
+    token = str(uuid4())
+    monkeypatch.setitem(owner_sessions, token, owner_id)
+    headers = {'X-Owner-Session': token}
     incomplete = {
         'recordKey': 'exam-review-submission',
         'data': {
@@ -384,6 +393,8 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
             }],
         },
     }
+    unauthorized = client.post('/api/school/records/exam-results', headers={'X-Role': 'HQ_ADMIN'}, json=incomplete)
+    assert unauthorized.status_code == 403
     created = client.post(
         '/api/school/records/exam-results', headers=headers, json=incomplete,
     )
@@ -452,6 +463,8 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
     )
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()['record']['data']['status'] == 'SUBMITTED'
+    assert submitted.json()['record']['data']['assessmentSnapshot'] == [{'name': 'Class Test', 'weight': 40}, {'name': 'Final Exam', 'weight': 60}]
+    assert submitted.json()['record']['data']['passMarkSnapshot'] == 50
     assert submitted.json()['record']['data']['results'][0]['score'] == 86
     assert submitted.json()['record']['data']['results'][1]['remark'] == 'Absent'
 
