@@ -3587,6 +3587,7 @@ def require_school_actor(
     request: Request,
     administrators_only: bool = False,
     permission: str = '',
+    allow_unactivated: bool = False,
 ) -> UserAccount:
     token = request.headers.get('x-school-user-session', '').strip()
     user_id = school_user_sessions.get(token)
@@ -3603,6 +3604,15 @@ def require_school_actor(
         if user is None or user.role not in SCHOOL_USER_ROLES or company is None or company.industry_profile != 'SCHOOL_MANAGEMENT':
             school_user_sessions.pop(token, None)
             raise HTTPException(403, 'This account is not authorized for School Management')
+        if not allow_unactivated and device_activation_enforced():
+            installation_id = get_installation_id(session)
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == user.company_id,
+                DeviceActivation.installation_id == installation_id,
+            ))
+            allowed, _, reason = school_device_authorization(device)
+            if not allowed:
+                raise HTTPException(403, f'Device activation required: {reason}')
         if administrators_only and user.role not in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}:
             raise HTTPException(403, 'School administrator permission is required')
         if permission and not school_user_has_permission(user, permission):
@@ -3632,7 +3642,7 @@ def require_school_activation_actor(
                 full_name=owner.full_name,
                 role='SCHOOL_OWNER',
             )
-    user = require_school_actor(request, administrators_only=administrators_only)
+    user = require_school_actor(request, administrators_only=administrators_only, allow_unactivated=True)
     return SchoolActivationActor(
         actor_id=user.id,
         company_id=user.company_id,
@@ -3795,7 +3805,7 @@ def school_logout(request: Request) -> dict:
 
 @app.get('/api/school/auth/session')
 def restore_school_session(request: Request) -> dict:
-    actor = require_school_actor(request)
+    actor = require_school_actor(request, allow_unactivated=True)
     with Session(engine) as session:
         installation_id = get_installation_id(session)
         device = session.scalar(select(DeviceActivation).where(
