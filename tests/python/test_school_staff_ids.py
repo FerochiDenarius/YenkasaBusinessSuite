@@ -259,11 +259,12 @@ def test_offline_staff_ids_finalize_during_sync_and_follow_account_link(staff_en
                 entry.status = 'SYNCED'
             return len(entries)
 
+        monkeypatch.setattr('app.main.ensure_school_cloud_schema', lambda _cloud_url: None)
         monkeypatch.setattr('app.main.pull_school_cloud_changes', fake_pull)
         monkeypatch.setattr('app.main.sync_school_outbox_entries', fake_sync)
         sync = client.post('/api/school/sync/run', headers=headers)
         assert sync.status_code == 200, sync.text
-        assert sync.json()['finalizedStaffIds'] == 1
+        assert sync.json().get('finalizedStaffIds') == 1, sync.text
 
         with Session(staff_engine) as session:
             record = session.get(SchoolRecord, provisional['id'])
