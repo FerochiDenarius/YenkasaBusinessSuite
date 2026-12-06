@@ -3325,6 +3325,11 @@ def ensure_school_cloud_schema(database_url: str) -> str:
             cursor.execute(
                 'REVOKE ALL ON public.yenkasa_schema_migrations FROM PUBLIC, anon, authenticated'
             )
+            # Custom PostgreSQL databases in a Supabase project may not have
+            # the Supabase Auth schema. Keep RLS enabled and deny JWT-based
+            # access there; the trusted direct database connection is unchanged.
+            cursor.execute("SELECT to_regprocedure('auth.jwt()') IS NOT NULL")
+            has_auth_jwt = bool(cursor.fetchone()[0])
             applied_count = 0
             for migration_path in migrations:
                 migration_id = migration_path.stem
@@ -3334,7 +3339,13 @@ def ensure_school_cloud_schema(database_url: str) -> str:
                 )
                 if cursor.fetchone():
                     continue
-                cursor.execute(migration_path.read_text(encoding='utf-8'), prepare=False)
+                migration_sql = migration_path.read_text(encoding='utf-8')
+                if not has_auth_jwt:
+                    migration_sql = migration_sql.replace(
+                        "company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', '')",
+                        "FALSE",
+                    )
+                cursor.execute(migration_sql, prepare=False)
                 cursor.execute(
                     'INSERT INTO public.yenkasa_schema_migrations (migration_id) VALUES (%s)',
                     (migration_id,),
