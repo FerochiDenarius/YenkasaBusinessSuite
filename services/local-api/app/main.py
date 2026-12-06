@@ -2469,15 +2469,19 @@ def validate_school_record_links(session: Session, company_id: int, resource: st
 def school_exam_actor(request: Request, permission: str) -> dict:
     if request.headers.get('x-school-user-session'):
         user = require_school_actor(request, permission=permission)
+        if user.role == 'TEACHER' and permission in {'examinations_review', 'examinations_approve', 'examinations_publish'}:
+            raise HTTPException(403, 'Teachers cannot review, approve or publish examination submissions')
         return {
             'id': user.id,
             'name': user.full_name,
             'staffId': user.staff_id or '',
             'role': user.role,
         }
-    require_school_setup_access(request, permission)
+    if request.headers.get('x-user-id'):
+        raise HTTPException(403, 'Use an authenticated school staff session for examination submissions')
+    require_hq(request)
     return {
-        'id': request.headers.get('x-user-id', 'HQ_OWNER'),
+        'id': 'HQ_OWNER',
         'name': 'School Administrator',
         'role': 'SCHOOL_OWNER',
     }
@@ -2696,6 +2700,12 @@ def list_school_records(resource: str, request: Request, include_inactive: bool 
         query = select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == resource)
         if not include_inactive: query = query.where(SchoolRecord.active == True)
         rows = session.scalars(query.order_by(SchoolRecord.created_at.desc())).all()
+        if resource == 'exam-results':
+            actor = school_exam_actor(request, 'examinations_view')
+            user = require_school_actor(request) if request.headers.get('x-school-user-session') else None
+            reviewer = user is None or (user.role != 'TEACHER' and any(school_user_has_permission(user, p) for p in ('examinations_review', 'examinations_approve', 'examinations_publish')))
+            if not reviewer:
+                rows = [row for row in rows if (lambda data: data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' or data.get('status') == 'PUBLISHED' or data.get('createdByUserId') == actor['id'])(json.loads(row.data_json or '{}'))]
         return {'records': [school_record_payload(row) for row in rows]}
 
 @app.post('/api/school/records/{resource}')
@@ -2792,7 +2802,13 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
         existing_data = existing_data if isinstance(existing_data, dict) else {}
         data = dict(payload.data)
         actor = None
+        if resource == 'exam-results' and existing_data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+            raise HTTPException(409, 'Create examination submissions through the draft workflow')
         if resource == 'exam-results' and existing_data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+            if data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION':
+                raise HTTPException(422, 'Examination submission type cannot be changed')
+            if str(data.get('examinationId', '')) != str(existing_data.get('examinationId', '')):
+                raise HTTPException(422, 'Examination submission cannot be reassigned')
             old_status = str(existing_data.get('status', 'DRAFT'))
             new_status = str(data.get('status', old_status))
             if old_status == 'PUBLISHED':
@@ -2906,8 +2922,12 @@ def deactivate_school_record(resource: str, record_id: str, request: Request) ->
                 data = json.loads(record.data_json or '{}')
             except json.JSONDecodeError:
                 data = {}
-            if isinstance(data, dict) and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION' and data.get('status') not in {'DRAFT', 'RETURNED'}:
-                raise HTTPException(409, 'Submitted examination results cannot be archived')
+            if isinstance(data, dict) and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+                actor = school_exam_actor(request, 'examinations_delete')
+                if actor['role'] == 'TEACHER' and data.get('createdByUserId') != actor['id']:
+                    raise HTTPException(403, 'Teachers can archive only their own examination submissions')
+                if data.get('status') not in {'DRAFT', 'RETURNED'}:
+                    raise HTTPException(409, 'Submitted examination results cannot be archived')
         if resource == 'classes' and session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active == True, SchoolRecord.data_json.ilike(f'%"className": "{record.record_key}"%')).limit(1)):
             raise HTTPException(409, 'This class has student records and cannot be deactivated')
         record.active = False; record.updated_at = now_iso(); session.flush(); result = school_record_payload(record)
