@@ -107,6 +107,9 @@ function SchoolManagementShell() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
   const [setupComplete, setSetupComplete] = useState(false);
+  const [activationVerifiedToken, setActivationVerifiedToken] = useState('');
+  const activationSession = staff || owner;
+  const activationPending = Boolean(setupComplete && activationSession && activationVerifiedToken !== activationSession.token);
   const [initialized, setInitialized] = useState(false);
   const [initializationError, setInitializationError] = useState('');
   const [initializationAttempt, setInitializationAttempt] = useState(0);
@@ -185,12 +188,8 @@ function SchoolManagementShell() {
       setActive('School Login');
       return;
     }
-    setActive(
-      identity.kind === 'staff' && identity.session.deviceActivationRequired
-        ? 'Device Activation'
-        : 'Dashboard',
-    );
-  }, [identity, initialized, ownerRequired, restoring, setupComplete]);
+    setActive(activationPending ? 'Device Activation' : 'Dashboard');
+  }, [identity, initialized, ownerRequired, restoring, setupComplete, activationPending]);
 
   useEffect(() => {
     if (!identity) {
@@ -218,7 +217,7 @@ function SchoolManagementShell() {
   }, [identity]);
 
   useEffect(() => {
-    if (!identity || !networkOnline) return undefined;
+    if (!identity || !networkOnline || activationPending || !setupComplete) return undefined;
     let cancelled = false;
     const synchronize = async () => {
       try {
@@ -243,7 +242,7 @@ function SchoolManagementShell() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [identity, networkOnline]);
+  }, [identity, networkOnline, activationPending, setupComplete]);
   useEffect(() => {
     if (
       !identity ||
@@ -336,9 +335,7 @@ function SchoolManagementShell() {
       return;
     }
     if (
-      setupComplete &&
-      identity?.kind === 'staff' &&
-      identity.session.deviceActivationRequired &&
+      activationPending &&
       label !== 'Device Activation'
     ) {
       setActive('Device Activation');
@@ -597,12 +594,13 @@ function SchoolManagementShell() {
             <SchoolAccessDenied message={deniedMessage} />
           ) : setupNotice && active !== 'School Setup' ? (
             <SchoolAccessDenied message={setupNotice} />
-          ) : active === 'Device Activation' && staff ? (
+          ) : (active === 'Device Activation' || activationPending) && activationSession ? (
             <SchoolDeviceActivation
-              session={staff}
+              session={activationSession}
               onActivated={() => {
-                const updated = { ...staff, deviceActivationRequired: false };
-                updateStaffSession(updated);
+                setActivationVerifiedToken(activationSession.token);
+                if (staff) updateStaffSession({ ...staff, deviceActivationRequired: false });
+                setActive('Dashboard');
               }}
               onLogout={() => void signOutAndReturnToLogin()}
             />
@@ -627,7 +625,8 @@ function SchoolManagementShell() {
                       onComplete={() => {
                         setSetupComplete(true);
                         setSetupNotice('');
-                        navigate('Dashboard', true);
+                        setActivationVerifiedToken('');
+                        setActive('Device Activation');
                       }}
                     />
                   </SchoolPermissionGuard>
@@ -645,7 +644,8 @@ function SchoolManagementShell() {
                   onComplete={() => {
                     setSetupComplete(true);
                     setSetupNotice('');
-                    navigate('Dashboard', true);
+                    setActivationVerifiedToken('');
+                        setActive('Device Activation');
                   }}
                 />
               )}
