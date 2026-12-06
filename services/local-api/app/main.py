@@ -3914,6 +3914,13 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             device.registration_error = 'Developer Console registration failed. Check enrollment authorization and connectivity.'
         session.flush()
         dashboard_allowed, _, _ = school_device_authorization(device)
+        account_registered = False
+        if dashboard_allowed:
+            try:
+                account_registered = register_school_account_with_developer_console(info, actor)
+            except Exception:
+                account_registered = False
+        dashboard_allowed = dashboard_allowed and account_registered
         if dashboard_allowed:
             session.add(AuditLog(
                 id=str(uuid4()), company_id=actor.company_id, branch_id='',
@@ -3926,8 +3933,9 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             'device': to_device_payload(device, ''),
             'localActivationSaved': True,
             'remoteRegistrationConfirmed': registered,
+            'accountRegistrationConfirmed': account_registered,
             'dashboardAllowed': dashboard_allowed,
-            'message': 'Device registered with the Developer Console.' if dashboard_allowed else 'Device saved locally. Developer Console registration is pending; dashboard access remains blocked until registration succeeds.',
+            'message': 'Account activated on this installation.' if dashboard_allowed else 'Installation or account registration is pending. Connect to the Developer Console and retry activation.',
         }
 
 @app.get('/api/school/devices')
@@ -4012,6 +4020,30 @@ def ensure_developer_console_enrollment(client: TelemetryClient, company: Compan
     if branch_identity:
         client.update_branch(branch_identity)
     return True
+
+def register_school_account_with_developer_console(info, actor: SchoolActivationActor) -> bool:
+    from urllib.request import Request as UrlRequest, urlopen
+    client = telemetry_feedback_client(info)
+    if not client.config.api_base_url or not client.installation_key:
+        return False
+    url = client.config.api_base_url.rstrip('/') + '/v1/installation-account'
+    if urlsplit(url).scheme != 'https':
+        return False
+    body = json.dumps({
+        'application_key': client.config.application_key,
+        'installation_id': info.installation_id,
+        'source_account_id': actor.actor_id,
+        'account_role': actor.role,
+    }).encode('utf-8')
+    request = UrlRequest(url, data=body, headers={
+        'Authorization': f'Bearer {client.installation_key}',
+        'Content-Type': 'application/json',
+    }, method='POST')
+    with urlopen(request, timeout=10) as response:
+        result = json.loads(response.read(65536))
+    return (result.get('registered') is True
+            and result.get('installation_id') == info.installation_id
+            and result.get('source_account_id') == actor.actor_id)
 
 def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info, enrollment_token: str = '') -> bool:
     if os.getenv('PYTEST_CURRENT_TEST'):
