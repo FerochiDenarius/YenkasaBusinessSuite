@@ -16,6 +16,7 @@ import type {
   DocumentTemplateStyles,
 } from '@yenkasa/contracts';
 import { companyApi } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const fallback: CompanyRegistration = {
   registeredName: 'Yenkasa Builders Supplies Ltd',
@@ -131,6 +132,7 @@ export function ConnectedBusinessInfo() {
         <strong>Business Information</strong>
       </div>
       <section className="setup-title">
+        <ProductLogo className="setup-title-product-logo" />
         <div className="setup-title-icon">
           <Building2 size={31} />
         </div>

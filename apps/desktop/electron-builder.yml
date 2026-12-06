@@ -1,12 +1,17 @@
 appId: com.yenkasa.businesssuite
 productName: YenkasaBusinessSuite
 electronVersion: 33.4.11
+forceCodeSigning: true
 directories:
   output: release
 files:
   - out/**
   - package.json
 extraResources:
+  - from: src/assets/branding/yenkasa-africa-emblem.png
+    to: branding/yenkasa-africa-emblem.png
+  - from: src/assets/branding/yenkasa-africa-emblem.ico
+    to: branding/yenkasa-africa-emblem.ico
   - from: packaging/local-api
     to: local-api
     filter:
@@ -20,12 +25,33 @@ mac:
     - zip
   category: public.app-category.business
 win:
+  icon: src/assets/branding/yenkasa-africa-emblem.ico
   target:
     - nsis
   artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
+  verifyUpdateCodeSignature: true
+  signtoolOptions:
+    certificateSubjectName: Yenkasa Soft-O-Tech
+    certificateSha1: 12766A0DA443BC67D77CFC4F00D15248903DCF98
+    publisherName:
+      - CN=Yenkasa Soft-O-Tech
+    signingHashAlgorithms:
+      - sha256
+    timeStampServer: http://timestamp.digicert.com
 nsis:
+  installerIcon: src/assets/branding/yenkasa-africa-emblem.ico
+  uninstallerIcon: src/assets/branding/yenkasa-africa-emblem.ico
+  installerHeaderIcon: src/assets/branding/yenkasa-africa-emblem.ico
   oneClick: false
+  perMachine: true
+  guid: 69847e6f-d196-5259-bd91-d9ba44f08f9b
+  allowElevation: true
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   deleteAppDataOnUninstall: false
+  runAfterFinish: true
+publish:
+  provider: generic
+  url: https://yenkasa-update-server-staging.enkasa-ontrol-enter.workers.dev/v1/electron-updater/windows/x64/
+  channel: beta

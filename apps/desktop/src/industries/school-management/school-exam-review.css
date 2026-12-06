@@ -1,0 +1,205 @@
+.school-exam-review {
+  display: grid;
+  gap: 14px;
+  color: #172b4d;
+}
+.school-exam-review-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.school-exam-review-heading h2 {
+  margin: 0;
+  color: #142b50;
+  font-size: 19px;
+}
+.school-exam-review-heading p,
+.school-exam-review-queue > p {
+  margin: 5px 0 0;
+  color: #526782;
+  font-size: 12px;
+}
+.school-exam-review-heading label {
+  display: grid;
+  min-width: min(320px, 100%);
+  gap: 5px;
+  color: #273b58;
+  font-size: 11px;
+  font-weight: 650;
+}
+.school-exam-review-heading select,
+.school-exam-review-table input:not([type='checkbox']),
+.school-exam-review-actions input {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+.school-exam-review-table-wrap {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid #d7e0ec;
+  border-radius: 9px;
+  background: #fff;
+}
+.school-exam-review-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.school-exam-review-table th,
+.school-exam-review-table td {
+  padding: 9px;
+  border-bottom: 1px solid #e8edf4;
+  text-align: left;
+  white-space: nowrap;
+}
+.school-exam-review-table thead th {
+  color: #244267;
+  background: #f2f6fc;
+}
+.school-exam-review-table tbody th {
+  color: #273b58;
+  font-weight: 650;
+}
+.school-exam-review-table tbody th small {
+  display: block;
+  margin-top: 3px;
+  color: #718198;
+  font-weight: 400;
+}
+.school-exam-review-table input[type='number'] {
+  width: 92px;
+}
+.school-exam-review-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.school-exam-review-actions button,
+.school-exam-review-queue article > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid #d7e0ec;
+  border-radius: 6px;
+  color: #244267;
+  background: white;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.school-exam-review-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.school-exam-review-actions button:last-child,
+.school-exam-review-queue article > button {
+  color: #fff;
+  border-color: #1764e8;
+  background: #1764e8;
+}
+.school-exam-review-queue {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid #dbe5f2;
+  border-radius: 9px;
+  background: #fff;
+}
+.school-exam-review-queue h3 {
+  margin: 0;
+  color: #142b50;
+  font-size: 14px;
+}
+.school-exam-review-queue article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #e8edf4;
+}
+.school-exam-review-queue article > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+.school-exam-review-queue article strong {
+  font-size: 11px;
+}
+.school-exam-review-queue article span,
+.school-exam-review-queue article p {
+  color: #526782;
+  font-size: 10px;
+}
+.school-exam-review-queue article p {
+  margin: 0;
+}
+.school-exam-review-empty,
+.school-exam-review-status,
+.school-exam-review-alert {
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.school-exam-review-empty,
+.school-exam-review-status {
+  color: #526782;
+  background: #f2f6fc;
+}
+.school-exam-review-alert.error {
+  color: #a63d50;
+  background: #fff0f2;
+}
+.school-exam-review-alert.success {
+  color: #247a58;
+  background: #effaf4;
+}
+@media (max-width: 720px) {
+  .school-exam-review-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .school-exam-review-heading label {
+    min-width: 0;
+  }
+  .school-exam-review-queue article {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+:root[data-theme='dark'] .school-exam-review,
+:root[data-theme='dark'] .school-exam-review-heading h2,
+:root[data-theme='dark'] .school-exam-review-queue h3 {
+  color: #e8e4ef;
+}
+:root[data-theme='dark'] .school-exam-review-heading p,
+:root[data-theme='dark'] .school-exam-review-heading label,
+:root[data-theme='dark'] .school-exam-review-queue article span,
+:root[data-theme='dark'] .school-exam-review-queue article p {
+  color: #aaa2b8;
+}
+:root[data-theme='dark'] .school-exam-review-table-wrap,
+:root[data-theme='dark'] .school-exam-review-queue,
+:root[data-theme='dark'] .school-exam-review-heading select,
+:root[data-theme='dark'] .school-exam-review-table input:not([type='checkbox']),
+:root[data-theme='dark'] .school-exam-review-actions input {
+  border-color: #393344;
+  color: #eee8fa;
+  background: #191720;
+}
+:root[data-theme='dark'] .school-exam-review-table th,
+:root[data-theme='dark'] .school-exam-review-table td,
+:root[data-theme='dark'] .school-exam-review-queue article {
+  border-color: #393344;
+  color: #e8e4ef;
+}

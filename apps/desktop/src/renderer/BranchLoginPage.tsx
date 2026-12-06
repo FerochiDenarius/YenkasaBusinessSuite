@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Eye, EyeOff, LockKeyhole, LogIn, MapPin, Store } from 'lucide-react';
 import type { AuthSession, Branch } from '@yenkasa/contracts';
 import { authApi, branchApi } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const roleLabels = {
   BRANCH_MANAGER: 'Branch Manager',
@@ -79,7 +80,7 @@ export function BranchLoginPage({
   return (
     <div className="branch-login-content">
       <section className="branch-login-card">
-        <Store className="branch-login-icon" size={50} />
+        <ProductLogo className="branch-login-product-logo" />
         <h2>Branch Login</h2>
         <p>Sign in to access the branch system</p>
         {branch ? (

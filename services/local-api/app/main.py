@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import sys
 from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -132,6 +133,9 @@ SCHOOL_SPECIAL_PERMISSIONS = {
     'school_payments_view',
     'school_payments_reverse',
     'school_receipts_print',
+    'examinations_review',
+    'examinations_approve',
+    'examinations_publish',
 }
 SCHOOL_ASSIGNABLE_PERMISSIONS = SCHOOL_SPECIAL_PERMISSIONS | {
     permission
@@ -1748,7 +1752,21 @@ def require_school_sync_access(request: Request) -> int:
 SCHOOL_RESOURCE_PERMISSIONS = {
     'classes': SCHOOL_MODULE_PERMISSIONS['classes'],
     'subjects': SCHOOL_MODULE_PERMISSIONS['subjects'],
-    'grading': SCHOOL_MODULE_PERMISSIONS['grading'],
+    'grading': (
+        'examinations_edit',
+        'grading_create',
+        'grading_edit',
+        'grading_delete',
+    ),
+    'class-book-allocations': (
+        'classes_view', 'owner_settings', 'owner_settings', 'owner_settings',
+    ),
+    'prospectus': (
+        'admissions_view', 'admissions_create', 'admissions_edit', 'admissions_delete',
+    ),
+    'school-settings': (
+        'school_fees_view', 'owner_settings', 'owner_settings', 'owner_settings',
+    ),
     'students': SCHOOL_MODULE_PERMISSIONS['students'],
     'admissions': SCHOOL_MODULE_PERMISSIONS['admissions'],
     'teachers': SCHOOL_MODULE_PERMISSIONS['teachers'],
@@ -2077,11 +2095,18 @@ def update_academic_year(year_id: str, payload: AcademicYearPayload, request: Re
 SCHOOL_RECORD_RESOURCES = {
     'classes', 'subjects', 'grading', 'students', 'admissions', 'teachers',
     'fees', 'attendance', 'examinations', 'exam-results', 'timetable',
+    'class-book-allocations', 'prospectus', 'school-settings',
 }
 
 def validate_school_record(resource: str, data: dict) -> None:
     if not isinstance(data, dict) or len(json.dumps(data, ensure_ascii=False)) > 15_000_000:
         raise HTTPException(422, 'School record is invalid or too large')
+    if resource == 'exam-results' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+        if not str(data.get('examinationId', '')).strip():
+            raise HTTPException(422, 'Choose an examination')
+        if not isinstance(data.get('results'), list) or not data['results']:
+            raise HTTPException(422, 'Add at least one student result')
+        return
     required = {
         'classes': ('name', 'educationalLevel'), 'subjects': ('name', 'code'),
         'students': ('studentNumber', 'firstName', 'lastName', 'className'),
@@ -2091,6 +2116,9 @@ def validate_school_record(resource: str, data: dict) -> None:
         'examinations': ('title', 'className', 'subject', 'date'),
         'exam-results': ('examName', 'studentNumber', 'score'),
         'timetable': ('className', 'subject', 'weekday', 'startTime', 'endTime'),
+        'class-book-allocations': ('className', 'subject', 'bookTitle'),
+        'prospectus': ('title', 'educationalLevel', 'academicYear', 'description'),
+        'school-settings': ('settingsType',),
     }
     if resource == 'grading':
         assessments = data.get('assessments')
@@ -2125,11 +2153,50 @@ def validate_school_record(resource: str, data: dict) -> None:
         return
     missing = [name for name in required.get(resource, ()) if not str(data.get(name, '')).strip()]
     if missing: raise HTTPException(422, f'Required fields missing: {", ".join(missing)}')
+    if resource == 'prospectus':
+        items = data.get('items', [])
+        if not isinstance(items, list):
+            raise HTTPException(422, 'Prospectus items must be a list')
+        sort_orders = set()
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise HTTPException(422, 'Each prospectus item must be an object')
+            quantity = item.get('quantity', 1)
+            sort_order = item.get('sortOrder', index)
+            if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
+                raise HTTPException(422, 'Prospectus item quantity must be a positive whole number')
+            if isinstance(sort_order, bool) or not isinstance(sort_order, int) or sort_order < 0:
+                raise HTTPException(422, 'Prospectus item sort order must be a non-negative whole number')
+            if sort_order in sort_orders:
+                raise HTTPException(422, 'Prospectus item sort orders must be unique')
+            sort_orders.add(sort_order)
+            if not isinstance(item.get('label', ''), str) or not isinstance(
+                item.get('description', item.get('details', '')), str
+            ):
+                raise HTTPException(422, 'Prospectus item names and descriptions must be text')
     if resource == 'classes':
         if data.get('educationalLevel') not in SUPPORTED_SCHOOL_LEVELS: raise HTTPException(422, 'Choose a valid educational level')
         try: capacity = int(data.get('capacity', 0))
         except (TypeError, ValueError): raise HTTPException(422, 'Class capacity must be a whole number') from None
         if capacity < 1 or capacity > 5000: raise HTTPException(422, 'Class capacity must be between 1 and 5000')
+    elif resource == 'class-book-allocations':
+        try: copies = int(data.get('copies', 1))
+        except (TypeError, ValueError): raise HTTPException(422, 'Book quantity must be a whole number') from None
+        if copies < 1 or copies > 100000: raise HTTPException(422, 'Book quantity must be between 1 and 100000')
+    elif resource == 'prospectus':
+        if data.get('educationalLevel') not in SUPPORTED_SCHOOL_LEVELS:
+            raise HTTPException(422, 'Choose a valid educational level')
+    elif resource == 'school-settings':
+        if data.get('settingsType') != 'RECEIPT_TEMPLATE':
+            raise HTTPException(422, 'Unsupported school settings type')
+        template = data.get('receiptTemplate')
+        if not isinstance(template, dict):
+            raise HTTPException(422, 'Receipt template settings are required')
+        color = str(template.get('accentColor', ''))
+        if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+            raise HTTPException(422, 'Receipt accent colour must be a six-digit hex value')
+        if len(str(template.get('footerMessage', ''))) > 300:
+            raise HTTPException(422, 'Receipt footer message must be 300 characters or fewer')
     elif resource == 'subjects':
         levels = data.get('educationalLevels', [])
         if not isinstance(levels, list) or not levels or any(level not in SUPPORTED_SCHOOL_LEVELS for level in levels):
@@ -2381,7 +2448,13 @@ def validate_school_record_links(session: Session, company_id: int, resource: st
         return session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == kind, SchoolRecord.active == True, predicate).limit(1)) is not None
     if resource == 'students' and not exists('classes', SchoolRecord.record_key.ilike(str(data.get('className', '')).strip())):
         raise HTTPException(422, 'Choose an active class configured in School Setup')
-    if resource in {'fees', 'attendance', 'exam-results'} and not exists('students', SchoolRecord.record_key.ilike(str(data.get('studentNumber', '')).strip())):
+    if (
+        resource in {'fees', 'attendance'}
+        or (
+            resource == 'exam-results'
+            and data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION'
+        )
+    ) and not exists('students', SchoolRecord.record_key.ilike(str(data.get('studentNumber', '')).strip())):
         raise HTTPException(422, 'Student number does not match an active student record')
     if resource in {'examinations', 'exam-results'}:
         if resource == 'examinations' and not exists('classes', SchoolRecord.record_key.ilike(str(data.get('className', '')).strip())):
@@ -2390,8 +2463,146 @@ def validate_school_record_links(session: Session, company_id: int, resource: st
             # A subject code is the stable key; permit the displayed subject name as well.
             if not exists('subjects', SchoolRecord.data_json.ilike(f'%"name": "{str(data.get("subject", "")).replace("%", "")}"%')):
                 raise HTTPException(422, 'Choose a subject configured in School Setup')
-        if resource == 'exam-results' and not exists('examinations', SchoolRecord.record_key.ilike(str(data.get('examName', '')).strip())):
+        if resource == 'exam-results' and data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' and not exists('examinations', SchoolRecord.record_key.ilike(str(data.get('examName', '')).strip())):
             raise HTTPException(422, 'Choose an examination configured for this school')
+
+def school_exam_actor(request: Request, permission: str) -> dict:
+    if request.headers.get('x-school-user-session'):
+        user = require_school_actor(request, permission=permission)
+        return {
+            'id': user.id,
+            'name': user.full_name,
+            'role': user.role,
+        }
+    require_school_setup_access(request, permission)
+    return {
+        'id': request.headers.get('x-user-id', 'HQ_OWNER'),
+        'name': 'School Administrator',
+        'role': 'SCHOOL_OWNER',
+    }
+
+def validate_school_exam_submission(
+    session: Session,
+    company_id: int,
+    data: dict,
+    require_complete: bool,
+) -> dict:
+    result = dict(data)
+    examination = session.scalar(select(SchoolRecord).where(
+        SchoolRecord.id == str(result.get('examinationId', '')),
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'examinations',
+        SchoolRecord.active == True,
+    ))
+    if examination is None:
+        raise HTTPException(422, 'Choose an active examination')
+    exam_data = json.loads(examination.data_json or '{}')
+    result['examName'] = str(exam_data.get('title', ''))
+    result['className'] = str(exam_data.get('className', ''))
+    result['subject'] = str(exam_data.get('subject', ''))
+    result['academicYear'] = str(exam_data.get('academicYear', ''))
+    result['period'] = str(exam_data.get('period', ''))
+    result['date'] = str(exam_data.get('date', ''))
+
+    configurations = session.scalars(select(SchoolRecord).where(
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'grading',
+        SchoolRecord.active == True,
+    ).order_by(SchoolRecord.created_at.desc())).all()
+    if not configurations:
+        raise HTTPException(409, 'Configure grading and assessment weights before entering results')
+    grading = json.loads(configurations[0].data_json or '{}')
+    assessments = grading.get('assessments')
+    if not isinstance(assessments, list) or not assessments:
+        raise HTTPException(409, 'Configure assessment types before entering results')
+    assessment_names = [str(item.get('name', '')).strip() for item in assessments]
+    weights = {}
+    for assessment in assessments:
+        name = str(assessment.get('name', '')).strip()
+        try:
+            weights[name] = float(assessment.get('weight'))
+        except (AttributeError, TypeError, ValueError):
+            raise HTTPException(409, 'Configured assessment weights are invalid') from None
+    students = {}
+    for student in session.scalars(select(SchoolRecord).where(
+        SchoolRecord.company_id == company_id,
+        SchoolRecord.resource == 'students',
+        SchoolRecord.active == True,
+    )):
+        students[student.record_key.casefold()] = json.loads(student.data_json or '{}')
+
+    rows = result.get('results')
+    if not isinstance(rows, list) or not rows or len(rows) > 5000:
+        raise HTTPException(422, 'Add between 1 and 5000 student results')
+    normalized_rows = []
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise HTTPException(422, 'Student results are invalid')
+        student_number = str(row.get('studentNumber', '')).strip()
+        student = students.get(student_number.casefold())
+        if not student or str(student.get('className', '')).casefold() != result['className'].casefold():
+            raise HTTPException(422, f'Student {student_number or "(unknown)"} is not active in this examination class')
+        if student_number.casefold() in seen:
+            raise HTTPException(422, f'Student {student_number} appears more than once')
+        seen.add(student_number.casefold())
+        absent = bool(row.get('absent', False))
+        scores = row.get('scores')
+        if not isinstance(scores, dict):
+            scores = {}
+        normalized_scores = {}
+        complete = True
+        weighted_score = 0.0
+        for name in assessment_names:
+            value = scores.get(name)
+            if value is None or value == '':
+                if not absent:
+                    complete = False
+                normalized_scores[name] = None
+                continue
+            try:
+                score = float(value)
+            except (TypeError, ValueError):
+                raise HTTPException(422, f'{name} score for {student_number} must be numeric') from None
+            if not 0 <= score <= 100:
+                raise HTTPException(422, f'{name} score for {student_number} must be between 0 and 100')
+            normalized_scores[name] = score
+            weighted_score += score * weights[name] / 100
+        if require_complete and not complete:
+            raise HTTPException(422, f'Complete every assessment score or mark {student_number} absent before submission')
+        student_name = ' '.join(filter(None, [
+            str(student.get('firstName', '')).strip(),
+            str(student.get('lastName', '')).strip(),
+        ]))
+        normalized = {
+            'studentNumber': student_number,
+            'studentName': student_name,
+            'scores': normalized_scores,
+            'absent': absent,
+        }
+        if complete:
+            grade = apply_school_grade(session, company_id, {'score': 0 if absent else round(weighted_score, 2)})
+            normalized.update(grade)
+            if absent:
+                normalized['remark'] = 'Absent'
+                normalized['passed'] = False
+        else:
+            normalized.update({'score': None, 'grade': '', 'remark': '', 'passed': False})
+        normalized_rows.append(normalized)
+    if require_complete:
+        expected_students = {
+            student_number
+            for student_number, student in students.items()
+            if str(student.get('className', '')).casefold() == result['className'].casefold()
+        }
+        missing_students = expected_students - seen
+        if missing_students:
+            raise HTTPException(
+                422,
+                f'Add a result or mark absent for every student in the examination class; missing {len(missing_students)} student(s)',
+            )
+    result['results'] = normalized_rows
+    return result
 
 def apply_school_grade(session: Session, company_id: int, data: dict) -> dict:
     result = dict(data)
@@ -2514,7 +2725,28 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
             key = staff_id
         else:
             key = school_record_key(resource, data, payload.recordKey)
-        data = apply_school_grade(session, company_id, data) if resource == 'exam-results' else data
+        exam_submission = resource == 'exam-results' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
+        actor = school_exam_actor(request, 'examinations_create') if exam_submission else None
+        if exam_submission:
+            if data.get('status', 'DRAFT') != 'DRAFT':
+                raise HTTPException(422, 'New examination submissions must begin as drafts')
+            data = validate_school_exam_submission(session, company_id, data, False)
+            data.update({
+                'status': 'DRAFT',
+                'createdByUserId': actor['id'],
+                'createdByName': actor['name'],
+                'createdAt': now,
+                'reviewHistory': [{
+                    'status': 'DRAFT',
+                    'actorUserId': actor['id'],
+                    'actorName': actor['name'],
+                    'actorRole': actor['role'],
+                    'comment': '',
+                    'createdAt': now,
+                }],
+            })
+        else:
+            data = apply_school_grade(session, company_id, data) if resource == 'exam-results' else data
         validate_school_record(resource, data)
         if resource == 'classes':
             profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
@@ -2528,29 +2760,105 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
         result = school_record_payload(record)
         enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{now}')
         if record.active: refresh_school_record_progress(session, company_id, resource, now)
-        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_created', target_user_id=record.id, created_at=now))
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=actor['id'] if actor else request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_created', target_user_id=record.id, created_at=now))
         session.commit()
         return {'record': result}
 
 @app.put('/api/school/records/{resource}/{record_id}')
 def update_school_record(resource: str, record_id: str, payload: SchoolRecordPayload, request: Request) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
-    company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][2])
+    company_id, _ = require_school_setup_access(
+        request,
+        'examinations_view' if resource == 'exam-results' else SCHOOL_RESOURCE_PERMISSIONS[resource][2],
+    )
     if resource == 'fees':
         raise HTTPException(405, 'Use the dedicated school fee assignment endpoint to manage fee records')
     validate_school_record(resource, payload.data); now = now_iso()
     with Session(engine) as session:
         require_completed_school_setup(session, company_id, resource)
-        data = apply_school_grade(session, company_id, payload.data) if resource == 'exam-results' else payload.data
-        validate_school_record(resource, data)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
         if record is None: raise HTTPException(404, 'School record not found')
+        try:
+            existing_data = json.loads(record.data_json or '{}')
+        except json.JSONDecodeError:
+            existing_data = {}
+        existing_data = existing_data if isinstance(existing_data, dict) else {}
+        data = dict(payload.data)
+        actor = None
+        if resource == 'exam-results' and existing_data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+            old_status = str(existing_data.get('status', 'DRAFT'))
+            new_status = str(data.get('status', old_status))
+            if old_status == 'PUBLISHED':
+                raise HTTPException(409, 'Published examination results are immutable')
+            if new_status == old_status:
+                actor = school_exam_actor(request, 'examinations_edit')
+                if old_status not in {'DRAFT', 'RETURNED'}:
+                    raise HTTPException(409, 'Only draft or returned submissions can be edited')
+                if actor['role'] == 'TEACHER' and existing_data.get('createdByUserId') != actor['id']:
+                    raise HTTPException(403, 'Teachers can edit only their own examination submissions')
+                data = validate_school_exam_submission(session, company_id, data, False)
+                for field in ('createdByUserId', 'createdByName', 'createdAt', 'reviewHistory'):
+                    data[field] = existing_data.get(field)
+                data['status'] = old_status
+            else:
+                transitions = {
+                    ('DRAFT', 'SUBMITTED'): 'examinations_create',
+                    ('RETURNED', 'SUBMITTED'): 'examinations_create',
+                    ('RETURNED', 'DRAFT'): 'examinations_edit',
+                    ('SUBMITTED', 'RETURNED'): 'examinations_review',
+                    ('SUBMITTED', 'APPROVED'): 'examinations_approve',
+                    ('APPROVED', 'PUBLISHED'): 'examinations_publish',
+                }
+                permission = transitions.get((old_status, new_status))
+                if not permission:
+                    raise HTTPException(409, f'Invalid examination result transition: {old_status} to {new_status}')
+                actor = school_exam_actor(request, permission)
+                if old_status in {'DRAFT', 'RETURNED'} or new_status == 'SUBMITTED':
+                    if actor['role'] == 'TEACHER' and existing_data.get('createdByUserId') != actor['id']:
+                        raise HTTPException(403, 'Teachers can submit only their own examination results')
+                    data = validate_school_exam_submission(
+                        session,
+                        company_id,
+                        data,
+                        new_status == 'SUBMITTED',
+                    )
+                    for field in ('createdByUserId', 'createdByName', 'createdAt', 'reviewHistory'):
+                        data[field] = existing_data.get(field)
+                else:
+                    data = dict(existing_data)
+                    data['reviewerComment'] = str(payload.data.get('reviewerComment', '')).strip()
+                    if new_status == 'RETURNED' and not data['reviewerComment']:
+                        raise HTTPException(422, 'Add a reviewer comment before returning results')
+                data['status'] = new_status
+                history = list(existing_data.get('reviewHistory', []))
+                history.append({
+                    'status': new_status,
+                    'actorUserId': actor['id'],
+                    'actorName': actor['name'],
+                    'actorRole': actor['role'],
+                    'comment': str(payload.data.get('reviewerComment', '')).strip(),
+                    'createdAt': now,
+                })
+                data['reviewHistory'] = history
+                if new_status == 'SUBMITTED':
+                    data['submittedAt'] = now
+                    data['submittedByUserId'] = actor['id']
+                    data['submittedByName'] = actor['name']
+                elif new_status == 'RETURNED':
+                    data['returnedAt'] = now
+                    data['returnedByName'] = actor['name']
+                elif new_status == 'APPROVED':
+                    data['approvedAt'] = now
+                    data['approvedByName'] = actor['name']
+                elif new_status == 'PUBLISHED':
+                    data['publishedAt'] = now
+                    data['publishedByName'] = actor['name']
+            validate_school_record(resource, data)
+        else:
+            require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][2])
+            data = apply_school_grade(session, company_id, data) if resource == 'exam-results' else data
+            validate_school_record(resource, data)
         if resource == 'teachers':
-            try:
-                existing_data = json.loads(record.data_json or '{}')
-            except json.JSONDecodeError:
-                existing_data = {}
-            existing_data = existing_data if isinstance(existing_data, dict) else {}
             data = dict(data)
             data['staffNumber'] = str(existing_data.get('staffNumber') or record.record_key)
             data['staffIdStatus'] = str(existing_data.get('staffIdStatus') or 'FINAL')
@@ -2566,11 +2874,11 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
             allowed_levels = json.loads(profile.school_levels_json or '[]') if profile else []
             if payload.data.get('educationalLevel') not in allowed_levels: raise HTTPException(422, 'Choose an educational level selected in School Profile')
         validate_school_record_links(session, company_id, resource, data)
-        record.record_key = key; record.data_json = json.dumps(data, ensure_ascii=False); record.active = payload.active; record.updated_at = now
+        record.record_key = key; record.data_json = json.dumps(data, ensure_ascii=False); record.active = True if actor else payload.active; record.updated_at = now
         session.flush(); result = school_record_payload(record)
         refresh_school_record_progress(session, company_id, resource, now)
         enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{now}')
-        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_updated', target_user_id=record.id, created_at=now))
+        session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=actor['id'] if actor else request.headers.get('x-user-id', 'HQ_OWNER'), action=f'school_{resource.replace("-", "_")}_updated', target_user_id=record.id, created_at=now))
         session.commit(); return {'record': result}
 
 @app.delete('/api/school/records/{resource}/{record_id}')
@@ -2583,6 +2891,13 @@ def deactivate_school_record(resource: str, record_id: str, request: Request) ->
         require_completed_school_setup(session, company_id, resource)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
         if record is None: raise HTTPException(404, 'School record not found')
+        if resource == 'exam-results':
+            try:
+                data = json.loads(record.data_json or '{}')
+            except json.JSONDecodeError:
+                data = {}
+            if isinstance(data, dict) and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION' and data.get('status') not in {'DRAFT', 'RETURNED'}:
+                raise HTTPException(409, 'Submitted examination results cannot be archived')
         if resource == 'classes' and session.scalar(select(SchoolRecord.id).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active == True, SchoolRecord.data_json.ilike(f'%"className": "{record.record_key}"%')).limit(1)):
             raise HTTPException(409, 'This class has student records and cannot be deactivated')
         record.active = False; record.updated_at = now_iso(); session.flush(); result = school_record_payload(record)
@@ -2647,12 +2962,14 @@ def run_school_sync(request: Request) -> dict:
             'school_classes', 'school_subjects', 'school_grading', 'school_students',
             'school_admissions', 'school_teachers', 'school_fees', 'school_attendance',
             'school_examinations', 'school_exam_results', 'school_timetable',
+            'school_class_book_allocations', 'school_prospectus', 'school_school_settings',
             'school_account_credentials', 'password_recovery_request',
             'account_recovery_code', 'account_security_event',
             'school_fee_assignment_key', 'school_fee_payment',
             'school_fee_payment_reversal',
         }
         try:
+            ensure_school_cloud_schema(cloud_url)
             pulled, conflicts = pull_school_cloud_changes(session, company_id, cloud_url)
             finalized_staff_ids = finalize_provisional_staff_ids(session, company_id)
             pending = session.scalars(select(SyncOutboxModel).where(
@@ -2953,11 +3270,84 @@ def local_cloud_configuration(request: Request) -> dict:
         'rendererDatabaseAccess': False,
     }
 
+def ensure_school_cloud_schema(database_url: str) -> str:
+    """Apply pending, transactional School cloud SQL migrations."""
+    import psycopg
+
+    connect_url = database_url.replace('postgresql+psycopg://', 'postgresql://', 1)
+    bundle_root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2]))
+    migration_dir = bundle_root / 'cloud-api' / 'industry_migrations' / 'school_management'
+    migrations = sorted(migration_dir.glob('[0-9][0-9][0-9][0-9]_*.sql'))
+    if not migrations:
+        raise RuntimeError('The School Management cloud migrations are missing.')
+
+    with psycopg.connect(connect_url, connect_timeout=10) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('yenkasa-school-schema-migrations'))")
+            cursor.execute("SELECT to_regclass('public.companies') IS NOT NULL")
+            had_school_schema = bool(cursor.fetchone()[0])
+            cursor.execute(
+                """CREATE TABLE IF NOT EXISTS public.yenkasa_schema_migrations (
+                       migration_id VARCHAR(120) PRIMARY KEY,
+                       applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                   )"""
+            )
+            cursor.execute(
+                'REVOKE ALL ON public.yenkasa_schema_migrations FROM PUBLIC, anon, authenticated'
+            )
+            applied_count = 0
+            for migration_path in migrations:
+                migration_id = migration_path.stem
+                cursor.execute(
+                    'SELECT 1 FROM public.yenkasa_schema_migrations WHERE migration_id=%s',
+                    (migration_id,),
+                )
+                if cursor.fetchone():
+                    continue
+                cursor.execute(migration_path.read_text(encoding='utf-8'), prepare=False)
+                cursor.execute(
+                    'INSERT INTO public.yenkasa_schema_migrations (migration_id) VALUES (%s)',
+                    (migration_id,),
+                )
+                applied_count += 1
+
+            required_tables = {
+                'companies', 'school_profiles', 'school_setup_progress',
+                'academic_years', 'academic_terms', 'school_records',
+                'school_account_credentials', 'password_recovery_requests',
+                'account_recovery_codes', 'account_security_events',
+                'staff_id_sequences', 'school_fee_legacy_balances',
+                'school_fee_payments', 'school_fee_payment_allocations',
+                'school_fee_payment_reversals', 'school_fee_receipt_sequences',
+                'school_fee_collection_authorities', 'school_fee_assignment_keys',
+            }
+            cursor.execute(
+                """SELECT table_name FROM information_schema.tables
+                   WHERE table_schema='public' AND table_type='BASE TABLE'"""
+            )
+            final_tables = {row[0] for row in cursor.fetchall()}
+            missing_tables = sorted(required_tables - final_tables)
+            if missing_tables:
+                raise RuntimeError(
+                    f'The School Management cloud schema is incomplete: {", ".join(missing_tables)}'
+                )
+            cursor.execute(
+                """SELECT data_type, character_maximum_length, is_nullable
+                   FROM information_schema.columns
+                   WHERE table_schema='public' AND table_name='school_profiles'
+                     AND column_name='school_abbreviation'"""
+            )
+            if cursor.fetchone() != ('character varying', 12, 'NO'):
+                raise RuntimeError('The cloud school_abbreviation column has an incompatible definition.')
+        connection.commit()
+    if not had_school_schema:
+        return 'initialized'
+    return 'upgraded' if applied_count else 'verified'
+
 @app.post('/api/cloud/test')
 def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> dict:
-    # Testing connectivity is a read-only installation operation. It must be
-    # possible before company registration or owner credentials exist, and it
-    # only executes SELECT 1 against the submitted PostgreSQL connection.
+    # This installation operation also initializes or upgrades the Yenkasa
+    # School schema using the submitted connection, before credentials are saved.
     project_url = payload.projectUrl.strip()
     project_ref = payload.projectRef.strip()
     parsed_project_url = urlsplit(project_url)
@@ -2985,7 +3375,6 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
             with connection.cursor() as cursor:
                 cursor.execute('SELECT current_database(), current_user, 1')
                 row = cursor.fetchone()
-        return {'ok': True, 'projectRef': project_ref, 'databaseName': row[0], 'databaseUser': row[1], 'selectOne': row[2]}
     except Exception as exc:
         # Do not return the driver error because it can contain connection details.
         print(f'[cloud-test] Supabase connection failed: {type(exc).__name__}')
@@ -2999,6 +3388,19 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
         else:
             safe_message = 'Supabase connection failed. Check the project URI, password, network and SSL settings.'
         raise HTTPException(503, safe_message) from None
+    try:
+        schema_action = ensure_school_cloud_schema(dsn)
+    except Exception as exc:
+        print(f'[cloud-schema] initialization failed: {type(exc).__name__}')
+        raise HTTPException(
+            503,
+            'PostgreSQL is reachable, but the Yenkasa School schema could not be initialized or upgraded. '
+            'Check that this database account can run schema migrations, then retry.',
+        ) from None
+    return {
+        'ok': True, 'projectRef': project_ref, 'databaseName': row[0],
+        'databaseUser': row[1], 'selectOne': row[2], 'schemaAction': schema_action,
+    }
 
 @app.get('/api/installation/status')
 def installation_status() -> dict:
@@ -3007,6 +3409,7 @@ def installation_status() -> dict:
     if not cloud_url:
         return {'state': 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False}
     try:
+        ensure_school_cloud_schema(cloud_url)
         import psycopg
         with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
             with connection.cursor() as cursor:
@@ -3067,7 +3470,7 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
             message = 'No central synchronization service is configured; local data remains safe in SQLite.'
         else:
             cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
-            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable']
+            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable', 'school_class_book_allocations', 'school_prospectus', 'school_school_settings']
             school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(school_entity_types))).all()
             if not school_entries:
                 status.sync_state = 'CLOUD_READY'
@@ -3075,6 +3478,7 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
                 message = 'Cloud connection is configured; no School Management setup records are waiting for synchronization.'
             else:
                 try:
+                    ensure_school_cloud_schema(cloud_url)
                     synced_count = sync_school_outbox_entries(session, school_entries, cloud_url)
                     pending = len(session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING')).all())
                     status.sync_state = 'SYNCED' if pending == 0 else 'PARTIAL'
@@ -6250,6 +6654,34 @@ def secure_cloud_postgres_url(cloud_url: str) -> str:
         query.append('sslmode=require')
     return urlunsplit((parts.scheme, parts.netloc, parts.path, '&'.join(query), parts.fragment))
 
+def school_exam_result_sync_decision(current: dict, incoming: dict) -> str:
+    """Prevent stale synchronization from regressing authenticated result workflows."""
+    current_submission = current.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
+    incoming_submission = incoming.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
+    if current_submission != incoming_submission:
+        return 'CONFLICT'
+    if not current_submission:
+        return 'ALLOW'
+
+    current_status = str(current.get('status', 'DRAFT'))
+    incoming_status = str(incoming.get('status', 'DRAFT'))
+    if current_status == incoming_status:
+        if json.dumps(current, sort_keys=True, ensure_ascii=False) == json.dumps(
+            incoming, sort_keys=True, ensure_ascii=False
+        ):
+            return 'UNCHANGED'
+        return 'ALLOW' if current_status in {'DRAFT', 'RETURNED'} else 'CONFLICT'
+
+    allowed_transitions = {
+        ('DRAFT', 'SUBMITTED'),
+        ('RETURNED', 'DRAFT'),
+        ('RETURNED', 'SUBMITTED'),
+        ('SUBMITTED', 'RETURNED'),
+        ('SUBMITTED', 'APPROVED'),
+        ('APPROVED', 'PUBLISHED'),
+    }
+    return 'ALLOW' if (current_status, incoming_status) in allowed_transitions else 'CONFLICT'
+
 def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel], cloud_url: str) -> int:
     """Deliver School Management records and credential-recovery state to PostgreSQL."""
     import psycopg
@@ -6271,6 +6703,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
         'school_fee_payment_reversal': 10,
     }
     entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
+    committed_entries: list[SyncOutboxModel] = []
     with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             if entries:
@@ -6626,8 +7059,53 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     record = payload if payload.get('resource') else {}
                     resource = str(record.get('resource') or entry.entity_type.removeprefix('school_').replace('_', '-'))
                     record_key = str(record.get('recordKey', entry.entity_id))
-                    data_json = json.dumps(record.get('data', {}), ensure_ascii=False)
+                    record_data = record.get('data', {})
+                    data_json = json.dumps(record_data, ensure_ascii=False)
                     active = bool(record.get('active', True))
+                    if resource == 'exam-results':
+                        cursor.execute(
+                            """SELECT id, data_json, active FROM school_records
+                               WHERE company_id = %s AND id = %s""",
+                            (str(entry.company_id), entry.entity_id),
+                        )
+                        existing_result = cursor.fetchone()
+                        if existing_result is None:
+                            cursor.execute(
+                                """SELECT id, data_json, active FROM school_records
+                                   WHERE company_id = %s AND resource = %s
+                                     AND upper(record_key) = upper(%s) LIMIT 1""",
+                                (str(entry.company_id), resource, record_key),
+                            )
+                            existing_result = cursor.fetchone()
+                        if existing_result is not None:
+                            if existing_result[0] != entry.entity_id:
+                                entry.conflict_status = 'REMOTE_NEWER'
+                                continue
+                            existing_data = existing_result[1]
+                            if isinstance(existing_data, str):
+                                try:
+                                    existing_data = json.loads(existing_data)
+                                except json.JSONDecodeError:
+                                    existing_data = {}
+                            decision = school_exam_result_sync_decision(
+                                existing_data if isinstance(existing_data, dict) else {},
+                                record_data if isinstance(record_data, dict) else {},
+                            )
+                            protected_status = (
+                                existing_data.get('status')
+                                if isinstance(existing_data, dict)
+                                else ''
+                            )
+                            if decision == 'CONFLICT' or (
+                                protected_status in {'SUBMITTED', 'APPROVED', 'PUBLISHED'}
+                                and bool(existing_result[2]) != active
+                            ):
+                                entry.conflict_status = 'REMOTE_NEWER'
+                                continue
+                            if decision == 'UNCHANGED':
+                                committed_entries.append(entry)
+                                synced += 1
+                                continue
                     if resource == 'teachers':
                         cursor.execute(
                             """
@@ -6651,7 +7129,8 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         (resource, record_key, data_json, active, str(entry.company_id), entry.entity_id),
                     )
                     if cursor.rowcount:
-                        entry.status = 'SYNCED'; entry.processed_at = now_iso(); synced += 1
+                        committed_entries.append(entry)
+                        synced += 1
                         continue
                     if resource == 'teachers':
                         cursor.execute(
@@ -6696,10 +7175,13 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         )
                 else:
                     continue
-                entry.status = 'SYNCED'
-                entry.processed_at = now_iso()
+                committed_entries.append(entry)
                 synced += 1
         connection.commit()
+    processed_at = now_iso()
+    for entry in committed_entries:
+        entry.status = 'SYNCED'
+        entry.processed_at = processed_at
     return synced
 
 def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str) -> tuple[int, int]:
@@ -6790,8 +7272,38 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
                 pending = pending_edit(local.id if local else row[0])
                 if pending:
                     pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
+                remote_data = row[3]
+                if isinstance(remote_data, str):
+                    try:
+                        remote_data = json.loads(remote_data)
+                    except json.JSONDecodeError:
+                        remote_data = {}
+                if local is not None and row[1] == 'exam-results':
+                    try:
+                        local_data = json.loads(local.data_json or '{}')
+                    except json.JSONDecodeError:
+                        local_data = {}
+                    local_data = local_data if isinstance(local_data, dict) else {}
+                    remote_record_data = remote_data if isinstance(remote_data, dict) else {}
+                    decision = school_exam_result_sync_decision(
+                        local_data,
+                        remote_record_data,
+                    )
+                    if decision == 'CONFLICT':
+                        conflicts += 1
+                        continue
+                    if decision == 'UNCHANGED':
+                        if (
+                            local_data.get('status') in {'SUBMITTED', 'APPROVED', 'PUBLISHED'}
+                            and local.active != row[4]
+                        ):
+                            conflicts += 1
+                            continue
+                        local.updated_at = cloud_iso(row[6])
+                        continue
                 if local is None: local = SchoolRecord(id=row[0], company_id=company_id, created_at=cloud_iso(row[5])); session.add(local)
-                local.resource = row[1]; local.record_key = row[2]; local.data_json = row[3]
+                local.resource = row[1]; local.record_key = row[2]
+                local.data_json = json.dumps(remote_data, ensure_ascii=False)
                 local.active = row[4]; local.updated_at = cloud_iso(row[6]); pulled += 1
 
             cursor.execute(

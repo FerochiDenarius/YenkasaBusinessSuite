@@ -6,6 +6,7 @@ import type { IndustryProfile } from './api';
 import { IndustryDownloadProgressPage, type IndustryDownloadSnapshot } from './IndustryDownloadProgressPage';
 import { IndustryInstallProgressPage, type IndustryInstallSnapshot } from './IndustryInstallProgressPage';
 import type { PackageTransferSnapshot } from '../main/industry-package-manager';
+import { ProductLogo } from './ProductLogo';
 
 type IndustryOption = { id: IndustryProfile; name: string; description: string; icon: typeof Factory };
 const options: IndustryOption[] = [
@@ -131,10 +132,10 @@ export function IndustryLauncherPage({
   if (page === 'install' && selected && installSnapshot && releaseManifest) return <IndustryInstallProgressPage industry={selected} version={releaseManifest.version} snapshot={installSnapshot} onBack={() => setPage('download')} onRetry={() => void startInstall()} onContinue={() => { setPage('welcome'); void onContinue(selected); }} />;
 
   return <main className="suite-welcome">
-    <header className="suite-welcome-banner"><div className="suite-welcome-logo"><Blocks size={45} /></div><div><h1>YenkasaBusinessSuite</h1><p>One Platform. Multiple Business Applications.</p>{window.desktopBridge?.version && <small>Version {window.desktopBridge.version}</small>}</div></header>
+    <header className="suite-welcome-banner"><ProductLogo className="suite-welcome-product-logo" /><div><h1>YenkasaBusinessSuite</h1><p>One Platform. Multiple Business Applications.</p>{window.desktopBridge?.version && <small>Version {window.desktopBridge.version}</small>}</div></header>
     <section className="suite-welcome-panel">
       <aside className="suite-welcome-intro">
-        <div className="suite-welcome-laptop"><div><Blocks size={44} /><span><Layers3 /><Cloud /><Factory /></span></div></div>
+        <div className="suite-welcome-laptop"><div><ProductLogo className="suite-welcome-hero-logo" /><span><Layers3 /><Cloud /><Factory /></span></div></div>
         <h2>Welcome to<br />YenkasaBusinessSuite</h2>
         <p>Select your business, configure your database and set up your organization to get started.</p>
         <div className="suite-welcome-benefits"><div><i><Layers3 size={23} /></i><span><strong>Multiple Business Solutions</strong><small>Choose from specialized business applications.</small></span></div><div><i><Cloud size={24} /></i><span><strong>Works Online &amp; Offline</strong><small>Keep working even without internet.</small></span></div><div><i><Check size={24} /></i><span><strong>Secure &amp; Reliable</strong><small>Your data is safe with local and cloud backup.</small></span></div></div>

@@ -1,9 +1,9 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkUpdate, downloadUpdate } from './update-client';
+import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
 import { canonicalJson } from './update-protocol.mjs';
 
 const keys = vi.hoisted(() => ({ pair: undefined as ReturnType<typeof generateKeyPairSync> | undefined }));
@@ -15,12 +15,18 @@ vi.mock('node:crypto', async importOriginal => {
 
 const fixtureKeys = keys.pair!;
 const bytes = 'synthetic Windows installer';
+const sha512 = createHash('sha512').update(bytes).digest('base64');
 const manifest = {
   schemaVersion: 1, environment: 'staging', application: 'business-suite',
   industry: '', os: 'windows', arch: 'x64', channel: 'beta', version: '0.1.3',
   id: 'a'.repeat(32), sha256: createHash('sha256').update(bytes).digest('hex'),
-  filename: 'staging-upgrade.exe', size: Buffer.byteLength(bytes), notes: 'Updater test release.',
+  sha512, filename: 'YenkasaBusinessSuite-0.1.3-x64.exe',
+  size: Buffer.byteLength(bytes), notes: 'Updater test release.',
 };
+const feedInfo = {
+  version: manifest.version,
+  files: [{ url: manifest.filename, sha512, size: manifest.size }],
+} as import('electron-updater').UpdateInfo;
 function signedRelease(change: Partial<typeof manifest> = {}) {
   return {
     manifest: { ...manifest, ...change },
@@ -57,29 +63,31 @@ describe('core Windows staging updater', () => {
     await expect(checkUpdate('0.1.2')).rejects.toThrow('incompatible');
   });
 
-  it('revalidates and reuses a verified installer on retry without downloading again', async () => {
-    const available = () => Response.json({ update: signedRelease() });
-    fetchMock.mockResolvedValueOnce(available())
-      .mockResolvedValueOnce(new Response(bytes))
-      .mockResolvedValueOnce(available())
-      .mockResolvedValueOnce(available());
-    const first = await downloadUpdate('0.1.2', manifest, directory, vi.fn(), vi.fn());
-    const retry = await downloadUpdate('0.1.2', manifest, directory, vi.fn(), vi.fn());
-    expect(retry.path).toBe(first.path);
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/v1/packages/'))).toHaveLength(1);
+  it('requires a valid SHA-512 hash in the authenticated release', async () => {
+    const update = signedRelease({ sha512: 'not-a-hash' });
+    fetchMock.mockResolvedValueOnce(Response.json({ update }));
+    await expect(checkUpdate('0.1.2')).rejects.toThrow('incompatible');
   });
 
-  it.each(['valid', 'corrupt', 'withdrawn'])('handles a %s installer before elevation', async kind => {
-    fetchMock.mockResolvedValueOnce(Response.json({ update: signedRelease() }))
-      .mockResolvedValueOnce(new Response(kind === 'corrupt' ? 'X' + bytes.slice(1) : bytes))
-      .mockResolvedValueOnce(Response.json({ update: kind === 'withdrawn' ? null : signedRelease() }));
-    const transfer = downloadUpdate('0.1.2', manifest, directory, vi.fn(), vi.fn());
-    if (kind === 'valid') {
-      const result = await transfer;
-      expect(await readFile(result.path, 'utf8')).toBe(bytes);
-    } else {
-      await expect(transfer).rejects.toThrow(kind === 'corrupt' ? 'checksum' : 'no longer available');
-      expect(await readdir(directory)).toEqual([]);
-    }
+  it('rejects feed metadata that disagrees with the signed release', () => {
+    expect(() => assertFeedMatches(manifest, feedInfo)).not.toThrow();
+    expect(() => assertFeedMatches(manifest, { ...feedInfo, version: '0.1.4' })).toThrow('version');
+    expect(() => assertFeedMatches(manifest, {
+      ...feedInfo, files: [{ ...feedInfo.files[0], sha512: 'wrong' }],
+    })).toThrow('hashes and size');
+    expect(() => assertFeedMatches(manifest, {
+      ...feedInfo, files: [{ ...feedInfo.files[0], url: 'https://attacker.example/update.exe' }],
+    })).toThrow();
+    expect(() => assertFeedMatches(manifest, {
+      ...feedInfo, files: [{ ...feedInfo.files[0], url: `${manifest.filename}?redirect=1` }],
+    })).toThrow();
+  });
+
+  it('verifies the downloaded file against both authenticated digests before install', async () => {
+    const path = join(directory, 'release.exe');
+    await writeFile(path, bytes);
+    await expect(verifyDownloadedInstaller(path, manifest)).resolves.toBeUndefined();
+    await writeFile(path, 'X' + bytes.slice(1));
+    await expect(verifyDownloadedInstaller(path, manifest)).rejects.toThrow('authenticated release hashes');
   });
 });

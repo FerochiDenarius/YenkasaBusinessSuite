@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS companies (
 
 CREATE TABLE IF NOT EXISTS school_profiles (
   id VARCHAR(36) PRIMARY KEY, company_id VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  school_name VARCHAR(200) NOT NULL, school_type VARCHAR(100) NOT NULL,
+  school_name VARCHAR(200) NOT NULL, school_abbreviation VARCHAR(12) NOT NULL DEFAULT '',
+  school_type VARCHAR(100) NOT NULL,
   school_levels_json TEXT NOT NULL DEFAULT '[]', registration_number VARCHAR(120) NOT NULL DEFAULT '',
   motto VARCHAR(300) NOT NULL DEFAULT '', country VARCHAR(100) NOT NULL, region VARCHAR(120) NOT NULL,
   district VARCHAR(120) NOT NULL DEFAULT '', address VARCHAR(500) NOT NULL,

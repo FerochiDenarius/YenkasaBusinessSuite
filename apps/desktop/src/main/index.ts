@@ -508,12 +508,19 @@ async function waitForLocalApiReady(timeoutMs = 60_000): Promise<void> {
 }
 
 async function createWindow(): Promise<void> {
+  const iconPath = join(
+    app.isPackaged ? process.resourcesPath : app.getAppPath(),
+    app.isPackaged
+      ? 'branding/yenkasa-africa-emblem.ico'
+      : 'src/assets/branding/yenkasa-africa-emblem.ico',
+  );
   const window = new BrowserWindow({
     width: 1586,
     height: 992,
     minWidth: 1100,
     minHeight: 720,
     backgroundColor: '#f8fafc',
+    icon: iconPath,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -576,10 +583,15 @@ async function getActiveIndustryEntry() {
   } catch { return null; }
 }
 
-if (process.env.YENKASA_CLEAN_INSTALL_DIR) {
-  const cleanProfilePath = resolve(process.env.YENKASA_CLEAN_INSTALL_DIR);
-  mkdirSync(cleanProfilePath, { recursive: true });
-  app.setPath('userData', cleanProfilePath);
+const cleanProfileArgument = process.argv.find(argument =>
+  argument.startsWith('--clean-install-test-dir='),
+);
+const cleanProfilePath = process.env.YENKASA_CLEAN_INSTALL_DIR ||
+  cleanProfileArgument?.slice('--clean-install-test-dir='.length);
+if (cleanProfilePath) {
+  const resolvedCleanProfilePath = resolve(cleanProfilePath);
+  mkdirSync(resolvedCleanProfilePath, { recursive: true });
+  app.setPath('userData', resolvedCleanProfilePath);
   console.info('[installer-test] isolated profile:', app.getPath('userData'));
 } else if (process.argv.includes('--clean-install-test')) {
   app.setPath('userData', join(app.getPath('temp'), 'YenkasaBusinessSuite-clean-install-test'));
@@ -651,7 +663,6 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
 
 app.whenReady().then(async () => {
   const updater = registerUpdater({
-    cache: join(suiteDataPath, 'core-update-cache'),
     parent: () => BrowserWindow.getAllWindows()[0],
     loadScreen: window => {
       if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
@@ -665,9 +676,13 @@ app.whenReady().then(async () => {
       if (switchingWorkspace || savingCloudConfig || shuttingDown) throw new Error('Wait for the workspace backend to finish.');
       updaterInstalling = true;
       await stopLocalApi();
+      backendStoppedForQuit = true;
     },
     recover: async () => {
-      try { await restartLocalApi(); } finally { updaterInstalling = false; }
+      try { await restartLocalApi(); } finally {
+        backendStoppedForQuit = false;
+        updaterInstalling = false;
+      }
     },
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([

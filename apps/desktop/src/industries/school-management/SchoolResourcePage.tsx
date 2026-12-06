@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pencil, Save, Search, Trash2 } from 'lucide-react';
 import type { SchoolRecord } from '../../renderer/api';
 import { schoolRecordsApi } from '../../renderer/api';
+import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 
 type ModuleName =
   | 'Dashboard'
@@ -431,6 +432,24 @@ export function SchoolResourcePage({
             </p>
           )}
         </div>
+      </section>
+    );
+  if (module === 'Examinations' && tab === 'results')
+    return (
+      <section className="school-module-page">
+        <header>
+          <h1>Examinations</h1>
+          <p>Manage examination schedules and enter student results.</p>
+        </header>
+        <div className="school-resource-tabs" role="tablist" aria-label="Examination sections">
+          <button type="button" role="tab" aria-selected={false} onClick={() => setTab('exams')}>
+            Examinations
+          </button>
+          <button type="button" role="tab" aria-selected="true" className="active">
+            Results
+          </button>
+        </div>
+        <SchoolExamReviewPage mode="entry" />
       </section>
     );
   if (module === 'Reports')

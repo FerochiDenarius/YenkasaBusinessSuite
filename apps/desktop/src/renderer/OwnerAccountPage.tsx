@@ -34,6 +34,7 @@ import type {
   OwnerSecurity,
 } from '@yenkasa/contracts';
 import { ownerApi } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const fallback: OwnerAccount = {
   fullName: 'Bright Kofi Ofosu Menya',
@@ -168,7 +169,7 @@ export function OwnerAccountPage({
     <div className="owner-reference-shell">
       <header className="owner-reference-topbar">
         <div className="reference-brand">
-          <div className="reference-brand-mark">⌂</div>
+          <ProductLogo className="owner-reference-product-logo" />
           <div>
             <strong>
               Yenkasa<span>BuildersStock</span>

@@ -3,7 +3,7 @@
 .core-update header { margin-bottom: 24px; }
 .core-update header strong { display: block; font-size: 22px; }
 .core-update header div span { color: #475a73; }
-.core-update-logo { display: grid; place-items: center; border-radius: 12px; background: #143565; color: white; font-size: 29px; font-weight: 800; width: 49px; height: 49px; }
+.core-update-product-logo { width: 110px; }
 .core-update-status { padding: 20px; background: #eaf2ff; border: 1px solid #cdddff; border-radius: 14px; }
 .core-update-status > svg { width: 30px; height: 30px; color: #2459a7; flex-shrink: 0; }
 .core-update h1 { font-size: 24px; font-weight: 750; }

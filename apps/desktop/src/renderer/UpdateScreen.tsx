@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownToLine, Check, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { UpdateState } from '../update-types';
 import './update-screen.css';
+import { ProductLogo } from './ProductLogo';
 
 const titles: Record<UpdateState['phase'], string> = {
   checking: 'Checking for Updates…',
@@ -38,7 +39,7 @@ export function UpdateScreen() {
   }[phase];
 
   return <main className="core-update">
-    <header><span className="core-update-logo">Y</span><div><strong>Yenkasa</strong><span>Business Suite</span></div></header>
+    <header><ProductLogo className="core-update-product-logo" /><div><strong>Yenkasa</strong><span>Business Suite</span></div></header>
     <section aria-live="polite" className="core-update-status">
       {phase === 'current' ? <Check /> : <RefreshCw />}
       <div><h1>{titles[phase]}</h1><p>{description}</p></div>

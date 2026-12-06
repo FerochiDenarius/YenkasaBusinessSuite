@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Building2, Settings } from 'lucide-react';
 import type { CompanyRegistration, IndustryProfile } from '@yenkasa/contracts';
 import { companyApi, defaultDocumentTemplates } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const initial: CompanyRegistration = {
   registeredName: '',
@@ -170,6 +171,7 @@ export function BusinessInfoPage() {
         <strong>Business Information</strong>
       </div>
       <section className="setup-title">
+        <ProductLogo className="setup-title-product-logo" />
         <div className="setup-title-icon">
           <Building2 size={31} />
         </div>

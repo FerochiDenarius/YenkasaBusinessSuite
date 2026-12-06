@@ -56,6 +56,7 @@ export const SCHOOL_PAGE_PERMISSIONS: Record<string, string> = {
   Examinations: 'examinations_view',
   Timetable: 'timetable_view',
   Reports: 'school_reports_view',
+  Settings: 'admissions_view',
   'User Management': 'school_users_manage',
   'Feedback & Support': 'school_feedback_access',
 };

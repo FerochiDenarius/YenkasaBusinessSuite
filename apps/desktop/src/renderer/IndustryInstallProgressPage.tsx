@@ -1,5 +1,6 @@
 import { Check, ChevronLeft, ChevronRight, Circle, Cog, Download, FolderOpen, Info, LoaderCircle, Settings } from 'lucide-react';
 import type { IndustryProfile } from './api';
+import { ProductLogo } from './ProductLogo';
 
 export type IndustryInstallStep = {
   id: string;
@@ -66,7 +67,7 @@ export function IndustryInstallProgressPage({
 
 export function InstallerRail({ activeStep, industry }: { activeStep: number; industry: string }) {
   const steps = ['Download Package', 'Install Application', 'Configure System', 'Complete'];
-  return <aside className="suite-installer-rail"><div className="suite-installer-brand"><div><Cog size={31} /></div><strong>Yenkasa<br />BusinessSuite</strong></div><nav aria-label="Installation steps">{steps.map((label, index) => <div key={label} className={activeStep === index + 1 ? 'active' : index + 1 < activeStep ? 'done' : 'locked'}><b>{index + 1 < activeStep ? <Check size={16} /> : index + 1}</b><span>{label}</span></div>)}</nav><div className="suite-installer-rail-feature"><div className="suite-installer-illustration"><Cog size={39} /></div><strong>Installing {industry}<br />application package</strong><span><Check size={15} /> Local-first app</span><span><Check size={15} /> Safe package setup</span><span><Check size={15} /> Ready to configure</span></div><div className="suite-installer-wave" /></aside>;
+  return <aside className="suite-installer-rail"><div className="suite-installer-brand"><ProductLogo className="suite-installer-product-logo" /><strong>Yenkasa<br />BusinessSuite</strong></div><nav aria-label="Installation steps">{steps.map((label, index) => <div key={label} className={activeStep === index + 1 ? 'active' : index + 1 < activeStep ? 'done' : 'locked'}><b>{index + 1 < activeStep ? <Check size={16} /> : index + 1}</b><span>{label}</span></div>)}</nav><div className="suite-installer-rail-feature"><div className="suite-installer-illustration"><Cog size={39} /></div><strong>Installing {industry}<br />application package</strong><span><Check size={15} /> Local-first app</span><span><Check size={15} /> Safe package setup</span><span><Check size={15} /> Ready to configure</span></div><div className="suite-installer-wave" /></aside>;
 }
 
 export function formatBytes(value: number | null) {

@@ -35,6 +35,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ConnectedBranding } from './ConnectedSetup';
+import { ProductLogo } from './ProductLogo';
 import { BusinessInfoPage as ValidatedBusinessInfoPage } from './BusinessInfoPage';
 import { OwnerAccountPage as ConnectedOwnerAccountPage } from './OwnerAccountPage';
 import { BranchesPage as ConnectedBranchesPage } from './BranchesPage';
@@ -530,8 +531,8 @@ const selectIndustry = async (profile: IndustryProfile) => {
     >
       <aside className={`dashboard-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="dashboard-brand">
-          <div className="dashboard-logo">
-            {companyLogo ? <img src={companyLogo} alt="Company logo" /> : <Store size={32} />}
+          <div className={companyLogo ? 'dashboard-logo company-logo' : 'dashboard-logo product-logo-container'}>
+            {companyLogo ? <img src={companyLogo} alt="Company logo" /> : <ProductLogo className="dashboard-product-logo" />}
           </div>
           <div>
             <strong>YenkasaBusinessSuite</strong>

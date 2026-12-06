@@ -19,8 +19,8 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import { SchoolSetupPage } from './SchoolSetupPage';
+import { SchoolSettingsPage } from './SchoolSettingsPage';
 import { SchoolReportsPage } from './SchoolReportsPage';
 import { SchoolResourcePage } from './SchoolResourcePage';
 import { SchoolFeesPage } from './SchoolFeesPage';
@@ -44,11 +44,14 @@ import {
   useSchoolAuth,
 } from './school-auth';
 import {
+  companyApi,
   schoolFeedbackApi,
   schoolSetupApi,
   schoolSyncApi,
   type SchoolSyncStatus,
 } from '../../renderer/api';
+import { applySchoolAppearance } from './school-appearance';
+import { ProductLogo } from '../../renderer/ProductLogo';
 
 const schoolNavigation = [
   { label: 'Dashboard', icon: LayoutDashboard },
@@ -109,6 +112,7 @@ function SchoolManagementShell() {
   const [initializationAttempt, setInitializationAttempt] = useState(0);
   const [setupNotice, setSetupNotice] = useState('');
   const [deniedMessage, setDeniedMessage] = useState('');
+  const [appearanceError, setAppearanceError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
@@ -118,6 +122,29 @@ function SchoolManagementShell() {
     return () => {
       window.removeEventListener('online', update);
       window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    companyApi
+      .get()
+      .then((company) => {
+        if (!active) return;
+        if (company) applySchoolAppearance(company);
+        else setAppearanceError('Saved workspace appearance is unavailable.');
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setAppearanceError(
+            reason instanceof Error
+              ? `Unable to load workspace appearance: ${reason.message}`
+              : 'Unable to load workspace appearance.',
+          );
+        }
+      });
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -324,7 +351,7 @@ function SchoolManagementShell() {
       setSidebarOpen(false);
       return;
     }
-    if (!owner && staff && ['Settings', 'Cloud Sync'].includes(label)) {
+    if (!owner && staff && label === 'Cloud Sync') {
       setDeniedMessage(
         'Owner authentication is required for this administrative area.',
       );
@@ -395,9 +422,7 @@ function SchoolManagementShell() {
     <div className="school-app-shell">
       <aside className={`school-app-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="school-app-brand">
-          <div className="school-app-brand-icon">
-            <GraduationCap size={36} />
-          </div>
+          <ProductLogo className="school-app-brand-logo" />
           <div>
             <strong>
               Yenkasa
@@ -429,11 +454,13 @@ function SchoolManagementShell() {
               </button>
             ))}
           <div className="school-app-nav-divider" />
-          <div className="school-app-nav-caption">ADMINISTRATION</div>
+          <div className="school-app-nav-caption">
+            ADMINISTRATION & SETTINGS
+          </div>
           {adminNavigation
             .filter(({ label }) => {
               if (!identity) return true;
-              if (['Settings', 'Cloud Sync'].includes(label)) {
+              if (label === 'Cloud Sync') {
                 return identity.kind === 'owner';
               }
               const permission = SCHOOL_PAGE_PERMISSIONS[label];
@@ -537,6 +564,14 @@ function SchoolManagementShell() {
             </button>
           </div>
         )}
+        {appearanceError && (
+          <div className="school-setup-gate-notice" role="status">
+            {appearanceError}
+            <button type="button" onClick={() => setAppearanceError('')}>
+              Dismiss
+            </button>
+          </div>
+        )}
         <section className="school-app-content">
           {initializationError ? (
             <div className="school-initialization-error" role="alert">
@@ -634,9 +669,9 @@ function SchoolManagementShell() {
               )}
             </div>
           ) : active === 'Settings' ? (
-            <SchoolPermissionGuard permission="owner_settings">
-              <CloudDatabaseSetupPage
-                onSaved={() => {
+            <SchoolPermissionGuard permission="admissions_view">
+              <SchoolSettingsPage
+                onCloudSaved={() => {
                   void schoolSyncApi
                     .status()
                     .then(setSyncStatus)

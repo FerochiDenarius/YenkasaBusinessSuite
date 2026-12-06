@@ -17,6 +17,7 @@ import {
   type SchoolDashboardDay,
   type SchoolDashboardSummary,
 } from '../../renderer/api';
+import { ProductLogo } from '../../renderer/ProductLogo';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
 import './school-dashboard.css';
 
@@ -222,7 +223,7 @@ export function SchoolDashboardPage({
             {dashboard.school.logoRef ? (
               <img src={dashboard.school.logoRef} alt="" />
             ) : (
-              <GraduationCap size={30} aria-hidden="true" />
+              <ProductLogo className="school-dashboard-product-logo" />
             )}
           </div>
           <div className="school-dashboard-school-name">

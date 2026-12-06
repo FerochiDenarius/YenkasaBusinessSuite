@@ -254,16 +254,45 @@ def test_cloud_configuration_is_independent_and_rejects_invalid_connection_witho
     })
     assert unprotected_read_only_test.status_code == 422
 
-def test_cloud_connection_runs_read_only_postgres_probe_without_publishable_key(monkeypatch):
+def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch):
+    applied_migrations = set()
+    required_tables = [
+        'companies', 'school_profiles', 'school_setup_progress', 'academic_years',
+        'academic_terms', 'school_records', 'school_account_credentials',
+        'password_recovery_requests', 'account_recovery_codes',
+        'account_security_events', 'staff_id_sequences', 'school_fee_legacy_balances',
+        'school_fee_payments', 'school_fee_payment_allocations',
+        'school_fee_payment_reversals', 'school_fee_receipt_sequences',
+        'school_fee_collection_authorities', 'school_fee_assignment_keys',
+    ]
+
     class Cursor:
         def __enter__(self): return self
         def __exit__(self, *_): return False
-        def execute(self, statement): assert statement == 'SELECT current_database(), current_user, 1'
-        def fetchone(self): return ('customer_school_db', 'postgres.customer-project', 1)
+        def execute(self, statement, params=None, prepare=None):
+            if statement == 'SELECT current_database(), current_user, 1':
+                self.row = ('customer_school_db', 'postgres.customer-project', 1)
+            elif 'to_regclass' in statement:
+                self.row = (None,)
+            elif 'SELECT 1 FROM public.yenkasa_schema_migrations' in statement:
+                self.row = (1,) if params[0] in applied_migrations else None
+            elif 'INSERT INTO public.yenkasa_schema_migrations' in statement:
+                applied_migrations.add(params[0])
+            elif statement.startswith('SELECT table_name FROM information_schema.tables'):
+                self.rows = [(name,) for name in required_tables]
+            elif statement.startswith('SELECT data_type, character_maximum_length, is_nullable'):
+                self.row = ('character varying', 12, 'NO')
+            elif statement.startswith('CREATE TABLE IF NOT EXISTS public.yenkasa_schema_migrations'):
+                self.row = None
+            elif prepare is False:
+                self.row = None
+        def fetchone(self): return getattr(self, 'row', None)
+        def fetchall(self): return getattr(self, 'rows', [])
     class Connection:
         def __enter__(self): return self
         def __exit__(self, *_): return False
         def cursor(self): return Cursor()
+        def commit(self): pass
     monkeypatch.setattr('psycopg.connect', lambda *_args, **_kwargs: Connection())
     response = TestClient(app).post('/api/cloud/test', json={
         'projectUrl': 'https://school-project.supabase.co', 'projectRef': 'school-project',
@@ -272,7 +301,11 @@ def test_cloud_connection_runs_read_only_postgres_probe_without_publishable_key(
         'databasePassword': 'NeverReturned',
     })
     assert response.status_code == 200
-    assert response.json() == {'ok': True, 'projectRef': 'school-project', 'databaseName': 'customer_school_db', 'databaseUser': 'postgres.customer-project', 'selectOne': 1}
+    assert response.json() == {'ok': True, 'projectRef': 'school-project', 'databaseName': 'customer_school_db', 'databaseUser': 'postgres.customer-project', 'selectOne': 1, 'schemaAction': 'initialized'}
+    assert applied_migrations == {
+        '0001_school_cloud', '0002_account_recovery',
+        '0003_school_profile_abbreviation', '0004_school_fee_ledger',
+    }
     assert 'NeverReturned' not in response.text
 
 def test_branches_require_headquarters_role_and_persist():

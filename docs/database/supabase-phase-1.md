@@ -46,6 +46,18 @@ python -m venv .venv
 .venv/bin/python -m alembic -c alembic.ini upgrade head
 ```
 
+The versioned Alembic chain is authoritative for databases initialized through
+that chain. It adds `school_profiles.school_abbreviation` in
+`0011_staff_id_generation` and creates the generic `school_records` table in
+`0009_school_records`, used by examination results and prospectus records.
+The standalone School Management SQL bootstrap also includes the abbreviation
+for new databases. For an existing database initialized with that SQL bootstrap,
+apply `services/cloud-api/industry_migrations/school_management/0003_school_profile_abbreviation.sql`
+with an authorized PostgreSQL role. This is an additive change: existing rows
+receive the empty-string default and are not deleted or rewritten. Do not run
+Alembic against a database initialized through the standalone SQL path unless
+its Alembic migration ledger is known to match the Alembic chain.
+
 ## Validation
 
 Run:

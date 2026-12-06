@@ -1,6 +1,7 @@
 import { Building2, CircleHelp, Cloud, Database, Info, LogIn, Plus, ShieldCheck, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { InstallationStatus } from './api';
+import { ProductLogo } from './ProductLogo';
 
 export function InstallationWelcomePage({
   status,
@@ -23,7 +24,7 @@ export function InstallationWelcomePage({
   return (
     <section className="installation-welcome" aria-labelledby="installation-welcome-title">
       <div className="installation-welcome-header">
-        <div className="installation-brand-mark"><Building2 size={32} /></div>
+        <ProductLogo className="installation-brand-logo" />
         <div><strong>YenkasaBusinessSuite</strong><span>Inventory &amp; Business Management System</span></div>
         {window.desktopBridge?.version && <span className="installation-version">v{window.desktopBridge.version}</span>}
       </div>

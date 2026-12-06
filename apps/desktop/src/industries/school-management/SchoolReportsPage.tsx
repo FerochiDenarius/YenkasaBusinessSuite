@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, BookOpen, Box, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Wallet } from 'lucide-react';
 import { schoolDashboardApi, schoolRecordsApi, schoolReportApi, type SchoolDashboardSummary, type SchoolRecord, type SchoolReportContext } from '../../renderer/api';
+import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 import './school-reports.css';
 
 const categories = [
@@ -8,16 +9,16 @@ const categories = [
   { id: 'finance', label: 'Financial Reports', icon: Wallet, resources: [] },
   { id: 'attendance', label: 'Attendance Reports', icon: CalendarCheck, resources: ['attendance', 'students'] },
   { id: 'academic', label: 'Academic Reports', icon: BookOpen, resources: ['examinations'] },
-  { id: 'results', deferred: true, label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations', 'students'] },
-  { id: 'terminal', deferred: true, label: 'Terminal Reports', icon: FileText, resources: ['exam-results', 'examinations', 'students', 'attendance'] },
+  { id: 'results', label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations'] },
+  { id: 'terminal', label: 'Terminal Reports', icon: FileText, resources: ['exam-results', 'examinations', 'attendance'] },
   { id: 'staff', label: 'Staff Reports', icon: Users, resources: ['teachers'] },
   { id: 'inventory', deferred: true, label: 'Inventory Reports', icon: Box, resources: [] },
 ] as const;
 type Category = typeof categories[number];
 type Cell = string | number;
 type Table = { title: string; columns: string[]; rows: Cell[][]; notes?: string[] };
-type Filters = { year: string; term: string; className: string; stream: string; student: string; subject: string; from: string; to: string; mode: string };
-const defaults: Filters = { year: '', term: '', className: '', stream: '', student: '', subject: '', from: '', to: '', mode: 'detail' };
+type Filters = { year: string; term: string; className: string; stream: string; student: string; subject: string; from: string; to: string };
+const defaults: Filters = { year: '', term: '', className: '', stream: '', student: '', subject: '', from: '', to: '' };
 const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const normalize = (value: unknown) => text(value).trim().toLowerCase();
 const matches = (value: unknown, filter: string) => !filter || normalize(value) === normalize(filter);
@@ -175,12 +176,19 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
       ].map(([label,value]) => <article key={label}><span>{label}</span><strong>{value ?? 'â€”'}</strong></article>)}
     </div>
     <h2>Report categories</h2>
-    <div className="school-report-categories">
-      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" disabled={'deferred' in item} aria-pressed={category.id === item.id} onClick={() => select({ ...item, icon: Icon })}>
+    <div className="school-report-categories" role="tablist" aria-label="Report categories">
+      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" role="tab" disabled={'deferred' in item || !item.resources.every(key => resources.includes(key))} aria-selected={category.id === item.id} className={category.id === item.id ? 'active' : ''} onClick={() => select({ ...item, icon: Icon })}>
         <Icon aria-hidden="true" /><strong>{item.label}{'deferred' in item ? ' · Coming soon' : ''}</strong>
       </button>)}
     </div>
-    <div className="school-report-workspace">
+    {category.id === 'results' || category.id === 'terminal' ? (
+      <div className="school-report-dedicated">
+        <SchoolExamReviewPage
+          mode={category.id === 'terminal' ? 'terminal' : 'report'}
+          reportContext={context}
+        />
+      </div>
+    ) : <div className="school-report-workspace">
       <form className="school-report-controls" onSubmit={event => { event.preventDefault(); generate(); }}>
         <h2>Generate report</h2>
         <label>Report type<select value={category.id} onChange={event => select(categories.find(item => item.id === event.target.value)!)}>
@@ -196,8 +204,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
           {studentFilter && <label>Student<select value={student} onChange={event => update({student:event.target.value})}><option value="">All students</option>
             {studentOptions.map(({id,data,recordKey}) => <option key={id} value={text(data.studentNumber || recordKey)}>{studentName(data)} ({text(data.studentNumber || recordKey)})</option>)}</select></label>}
           {examCategory && field('Subject',subject,options(exams.map(item => item.data.subject)),value => update({subject:value}))}
-          {category.id === 'results' && <label>Results format<select value={filters.mode} onChange={event => update({mode:event.target.value})}>
-            <option value="detail">Student results</option><option value="subject">Subject performance</option><option value="class">Class performance</option></select></label>}
           {dateFilter && <><label>From<input type="date" value={from} onChange={event => update({from:event.target.value})}/></label>
             <label>To<input type="date" value={to} onChange={event => update({to:event.target.value})}/></label></>}
         </div>
@@ -227,6 +233,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
           <button type="button" onClick={() => exportWorkbook(report)}>Excel</button>
         </div>}
       </section>
-    </div>
+    </div>}
   </section>;
 }

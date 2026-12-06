@@ -1,0 +1,114 @@
+.product-logo {
+  display: block;
+  flex: none;
+  width: 144px;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.product-logo-compact {
+  width: 100px;
+}
+
+.product-logo-small {
+  width: 72px;
+}
+
+.product-logo.setup-brand-logo {
+  width: 170px;
+  margin: 0 auto 10px;
+  padding: 5px;
+}
+
+.product-logo.installation-brand-logo {
+  width: 116px;
+}
+
+.product-logo.owner-login-product-logo,
+.product-logo.branch-login-product-logo {
+  width: 170px;
+  margin: 0 auto 12px;
+}
+
+.product-logo.dashboard-product-logo {
+  width: 66px;
+  padding: 3px;
+}
+
+.product-logo.suite-welcome-product-logo {
+  width: 148px;
+}
+
+.product-logo.suite-welcome-hero-logo {
+  width: 230px;
+  margin: 0 auto 18px;
+  padding: 8px;
+}
+
+.product-logo.suite-installer-product-logo {
+  width: 104px;
+  padding: 4px;
+}
+
+.product-logo.industry-stage-product-logo {
+  width: 128px;
+}
+
+.product-logo.school-app-brand-logo {
+  width: 108px;
+  padding: 4px;
+}
+
+.product-logo.school-device-product-logo {
+  width: 126px;
+}
+
+.product-logo.school-dashboard-product-logo {
+  width: 48px;
+}
+
+.product-logo.owner-reference-product-logo {
+  width: 100px;
+}
+
+.dashboard-logo.product-logo-container {
+  width: 70px;
+  height: 38px;
+  background: transparent;
+}
+
+.dashboard-shell .dashboard-logo.product-logo-container .dashboard-product-logo {
+  width: 66px;
+  height: auto;
+  object-fit: contain;
+}
+
+.school-dashboard-logo .school-dashboard-product-logo {
+  width: 48px;
+  height: auto;
+  object-fit: contain;
+}
+
+.product-logo.cloud-setup-product-logo {
+  width: 118px;
+  margin: 0 0 16px;
+}
+
+.product-logo.setup-title-product-logo {
+  width: 58px;
+  padding: 3px;
+}
+
+.product-logo.feedback-product-logo {
+  width: 68px;
+  padding: 3px;
+}
+
+.feedback-title-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}

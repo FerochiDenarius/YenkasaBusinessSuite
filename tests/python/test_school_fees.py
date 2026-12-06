@@ -461,6 +461,7 @@ def test_automatic_sync_selects_fee_payment_outbox_entries(fee_system, monkeypat
         return len(entries)
 
     monkeypatch.setenv('SYNC_BACKEND_URL', 'postgresql://localhost/school')
+    monkeypatch.setattr(main_module, 'ensure_school_cloud_schema', lambda *_args: 'verified')
     monkeypatch.setattr(main_module, 'pull_school_cloud_changes', lambda *_args: (0, 0))
     monkeypatch.setattr(main_module, 'finalize_provisional_staff_ids', lambda *_args: 0)
     monkeypatch.setattr(main_module, 'sync_school_outbox_entries', fake_sync)
@@ -470,6 +471,115 @@ def test_automatic_sync_selects_fee_payment_outbox_entries(fee_system, monkeypat
     assert response.json()['syncedCount'] == 1
     assert response.json()['pendingCount'] == 0
     assert synced_types == ['school_fee_payment']
+
+
+def test_cloud_schema_failure_keeps_school_outbox_pending(fee_system, monkeypatch):
+    system = fee_system
+    with DbSession(system['engine']) as session:
+        entry = SyncOutboxModel(
+            id=str(uuid4()),
+            company_id=1,
+            branch_id='',
+            entity_type='school_students',
+            entity_id=str(uuid4()),
+            operation='UPSERT',
+            payload_json='{}',
+            idempotency_key='school-students:migration-failure',
+            status='PENDING',
+            conflict_status='NONE',
+            created_at='2026-09-01T00:00:00Z',
+        )
+        entry_id = entry.id
+        session.add(entry)
+        session.commit()
+
+    def fail_migration(_cloud_url):
+        raise RuntimeError('migration unavailable')
+
+    monkeypatch.setenv('SYNC_BACKEND_URL', 'postgresql://localhost/school')
+    monkeypatch.setattr(main_module, 'ensure_school_cloud_schema', fail_migration)
+    monkeypatch.setattr(
+        main_module, 'pull_school_cloud_changes',
+        lambda *_args: pytest.fail('Cloud pull must not run when migrations fail'),
+    )
+    response = system['client'].post('/api/school/sync/run', headers=system['headers'])
+
+    assert response.status_code == 200
+    assert response.json()['syncState'] == 'SYNC_ERROR'
+    assert response.json()['pendingCount'] == 1
+    with DbSession(system['engine']) as session:
+        pending = session.get(SyncOutboxModel, entry_id)
+        assert pending.status == 'PENDING'
+
+
+def test_outbox_entries_remain_pending_when_remote_commit_fails(fee_system, monkeypatch):
+    system = fee_system
+    entry = SyncOutboxModel(
+        id=str(uuid4()),
+        company_id=1,
+        branch_id='',
+        entity_type='school_students',
+        entity_id=str(uuid4()),
+        operation='UPSERT',
+        payload_json=json.dumps({
+            'resource': 'students',
+            'recordKey': 'STU-001',
+            'active': True,
+            'data': {'studentId': 'STU-001'},
+        }),
+        idempotency_key='school-students:commit-failure',
+        status='PENDING',
+        conflict_status='NONE',
+        created_at='2026-09-01T00:00:00Z',
+    )
+    entry_id = entry.id
+
+    class FakeCursor:
+        rowcount = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, *_args, **_kwargs):
+            return None
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return FakeCursor()
+
+        def commit(self):
+            raise RuntimeError('synthetic remote commit failure')
+
+    monkeypatch.setitem(
+        sys.modules,
+        'psycopg',
+        SimpleNamespace(connect=lambda *_args, **_kwargs: FakeConnection()),
+    )
+    with DbSession(system['engine']) as session:
+        session.add(entry)
+        session.commit()
+        persisted = session.get(SyncOutboxModel, entry_id)
+        with pytest.raises(RuntimeError, match='synthetic remote commit failure'):
+            sync_school_outbox_entries(
+                session,
+                [persisted],
+                'postgresql://localhost/school',
+            )
+        session.commit()
+
+    with DbSession(system['engine']) as session:
+        persisted = session.get(SyncOutboxModel, entry_id)
+        assert persisted.status == 'PENDING'
+        assert persisted.processed_at == ''
 
 
 def test_concurrent_cashier_requests_cannot_overallocate_the_same_fee(fee_system):

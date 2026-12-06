@@ -5,6 +5,7 @@ import {
   type SchoolActivationSession,
   type SchoolDeviceStatus,
 } from '../../renderer/api';
+import { ProductLogo } from '../../renderer/ProductLogo';
 
 // Compatibility re-export: existing imports keep working while login and activation
 // remain separate components with separate responsibilities.
@@ -74,7 +75,7 @@ export function SchoolDeviceActivation({
   const info = status?.deviceInformation;
   return (
     <section className="school-device-activation">
-      <header><div><strong>YenkasaBusinessSuite</strong><span>School Management</span></div><b><Laptop size={18} /> First Time Login – Device Activation</b></header>
+      <header><ProductLogo className="school-device-product-logo" /><div><strong>YenkasaBusinessSuite</strong><span>School Management</span></div><b><Laptop size={18} /> First Time Login – Device Activation</b></header>
       <main>
         <div className="school-device-hero"><Laptop size={64} /><CheckCircle2 /><h1>Activate This Device</h1><p>Register and activate this installation for secure school access and Developer Console support.</p></div>
         <section className="school-device-card">

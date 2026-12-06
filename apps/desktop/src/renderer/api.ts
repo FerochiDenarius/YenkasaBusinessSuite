@@ -788,6 +788,20 @@ export type SchoolRecord = {
   createdAt: string;
   updatedAt: string;
 };
+export type SchoolReceiptTemplate = {
+  accentColor: string;
+  footerMessage: string;
+  showSchoolLogo: boolean;
+  showSchoolContact: boolean;
+  showSignatureLine: boolean;
+};
+export const defaultSchoolReceiptTemplate: SchoolReceiptTemplate = {
+  accentColor: '#7146d9',
+  footerMessage: 'Thank you for your payment.',
+  showSchoolLogo: true,
+  showSchoolContact: true,
+  showSignatureLine: false,
+};
 export type SchoolDashboardDay = {
   date: string;
   present: number;
@@ -846,10 +860,14 @@ export type SchoolRecordDraft = {
   active?: boolean;
 };
 export const schoolRecordsApi = {
-  list: async (resource: string, session?: AuthSession) =>
+  list: async (
+    resource: string,
+    session?: AuthSession,
+    includeInactive = false,
+  ) =>
     (
       await request<{ records: SchoolRecord[] }>(
-        `/api/school/records/${encodeURIComponent(resource)}`,
+        `/api/school/records/${encodeURIComponent(resource)}${includeInactive ? '?include_inactive=true' : ''}`,
         { headers: schoolSetupHeaders(session) },
       )
     ).records,

@@ -627,6 +627,16 @@
   font-weight: 600;
 }
 
+.sc-receipt-signature {
+  width: min(230px, 60%);
+  margin: 36px 0 0 auto;
+  padding-top: 5px;
+  border-top: 1px solid #94a3b8;
+  color: #64748b;
+  font-size: 11px;
+  text-align: center;
+}
+
 .sc-receipt-reversed {
   border: 2px solid #b91c1c;
   color: #b91c1c;

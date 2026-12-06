@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Cloud, Eye, EyeOff, KeyRound, Save, ShieldCheck, TestTube2 } from 'lucide-react';
+import { ProductLogo } from './ProductLogo';
 
 type CloudForm = {
   projectUrl: string;
@@ -101,8 +102,8 @@ export function CloudDatabaseSetupPage({ onSaved }: { onSaved?: () => void }) {
     try {
       await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) });
       setTested(true);
-      setStatus('Connection verified');
-      setMessage('Supabase is reachable. You can now save this configuration.');
+      setStatus('Connection and schema verified');
+      setMessage('Supabase is reachable and the Yenkasa School schema is ready. You can now save this configuration.');
     } catch (reason) {
       setTested(false);
       setStatus('Connection failed');
@@ -138,6 +139,7 @@ export function CloudDatabaseSetupPage({ onSaved }: { onSaved?: () => void }) {
 
   return (
     <div className="cloud-setup-page">
+      <ProductLogo className="cloud-setup-product-logo" />
       <div className="setup-breadcrumb">⌂ &nbsp;›&nbsp; Installation &nbsp;›&nbsp; <strong>Cloud Database (Supabase)</strong></div>
       <section className="setup-title">
         <div className="setup-title-icon"><Cloud size={31} /></div>
@@ -170,7 +172,7 @@ export function CloudDatabaseSetupPage({ onSaved }: { onSaved?: () => void }) {
             <label>Database User<input data-testid="cloud-database-user" value={form.databaseUser} onChange={(event) => update('databaseUser', event.target.value)} placeholder="postgres.project-reference" /></label>
           </div>
           <label>Database Password<div className="cloud-password-field"><input data-testid="cloud-password" type={showPassword ? 'text' : 'password'} value={form.databasePassword} onChange={(event) => update('databasePassword', event.target.value)} placeholder={passwordConfigured ? 'Saved securely — enter only to replace' : 'Enter database password'} /><button type="button" aria-label={showPassword ? 'Hide database password' : 'Show database password'} onClick={() => setShowPassword((current) => !current)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
-          <p className="cloud-connection-note">Use the exact PostgreSQL Session Pooler host, port, database name and username shown in Supabase Connect. Test Connection performs a read-only PostgreSQL query over SSL. Your database password is encrypted by the operating-system credential store.</p>
+          <p className="cloud-connection-note">Use the exact PostgreSQL Session Pooler details shown in Supabase Connect. Test Connection uses SSL and initializes or safely upgrades the Yenkasa School schema when needed; it does not delete existing records. Your database password is encrypted by the operating-system credential store.</p>
           <div className="cloud-test-row"><button className="outline" type="button" data-testid="cloud-test" disabled={testing} onClick={testConnection}><TestTube2 size={16} />{testing ? 'Testing…' : 'Test Connection'}</button><span className={tested ? 'cloud-test-status success' : status === 'Connection failed' ? 'cloud-test-status failed' : 'cloud-test-status'}>{tested ? <CheckCircle2 size={16} /> : <Cloud size={16} />}{status}</span></div>
           <div className="cloud-setup-actions"><button className="primary-button" type="button" data-testid="cloud-save" disabled={!tested || saving} onClick={save}><Save size={16} />{saving ? 'Saving…' : 'Save and Continue'}</button></div>
           {message && <small className="save-status" role="status">{message}</small>}

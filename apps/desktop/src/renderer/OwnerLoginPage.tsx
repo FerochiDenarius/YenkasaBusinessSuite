@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Crown, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { ownerApi } from './api';
 import type { OwnerSession } from '@yenkasa/contracts';
+import { ProductLogo } from './ProductLogo';
 
 export function OwnerLoginPage({
   onAuthenticated,
@@ -76,7 +77,7 @@ export function OwnerLoginPage({
   return (
     <section className="owner-login-page" aria-labelledby="owner-login-title">
       <div className="owner-login-card">
-        <div className="owner-login-icon"><Crown size={30} /></div>
+        <ProductLogo className="owner-login-product-logo" />
         <h2 id="owner-login-title">
           {view === 'recover'
             ? 'Recover Owner Account'

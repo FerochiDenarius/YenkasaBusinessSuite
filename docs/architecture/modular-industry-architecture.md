@@ -1,6 +1,6 @@
 # YenkasaBusinessSuite Modular Industry Architecture
 
-Status: industry shell separation and School Profile setup are in progress. School Management and Block Factory are separate industry experiences selected by a persisted organization profile. Remaining school setup steps and operational modules are intentionally gated until Step 1 is validated.
+Status: industry shell separation, School Profile setup, and the initial School Management Settings modules are implemented. School Management and Block Factory are separate industry experiences selected by a persisted organization profile. Other modules remain gated until their workflows are validated.
 
 ## Product model
 
@@ -13,6 +13,8 @@ The initial supported profiles are:
 3. `AGRICULTURE_FARMING_STOCK` — Coming Soon.
 4. `BEVERAGE_WATER_MANUFACTURING` — Coming Soon.
 5. `WELDING_METAL_FABRICATION` — planned.
+
+School Management Settings provide an owner-only receipt template editor, Prospectus Management, Class Book Allocation and Appearance & Themes. Prospectus, allocation and receipt preferences are company-scoped school records stored locally and queued for synchronization; workspace theme preferences use the existing company profile settings.
 
 ## Reusable platform modules
 

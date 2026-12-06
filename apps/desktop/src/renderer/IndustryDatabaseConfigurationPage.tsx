@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle2, ChevronRight, Cloud, Database, GraduationCap, LogIn, Settings2, ShieldCheck, Users, Wifi, WifiOff } from 'lucide-react';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
+import { ProductLogo } from './ProductLogo';
 import type { IndustryProfile, InstallationStatus } from './api';
 
 const labels: Record<IndustryProfile, { name: string; organization: string; login: string; staff: string }> = {
@@ -37,7 +38,7 @@ export function IndustryDatabaseConfigurationPage({
   </main>;
 
   return <main className="industry-database-stage">
-    <header className="industry-stage-header"><div className="industry-cube-logo"><GraduationCap size={30} /></div><div><strong>YenkasaBusinessSuite</strong><small>{info.name}</small></div></header>
+    <header className="industry-stage-header"><ProductLogo className="industry-stage-product-logo" /><div><strong>YenkasaBusinessSuite</strong><small>{info.name}</small></div></header>
     <section className="industry-db-card industry-welcome-card">
       <div className="industry-db-heading"><span><GraduationCap size={28} /></span><div><h1>Welcome to {info.name}</h1><p>Your {info.organization} workspace is stored separately and remains available offline.</p></div></div>
       <div className="industry-db-local"><CheckCircle2 size={23} /><div><strong>Local SQLite workspace</strong><small>Workspace and local records are kept on this device.</small></div><span>Ready</span></div>

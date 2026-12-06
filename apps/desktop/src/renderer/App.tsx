@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Building2, CloudOff, LayoutDashboard, LockKeyhole, Palette, Save, Upload } from 'lucide-react';
 import type { CompanyRegistration } from '@yenkasa/contracts';
 import { defaultDocumentTemplates } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const API = window.desktopBridge?.apiBaseUrl ?? import.meta.env.VITE_LOCAL_API_URL ?? 'http://127.0.0.1:8765';
 const emptyForm: CompanyRegistration = { registeredName: '', tradingName: '', category: '', email: '', phone: '', country: 'Ghana', address: '', currency: 'GHS', timezone: 'Africa/Accra', brandColor: '#123b70', tagline: '', logoRef: '', secondaryColor: '#F7B500', accentColor: '#D7263D', showLogoReceipts: true, showLogoInvoices: true, useBrandColours: true, documentTemplates: defaultDocumentTemplates };
@@ -16,7 +17,7 @@ export function App() {
   const save = async () => { setError(''); if (Object.values(form).some(value => !value.trim())) { setError('Complete all required company details before saving.'); return; } try { const response = await fetch(`${API}/api/company`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) }); if (!response.ok) throw new Error('The local API rejected this form.'); setSaved(true); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save locally.'); } };
   return <div className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Building2 size={42} /></div><h1>YenkasaBusinessSuite</h1><p>Business <span>|</span> Sales <span>|</span> Stock <span>|</span> Invoicing</p></div>
+      <div className="brand"><ProductLogo className="setup-brand-logo" /><h1>YenkasaBusinessSuite</h1><p>Business <span>|</span> Sales <span>|</span> Stock <span>|</span> Invoicing</p></div>
       <div className="setup-intro"><Save size={29} /><div><h2>Company Setup</h2><p>Let's set up your business in a few simple steps.</p></div></div>
       <nav>{['Company Details', 'Business Branding', 'Owner Account', 'Branch Setup', 'Device Activation'].map((label, index) => <div className={`step ${index === 0 ? 'active' : ''}`} key={label}><span>{index + 1}</span><div><strong>{label}</strong><small>{['Enter your company information', 'Upload logo and set your brand style', 'Create the primary administrator', 'Add your business branches', 'Register this computer for a branch'][index]}</small></div></div>)}</nav>
     </aside>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, Paperclip, RefreshCw, RotateCcw, Send, X } from 'lucide-react';
 import { feedbackApi, type FeedbackReport } from './api';
 import type { AuthSession } from '@yenkasa/contracts';
+import { ProductLogo } from './ProductLogo';
 
 type Attachment = { name: string; type: string; size: number; data: string; preview: string };
 const statuses = ['ALL', 'NEW', 'OPEN', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'CLOSED'];
@@ -55,7 +56,7 @@ export function FeedbackPage({ session }: { session: AuthSession }) {
     finally { setSaving(false); }
   };
   return <section className="page-content feedback-page">
-    <div className="page-title"><div><span className="eyebrow">Help &amp; Support</span><h1>Feedback &amp; Support</h1><p>Report issues, request features or get help from the Yenkasa development team.</p></div><button className="secondary-button" type="button" onClick={() => void load()}><RefreshCw size={16} /> Refresh</button></div>
+    <div className="page-title"><div className="feedback-title-brand"><ProductLogo className="feedback-product-logo" /><div><span className="eyebrow">Help &amp; Support</span><h1>Feedback &amp; Support</h1><p>Report issues, request features or get help from the Yenkasa development team.</p></div></div><button className="secondary-button" type="button" onClick={() => void load()}><RefreshCw size={16} /> Refresh</button></div>
     <div className="content-grid">
       <section className="card"><h2><MessageSquare size={20} /> Submit Feedback</h2><p className="hint">Company, branch, signed-in user, device and application details are included automatically. Never include passwords or payment information.</p>
         <div className="form-grid"><label>Category<select value={form.category} onChange={event => update('category', event.target.value)}><option value="BUG">Bug report</option><option value="FEATURE_REQUEST">Feature request</option><option value="GENERAL_FEEDBACK">General feedback</option><option value="PERFORMANCE">Performance issue</option><option value="SYSTEM_ERROR">System error</option></select></label><label>Priority<select value={form.severity} onChange={event => update('severity', event.target.value)}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></label><label>Current module<input value={form.module} onChange={event => update('module', event.target.value)} placeholder="e.g. Production" /></label><label>Subject<input value={form.subject} onChange={event => update('subject', event.target.value)} placeholder="What do you need help with?" /></label><label className="wide">Description<textarea maxLength={2000} value={form.description} onChange={event => update('description', event.target.value)} placeholder="Tell us what happened, what you expected and how to reproduce it." /><small>{form.description.length}/2,000</small></label></div>

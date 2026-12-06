@@ -11,6 +11,8 @@ import {
 import {
   ApiRequestError,
   schoolFeesApi,
+  schoolRecordsApi,
+  defaultSchoolReceiptTemplate,
   type SchoolFeeAssignmentDraft,
   type SchoolFeeItem,
   type SchoolPayment,
@@ -20,6 +22,7 @@ import {
   type SchoolPaymentDraft,
   type SchoolPaymentMethod,
   type SchoolPaymentResult,
+  type SchoolReceiptTemplate,
   type SchoolRecord,
 } from '../../renderer/api';
 import { useSchoolAuth } from './school-auth';
@@ -130,11 +133,43 @@ export function SchoolFeesPage() {
   const [paymentResult, setPaymentResult] =
     useState<SchoolPaymentResult | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
+  const [receiptTemplate, setReceiptTemplate] =
+    useState<SchoolReceiptTemplate>(defaultSchoolReceiptTemplate);
   const [pendingPayment, setPendingPayment] =
     useState<PendingPayment | null>(readPendingPayment);
   const [resolvingPending, setResolvingPending] = useState(false);
   const submissionLock = useRef(false);
   const pendingPaymentRef = useRef<PendingPayment | null>(pendingPayment);
+
+  useEffect(() => {
+    let active = true;
+    schoolRecordsApi
+      .list('school-settings')
+      .then((records) => {
+        if (!active) return;
+        const saved = records.find(
+          (record) => record.recordKey === 'RECEIPT_TEMPLATE',
+        )?.data.receiptTemplate;
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+          setReceiptTemplate({
+            ...defaultSchoolReceiptTemplate,
+            ...(saved as Partial<SchoolReceiptTemplate>),
+          });
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setPageError(
+            reason instanceof Error
+              ? `Unable to load the school receipt template: ${reason.message}`
+              : 'Unable to load the school receipt template.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [session]);
 
   const [history, setHistory] = useState<SchoolPayment[]>([]);
   const [historySearch, setHistorySearch] = useState('');
@@ -1542,9 +1577,13 @@ export function SchoolFeesPage() {
                 Receipt printing is not enabled for this account.
               </p>
             )}
-            <article className="sc-receipt-print">
+            <article
+              className="sc-receipt-print"
+              style={{ borderTop: `6px solid ${receiptTemplate.accentColor}` }}
+            >
               <header className="sc-receipt-school">
-                {paymentResult.payment.snapshot.schoolLogoRef && (
+                {receiptTemplate.showSchoolLogo &&
+                  paymentResult.payment.snapshot.schoolLogoRef && (
                   <img
                     src={paymentResult.payment.snapshot.schoolLogoRef}
                     alt=""
@@ -1552,15 +1591,22 @@ export function SchoolFeesPage() {
                 )}
                 <div>
                   <h3>{paymentResult.payment.snapshot.schoolName || 'School'}</h3>
-                  <p>{paymentResult.payment.snapshot.schoolAddress}</p>
-                  <p>
-                    {paymentResult.payment.snapshot.schoolTelephone}
-                    {paymentResult.payment.snapshot.schoolEmail &&
-                      ` · ${paymentResult.payment.snapshot.schoolEmail}`}
-                  </p>
+                  {receiptTemplate.showSchoolContact && (
+                    <>
+                      <p>{paymentResult.payment.snapshot.schoolAddress}</p>
+                      <p>
+                        {paymentResult.payment.snapshot.schoolTelephone}
+                        {paymentResult.payment.snapshot.schoolEmail &&
+                          ` · ${paymentResult.payment.snapshot.schoolEmail}`}
+                      </p>
+                    </>
+                  )}
                 </div>
               </header>
-              <div className="sc-receipt-title">
+              <div
+                className="sc-receipt-title"
+                style={{ borderColor: receiptTemplate.accentColor }}
+              >
                 <strong>OFFICIAL PAYMENT RECEIPT</strong>
                 <span>{paymentResult.payment.receiptNumber}</span>
               </div>
@@ -1608,7 +1654,7 @@ export function SchoolFeesPage() {
               </table>
               <div className="sc-receipt-total">
                 <span>Amount Received</span>
-                <strong>{money(paymentResult.payment.amountPesewas)}</strong>
+                <strong style={{ color: receiptTemplate.accentColor }}>{money(paymentResult.payment.amountPesewas)}</strong>
               </div>
               <div className="sc-receipt-meta">
                 <span>
@@ -1628,7 +1674,12 @@ export function SchoolFeesPage() {
                   )}
                 </span>
               </div>
-              <p className="sc-receipt-thanks">Thank you for your payment.</p>
+              {receiptTemplate.showSignatureLine && (
+                <p className="sc-receipt-signature">Cashier signature</p>
+              )}
+              <p className="sc-receipt-thanks">
+                {receiptTemplate.footerMessage || ' '}
+              </p>
             </article>
           </section>
         </div>

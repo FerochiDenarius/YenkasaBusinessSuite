@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Clipboard, Fingerprint, Monitor, RefreshCw, Search, ShieldCheck, Wifi } from 'lucide-react';
 import type { Branch } from '@yenkasa/contracts';
 import { branchApi, deviceApi, type DeviceInformation, type DeviceRecord } from './api';
+import { ProductLogo } from './ProductLogo';
 
 const blank = {
   branchId: '',
@@ -111,6 +112,7 @@ export function DeviceActivationPage() {
         <strong>Device Activation</strong>
       </div>
       <section className="setup-title">
+        <ProductLogo className="setup-title-product-logo" />
         <div className="setup-title-icon">
           <Monitor size={31} />
         </div>
