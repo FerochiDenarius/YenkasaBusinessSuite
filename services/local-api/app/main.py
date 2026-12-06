@@ -2493,8 +2493,8 @@ def validate_school_record_links(session: Session, company_id: int, resource: st
 def school_exam_actor(request: Request, permission: str) -> dict:
     if request.headers.get('x-school-user-session'):
         user = require_school_actor(request, permission=permission)
-        if user.role == 'TEACHER' and permission in {'examinations_review', 'examinations_approve', 'examinations_publish'}:
-            raise HTTPException(403, 'Teachers cannot review, approve or publish examination submissions')
+        if user.role != 'HEADMASTER' and permission in {'examinations_review', 'examinations_approve', 'examinations_publish'}:
+            raise HTTPException(403, 'Only the Headmaster can review, approve or publish examination submissions')
         return {
             'id': user.id,
             'name': user.full_name,
@@ -2504,6 +2504,8 @@ def school_exam_actor(request: Request, permission: str) -> dict:
     if request.headers.get('x-user-id'):
         raise HTTPException(403, 'Use an authenticated school staff session for examination submissions')
     require_hq(request)
+    if permission in {'examinations_review', 'examinations_approve', 'examinations_publish'}:
+        raise HTTPException(403, 'Only the Headmaster can review, approve or publish examination submissions')
     return {
         'id': 'HQ_OWNER',
         'name': 'School Administrator',
@@ -2727,7 +2729,7 @@ def list_school_records(resource: str, request: Request, include_inactive: bool 
         if resource == 'exam-results':
             actor = school_exam_actor(request, 'examinations_view')
             user = require_school_actor(request) if request.headers.get('x-school-user-session') else None
-            reviewer = user is None or (user.role != 'TEACHER' and any(school_user_has_permission(user, p) for p in ('examinations_review', 'examinations_approve', 'examinations_publish')))
+            reviewer = user is None or user.role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'} or (user.role != 'TEACHER' and any(school_user_has_permission(user, p) for p in ('examinations_review', 'examinations_approve', 'examinations_publish')))
             if not reviewer:
                 rows = [row for row in rows if (lambda data: data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' or data.get('status') == 'PUBLISHED' or data.get('createdByUserId') == actor['id'])(json.loads(row.data_json or '{}'))]
         return {'records': [school_record_payload(row) for row in rows]}
@@ -6493,6 +6495,8 @@ def permissions_for_user_record(user: UserAccount) -> list[str]:
 
 def school_user_has_permission(user: UserAccount, required: str) -> bool:
     permissions = set(permissions_for_user_record(user))
+    if user.role == 'HEADMASTER' and required in {'reports_view', 'examinations_view', 'examinations_review', 'examinations_approve', 'examinations_publish'}:
+        return True
     if required in permissions:
         return True
     if (
