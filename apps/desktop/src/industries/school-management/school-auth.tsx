@@ -389,6 +389,8 @@ export function hasSchoolPermission(
   identity: SchoolIdentity,
   permission: string,
 ) {
+  if (['examinations_review', 'examinations_approve', 'examinations_publish'].includes(permission)) return identity?.kind === 'staff' && identity.session.role === 'HEADMASTER';
+  if (identity?.kind === 'staff' && identity.session.role === 'HEADMASTER' && ['reports_view', 'examinations_view'].includes(permission)) return true;
   if (permission === 'owner_settings') return identity?.kind === 'owner';
   return (
     identity?.kind === 'owner' ||
