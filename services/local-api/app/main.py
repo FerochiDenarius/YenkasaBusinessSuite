@@ -2472,6 +2472,7 @@ def school_exam_actor(request: Request, permission: str) -> dict:
         return {
             'id': user.id,
             'name': user.full_name,
+            'staffId': user.staff_id or '',
             'role': user.role,
         }
     require_school_setup_access(request, permission)
@@ -2503,6 +2504,8 @@ def validate_school_exam_submission(
     result['academicYear'] = str(exam_data.get('academicYear', ''))
     result['period'] = str(exam_data.get('period', ''))
     result['date'] = str(exam_data.get('date', ''))
+    result['examType'] = str(exam_data.get('examType') or exam_data.get('type') or '')
+    result['invigilator'] = str(exam_data.get('invigilator') or '')
 
     configurations = session.scalars(select(SchoolRecord).where(
         SchoolRecord.company_id == company_id,
@@ -2523,6 +2526,9 @@ def validate_school_exam_submission(
             weights[name] = float(assessment.get('weight'))
         except (AttributeError, TypeError, ValueError):
             raise HTTPException(409, 'Configured assessment weights are invalid') from None
+    result['assessmentSnapshot'] = [{'name': name, 'weight': weights[name]} for name in assessment_names]
+    result['passMarkSnapshot'] = grading.get('passMark')
+    result['gradeBoundariesSnapshot'] = grading.get('gradeBoundaries', [])
     students = {}
     for student in session.scalars(select(SchoolRecord).where(
         SchoolRecord.company_id == company_id,
@@ -2735,6 +2741,7 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
                 'status': 'DRAFT',
                 'createdByUserId': actor['id'],
                 'createdByName': actor['name'],
+                'teacherStaffId': actor.get('staffId', ''),
                 'createdAt': now,
                 'reviewHistory': [{
                     'status': 'DRAFT',
@@ -2797,7 +2804,7 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
                 if actor['role'] == 'TEACHER' and existing_data.get('createdByUserId') != actor['id']:
                     raise HTTPException(403, 'Teachers can edit only their own examination submissions')
                 data = validate_school_exam_submission(session, company_id, data, False)
-                for field in ('createdByUserId', 'createdByName', 'createdAt', 'reviewHistory'):
+                for field in ('createdByUserId', 'createdByName', 'teacherStaffId', 'createdAt', 'reviewHistory'):
                     data[field] = existing_data.get(field)
                 data['status'] = old_status
             else:
@@ -2822,7 +2829,7 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
                         data,
                         new_status == 'SUBMITTED',
                     )
-                    for field in ('createdByUserId', 'createdByName', 'createdAt', 'reviewHistory'):
+                    for field in ('createdByUserId', 'createdByName', 'teacherStaffId', 'createdAt', 'reviewHistory'):
                         data[field] = existing_data.get(field)
                 else:
                     data = dict(existing_data)
@@ -2844,6 +2851,9 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
                     data['submittedAt'] = now
                     data['submittedByUserId'] = actor['id']
                     data['submittedByName'] = actor['name']
+                    data['submittedByStaffId'] = actor.get('staffId', '')
+                    if actor['id'] == data.get('createdByUserId'):
+                        data['teacherStaffId'] = actor.get('staffId', '')
                 elif new_status == 'RETURNED':
                     data['returnedAt'] = now
                     data['returnedByName'] = actor['name']
