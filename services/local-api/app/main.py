@@ -3975,14 +3975,19 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             device.registration_status = 'PENDING'
             device.registration_error = 'Developer Console registration failed. Check enrollment authorization and connectivity.'
         session.flush()
-        dashboard_allowed, _, _ = school_device_authorization(device)
+        dashboard_allowed, _, reason = school_device_authorization(device)
+        import logging
+        logger = logging.getLogger('uvicorn.error')
+        logger.info('School activation: local device decision=%s registered=%s', reason, registered)
         account_registered = False
         if dashboard_allowed:
             try:
                 account_registered = register_school_account_with_developer_console(info, actor)
-            except Exception:
+            except Exception as error:
+                logger.warning('School activation: account registration exception type=%s', type(error).__name__)
                 account_registered = False
         dashboard_allowed = dashboard_allowed and account_registered
+        logger.info('School activation: account_registered=%s dashboard_allowed=%s', account_registered, dashboard_allowed)
         if dashboard_allowed:
             session.add(AuditLog(
                 id=str(uuid4()), company_id=actor.company_id, branch_id='',
@@ -4084,12 +4089,17 @@ def ensure_developer_console_enrollment(client: TelemetryClient, company: Compan
     return True
 
 def register_school_account_with_developer_console(info, actor: SchoolActivationActor) -> bool:
+    import logging
+    from urllib.error import HTTPError, URLError
+    logger = logging.getLogger('uvicorn.error')
     from urllib.request import Request as UrlRequest, urlopen
     client = telemetry_feedback_client(info)
     if not client.config.api_base_url or not client.installation_key:
+        logger.warning('School activation: missing API URL=%s or installation credential=%s', not bool(client.config.api_base_url), not bool(client.installation_key))
         return False
     url = client.config.api_base_url.rstrip('/') + '/v1/installation-account'
     if urlsplit(url).scheme != 'https':
+        logger.warning('School activation: non-HTTPS API URL rejected')
         return False
     body = json.dumps({
         'application_key': client.config.application_key,
@@ -4101,8 +4111,16 @@ def register_school_account_with_developer_console(info, actor: SchoolActivation
         'Authorization': f'Bearer {client.installation_key}',
         'Content-Type': 'application/json',
     }, method='POST')
-    with urlopen(request, timeout=10) as response:
-        result = json.loads(response.read(65536))
+    try:
+        with urlopen(request, timeout=10) as response:
+            result = json.loads(response.read(65536))
+            logger.info('School activation: remote HTTP %s registered=%s installation_match=%s account_match=%s', response.status, result.get('registered') is True, result.get('installation_id') == info.installation_id, result.get('source_account_id') == actor.actor_id)
+    except HTTPError as error:
+        logger.warning('School activation: remote HTTP %s', error.code)
+        raise
+    except URLError as error:
+        logger.warning('School activation: transport failure type=%s', type(error.reason).__name__)
+        raise
     return (result.get('registered') is True
             and result.get('installation_id') == info.installation_id
             and result.get('source_account_id') == actor.actor_id)
