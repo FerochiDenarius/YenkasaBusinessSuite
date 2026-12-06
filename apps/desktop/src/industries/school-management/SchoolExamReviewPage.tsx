@@ -21,6 +21,7 @@ type ResultRow = {
   remark?: string;
 };
 
+const displayExamDate = (value: string, time = false) => { const date = new Date(value); return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}), timeZone: 'UTC' }).format(date) : value; };
 const recordText = (record: SchoolRecord, key: string) =>
   String(record.data[key] ?? '');
 const objectValue = (value: unknown): Record<string, unknown> =>
@@ -327,7 +328,7 @@ export function SchoolExamReviewPage({
           <h2>{title}</h2>
           <p>
             {mode === 'entry'
-              ? 'Enter scores using the configured assessment weights, then submit them for review.'
+              ? 'Enter marks out of each configured allocation. The total is the sum of the marks out of 100.'
               : mode === 'report' ? 'Review and approve examination results submitted by teachers.' : 'View published examination results.'}
           </p>
         </div>
@@ -385,7 +386,7 @@ export function SchoolExamReviewPage({
                       <th>Student</th>
                       {assessments.map((assessment) => (
                         <th key={assessment.name}>
-                          {assessment.name} ({assessment.weight}%)
+                          {assessment.name} (/{assessment.weight})
                         </th>
                       ))}
                       <th>Absent</th>
@@ -403,7 +404,7 @@ export function SchoolExamReviewPage({
                               aria-label={`${assessment.name} score for ${row.studentName}`}
                               type="number"
                               min="0"
-                              max="100"
+                              max={assessment.weight}
                               step="0.01"
                               disabled={row.absent}
                               value={row.scores[assessment.name] ?? ''}
@@ -669,7 +670,7 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const columns = [...new Set([...weights.keys(), ...rows.flatMap(r => Object.keys(r.scores))])];
   const passMark = selected?.data.passMarkSnapshot;
   const boundaries = selected?.data.gradeBoundariesSnapshot;
-  const assessmentLabel = (name: string) => weights.has(name) ? `${name} (${weights.get(name)}% weight)` : `${name} (weight not recorded)`;
+  const assessmentLabel = (name: string) => weights.has(name) ? `${name} (/${weights.get(name)})` : `${name} (weight not recorded)`;
   const statsRows = tab === 'ANALYTICS' ? matching.flatMap(parseResults) : rows;
   const scored = statsRows.filter(r => !r.absent && typeof r.score === 'number' && Number.isFinite(r.score));
   const scores = scored.map(r => r.score!);
@@ -680,7 +681,7 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const reportHeaders = ['Admission No.', 'Student', ...columns.map(assessmentLabel), 'Total', 'Grade', 'Remark'];
   const reportRows = rows.map(r => [r.studentNumber, r.studentName, ...columns.map(c=>r.absent?'':r.scores[c]??''), r.absent?'Absent':r.score??'', r.grade??'', r.remark??'']);
   const profile = reportContext?.profile;
-  const metadata = selected ? [['School',profile?.schoolName||'Not recorded'],['Status',status],['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Academic year',field(selected,'academicYear')],['Term',field(selected,'period')],['Exam type',field(selected,'examType')],['Exam date',field(selected,'date')],['Invigilator',field(selected,'invigilator')],['Submitted',field(selected,'submittedAt')],['Pass mark',typeof passMark==='number'?String(passMark)+'%':'Not recorded'],['Reviewer comment',field(selected,'reviewerComment')]] : [];
+  const metadata = selected ? [['School',profile?.schoolName||'Not recorded'],['Status',status],['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Academic year',field(selected,'academicYear')],['Term',field(selected,'period')],['Exam type',field(selected,'examType')],['Exam date',displayExamDate(field(selected,'date'))],['Invigilator',field(selected,'invigilator')],['Submitted',displayExamDate(field(selected,'submittedAt'),true)],['Pass mark',typeof passMark==='number'?String(passMark)+'%':'Not recorded'],['Reviewer comment',field(selected,'reviewerComment')]] : [];
   const exportReport = async (format: 'print'|'pdf'|'csv') => {
     if (!selected || exportBusy) return;
     setExportBusy(true); setExportNotice('');
@@ -715,9 +716,9 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
     </div>
     <div className="exam-review-metrics">{[['ALL','Total submissions'],...reviewTabs.filter(([key])=>key!=='ANALYTICS')].map(([key,label])=><article key={key}><span>{label}</span><strong>{scoped.filter(r=>key==='ALL'||recordText(r,'status')===key).length}</strong></article>)}</div>
     <div className="exam-review-filters">{filterFields.map(([key,label])=><label key={key}>{label}<select value={filters[key]||''} onChange={e=>{setFilters(old=>({...old,[key]:e.target.value,...(key==='academicYear'?{period:''}:{})}));setSelectedId('');onComment('');setPreview(false);}}><option value="">All</option>{optionsFor(key).map(v=><option key={v}>{v}</option>)}</select></label>)}</div>
-    {tab !== 'ANALYTICS' && <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr>{['Class','Subject','Teacher','Exam type','Exam date','Invigilator','Submitted on','Status','Actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{matching.map(r=><tr key={r.id} aria-selected={selected?.id===r.id}>{[field(r,'className'),field(r,'subject'),teacher(r),field(r,'examType'),field(r,'date'),field(r,'invigilator'),field(r,'submittedAt'),recordText(r,'status')].map((v,i)=><td key={i}>{v||'—'}</td>)}<td><button type="button" onClick={()=>{setSelectedId(r.id);onComment('');setPreview(true);}}>View Results</button></td></tr>)}{!matching.length&&<tr><td colSpan={9}>No matching submissions.</td></tr>}</tbody></table></div>}
+    {tab !== 'ANALYTICS' && <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr>{['Class','Subject','Teacher','Exam type','Exam date','Invigilator','Submitted on','Status','Actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{matching.map(r=><tr key={r.id} aria-selected={selected?.id===r.id}>{[field(r,'className'),field(r,'subject'),teacher(r),field(r,'examType'),displayExamDate(field(r,'date')),field(r,'invigilator'),displayExamDate(field(r,'submittedAt'),true),recordText(r,'status')].map((v,i)=><td key={i}>{v||'—'}</td>)}<td><button type="button" onClick={()=>{setSelectedId(r.id);onComment('');setPreview(true);}}>View Results</button></td></tr>)}{!matching.length&&<tr><td colSpan={9}>No matching submissions.</td></tr>}</tbody></table></div>}
     {selected && tab!=='ANALYTICS' && <div className="exam-review-details">
-      <article><h3>Submission Details</h3><dl>{[['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Exam type',field(selected,'examType')],['Exam date',field(selected,'date')],['Invigilator',field(selected,'invigilator')],['Total students',String(rows.length)],['Submitted',field(selected,'submittedAt')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl></article>
+      <article><h3>Submission Details</h3>{selected.data.scoreCalculation !== 'ALLOCATED_MARKS_SUM_V1' && <p className="school-exam-review-alert error">Legacy calculation: verify marks before relying on these totals. Published results have not been changed.</p>}<dl>{[['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Exam type',field(selected,'examType')],['Exam date',displayExamDate(field(selected,'date'))],['Invigilator',field(selected,'invigilator')],['Total students',String(rows.length)],['Submitted',displayExamDate(field(selected,'submittedAt'),true)]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl></article>
       <article><h3>Students’ Results</h3><div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Admission No.</th><th>Student</th>{columns.map(c=><th key={c}>{assessmentLabel(c)}</th>)}<th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>{rows.map(r=><tr key={r.studentNumber}><td>{r.studentNumber}</td><td>{r.studentName}</td>{columns.map(c=><td key={c}>{r.absent?'—':r.scores[c]??'—'}</td>)}<td>{r.absent?'Absent':r.score??'—'}</td><td>{r.grade||'—'}</td><td>{r.remark||'—'}</td></tr>)}</tbody></table></div></article>
     </div>}
     {selected && tab !== 'ANALYTICS' && <article className="exam-review-print">
