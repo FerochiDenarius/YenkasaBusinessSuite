@@ -468,9 +468,30 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
     assert submitted.json()['record']['data']['results'][0]['score'] == 86
     assert submitted.json()['record']['data']['results'][1]['remark'] == 'Absent'
 
-    approved = client.put(
+    from app.main import UserAccount, school_user_sessions
+    headmaster_id = str(uuid4())
+    with Session(school_settings_engine) as session:
+        session.add(UserAccount(
+            id=headmaster_id, company_id=1, branch_id='',
+            username='exam-headmaster', email='exam-headmaster@example.invalid',
+            full_name='Exam Headmaster', role='HEADMASTER',
+            password_hash='test-hash', active=True,
+            permissions_json=json.dumps(['examinations_review', 'examinations_approve', 'examinations_publish']),
+        ))
+        session.commit()
+    headmaster_token = str(uuid4())
+    monkeypatch.setitem(school_user_sessions, headmaster_token, headmaster_id)
+    headmaster_headers = {'X-School-User-Session': headmaster_token}
+    denied = client.put(
         f"/api/school/records/exam-results/{record['id']}",
         headers=headers,
+        json={'recordKey': record['recordKey'], 'data': {**submitted.json()['record']['data'], 'status': 'APPROVED'}},
+    )
+    assert denied.status_code == 403, denied.text
+
+    approved = client.put(
+        f"/api/school/records/exam-results/{record['id']}",
+        headers=headmaster_headers,
         json={
             'recordKey': record['recordKey'],
             'data': {**submitted.json()['record']['data'], 'status': 'APPROVED'},
@@ -479,7 +500,7 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
     assert approved.status_code == 200, approved.text
     published = client.put(
         f"/api/school/records/exam-results/{record['id']}",
-        headers=headers,
+        headers=headmaster_headers,
         json={
             'recordKey': record['recordKey'],
             'data': {**approved.json()['record']['data'], 'status': 'PUBLISHED'},
@@ -489,7 +510,7 @@ def test_examination_submission_requires_complete_class_and_publishes_immutably(
     assert published.json()['record']['data']['reviewHistory'][-1]['status'] == 'PUBLISHED'
     immutable = client.put(
         f"/api/school/records/exam-results/{record['id']}",
-        headers=headers,
+        headers=headmaster_headers,
         json={
             'recordKey': record['recordKey'],
             'data': published.json()['record']['data'],
