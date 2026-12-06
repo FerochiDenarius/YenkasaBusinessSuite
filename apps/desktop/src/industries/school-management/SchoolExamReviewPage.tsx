@@ -43,7 +43,7 @@ function parseResults(record: SchoolRecord): ResultRow[] {
       studentName: String(row.studentName ?? ''),
       scores,
       absent: row.absent === true,
-      score: row.score === null ? null : Number(row.score),
+      score: row.score == null || row.score === '' ? null : Number(row.score),
       grade: String(row.grade ?? ''),
       remark: String(row.remark ?? ''),
     };
@@ -629,7 +629,16 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const matching = scoped.filter(r => tab === 'ANALYTICS' ? recordText(r,'status') === 'PUBLISHED' : recordText(r,'status') === tab);
   const selected = matching.find(r => r.id === selectedId) || matching[0];
   const rows = selected ? parseResults(selected) : [];
-  const columns = [...new Set(rows.flatMap(r => Object.keys(r.scores)))];
+  const snapshot = selected?.data.assessmentSnapshot;
+  const weights = new Map<string, number>();
+  if (Array.isArray(snapshot)) for (const item of snapshot) {
+    const a = objectValue(item);
+    if (typeof a.name === 'string' && typeof a.weight === 'number' && Number.isFinite(a.weight)) weights.set(a.name, a.weight);
+  }
+  const columns = [...new Set([...weights.keys(), ...rows.flatMap(r => Object.keys(r.scores))])];
+  const passMark = selected?.data.passMarkSnapshot;
+  const boundaries = selected?.data.gradeBoundariesSnapshot;
+  const assessmentLabel = (name: string) => weights.has(name) ? `${name} (${weights.get(name)}% weight)` : `${name} (weight not recorded)`;
   const statsRows = tab === 'ANALYTICS' ? matching.flatMap(parseResults) : rows;
   const scored = statsRows.filter(r => !r.absent && typeof r.score === 'number' && Number.isFinite(r.score));
   const scores = scored.map(r => r.score!);
@@ -646,8 +655,16 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
     {tab !== 'ANALYTICS' && <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr>{['Class','Subject','Teacher','Exam type','Exam date','Invigilator','Submitted on','Status','Actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{matching.map(r=><tr key={r.id} aria-selected={selected?.id===r.id}>{[field(r,'className'),field(r,'subject'),teacher(r),field(r,'examType'),field(r,'date'),field(r,'invigilator'),field(r,'submittedAt'),recordText(r,'status')].map((v,i)=><td key={i}>{v||'—'}</td>)}<td><button type="button" onClick={()=>{setSelectedId(r.id);onComment('');setPreview(false);}}>View</button></td></tr>)}{!matching.length&&<tr><td colSpan={9}>No matching submissions.</td></tr>}</tbody></table></div>}
     {selected && tab!=='ANALYTICS' && <div className="exam-review-details">
       <article><h3>Submission Details</h3><dl>{[['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Exam type',field(selected,'examType')],['Exam date',field(selected,'date')],['Invigilator',field(selected,'invigilator')],['Total students',String(rows.length)],['Submitted',field(selected,'submittedAt')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl></article>
-      <article><h3>Students’ Results</h3><div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Admission No.</th><th>Student</th>{columns.map(c=><th key={c}>{c} (%)</th>)}<th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>{rows.map(r=><tr key={r.studentNumber}><td>{r.studentNumber}</td><td>{r.studentName}</td>{columns.map(c=><td key={c}>{r.absent?'—':r.scores[c]??'—'}</td>)}<td>{r.absent?'Absent':r.score??'—'}</td><td>{r.grade||'—'}</td><td>{r.remark||'—'}</td></tr>)}</tbody></table></div></article>
+      <article><h3>Students’ Results</h3><div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Admission No.</th><th>Student</th>{columns.map(c=><th key={c}>{assessmentLabel(c)}</th>)}<th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>{rows.map(r=><tr key={r.studentNumber}><td>{r.studentNumber}</td><td>{r.studentName}</td>{columns.map(c=><td key={c}>{r.absent?'—':r.scores[c]??'—'}</td>)}<td>{r.absent?'Absent':r.score??'—'}</td><td>{r.grade||'—'}</td><td>{r.remark||'—'}</td></tr>)}</tbody></table></div></article>
     </div>}
+    {selected && tab !== 'ANALYTICS' && <article className="exam-review-print">
+      <h3>Assessment configuration at submission</h3>
+      <p>Assessment weights: {weights.size ? [...weights].map(([name, weight]) => `${name}: ${weight}%`).join(' · ') : 'Not recorded'}</p>
+      <p>Pass mark: {typeof passMark === 'number' && Number.isFinite(passMark) ? `${passMark}%` : 'Not recorded'}</p>
+      <h4>Grading boundaries</h4>
+      {Array.isArray(boundaries) && boundaries.length ? <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Grade</th><th>Minimum (%)</th><th>Maximum (%)</th><th>Description</th></tr></thead><tbody>{boundaries.map((item,i)=>{const b=objectValue(item);return <tr key={i}><td>{String(b.grade ?? '—')}</td><td>{String(b.minimum ?? '—')}</td><td>{String(b.maximum ?? '—')}</td><td>{String(b.description ?? '—')}</td></tr>;})}</tbody></table></div> : <p>Not recorded</p>}
+      <small>Scores are the saved assessment percentages; totals and grades are the saved server-calculated results.</small>
+    </article>}
     <div className="exam-review-details"><article><h3>Performance Summary{tab==='ANALYTICS'?' (published results)':''}</h3><div className="exam-review-metrics">{metrics.map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div></article>
     {selected&&tab!=='ANALYTICS'&&<article><h3>Reviewer Comments</h3><p>{field(selected,'reviewerComment')}</p><textarea aria-label="Reviewer comments" value={comment} onChange={e=>onComment(e.target.value)} disabled={saving||!((status==='SUBMITTED'&&(canReview||canApprove))||(status==='APPROVED'&&canPublish))} placeholder="Comment required when returning results"/></article>}</div>
     {selected&&tab!=='ANALYTICS'&&<><div className="school-exam-review-actions"><button type="button" onClick={()=>setPreview(!preview)}>{preview?'Close preview':'Print Preview'}</button>{status==='SUBMITTED'&&canReview&&<button type="button" disabled={saving||!comment.trim()} onClick={()=>onTransition(selected,'RETURNED')}>Return for Correction</button>}{status==='SUBMITTED'&&canApprove&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'APPROVED')}>Approve Results</button>}{status==='APPROVED'&&canPublish&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'PUBLISHED')}>Publish Results</button>}</div>
