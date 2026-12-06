@@ -2211,6 +2211,26 @@ def validate_school_record(resource: str, data: dict) -> None:
         if data.get('educationalLevel') not in SUPPORTED_SCHOOL_LEVELS:
             raise HTTPException(422, 'Choose a valid educational level')
     elif resource == 'school-settings':
+        if data.get('settingsType') == 'FEE_STRUCTURE':
+            if not all(isinstance(data.get(k), str) and data[k].strip() for k in ('academicYearId', 'termId', 'className')):
+                raise HTTPException(422, 'Choose academic year, term and class')
+            items = data.get('items')
+            if not isinstance(items, list) or not 1 <= len(items) <= 50:
+                raise HTTPException(422, 'Configure between 1 and 50 payment types')
+            names = set()
+            for item in items:
+                if not isinstance(item, dict):
+                    raise HTTPException(422, 'Invalid fee structure item')
+                name = item.get('description')
+                amount = item.get('amountPesewas')
+                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120 or name.strip().casefold() in names:
+                    raise HTTPException(422, 'Fee descriptions must be unique and nonempty')
+                names.add(name.strip().casefold())
+                if type(amount) is not int or not 0 < amount <= 100000000:
+                    raise HTTPException(422, 'Enter a valid positive fee amount in pesewas')
+                if item.get('frequency') not in {'TERM', 'ADMISSION_ONCE', 'MANUAL'}:
+                    raise HTTPException(422, 'Choose a valid billing frequency')
+            return
         if data.get('settingsType') != 'RECEIPT_TEMPLATE':
             raise HTTPException(422, 'Unsupported school settings type')
         template = data.get('receiptTemplate')
