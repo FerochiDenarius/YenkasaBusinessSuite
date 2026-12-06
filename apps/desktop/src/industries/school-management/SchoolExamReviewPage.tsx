@@ -109,6 +109,7 @@ export function SchoolExamReviewPage({
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [reviewComment, setReviewComment] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -144,8 +145,11 @@ export function SchoolExamReviewPage({
         : []),
       ...(mode === 'terminal' ? [schoolRecordsApi.list('attendance')] : []),
     ];
-    void Promise.all(requests)
-      .then((result) => {
+    void Promise.allSettled(requests)
+      .then((settled) => {
+        const result = settled.map(item=>item.status==='fulfilled'?item.value:[]);
+        const failure = settled.find(item=>item.status==='rejected');
+        if (active && failure?.status==='rejected') setError(failure.reason instanceof Error ? failure.reason.message : 'Some examination data could not be loaded.');
         if (!active) return;
         const [examRecords, resultRecords] = result;
         setExams(examRecords);
@@ -183,7 +187,7 @@ export function SchoolExamReviewPage({
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [mode, actorId, refreshVersion]);
 
   useEffect(() => {
     if (mode !== 'entry') return;
@@ -264,6 +268,7 @@ export function SchoolExamReviewPage({
         saved,
         ...current.filter((record) => record.id !== saved.id),
       ]);
+      if (submit && recordText(saved,'status') !== 'SUBMITTED') throw new Error('The server did not confirm submission for review.');
       setMessage(submit ? 'Examination results submitted for review.' : 'Draft saved.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save results.');
@@ -326,6 +331,7 @@ export function SchoolExamReviewPage({
               : mode === 'report' ? 'Review and approve examination results submitted by teachers.' : 'View published examination results.'}
           </p>
         </div>
+        {mode === 'report' && <button type="button" disabled={loading || saving} onClick={()=>setRefreshVersion(v=>v+1)}>Refresh submissions</button>}
         {mode !== 'report' && <label>
           Examination
           <select
