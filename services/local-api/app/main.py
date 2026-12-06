@@ -2698,6 +2698,47 @@ def next_school_student_number(request: Request) -> dict:
         while sequence in used: sequence += 1
         return {'studentNumber': f'{prefix}{sequence:04d}'}
 
+def assign_admission_template_fees(session: Session, company_id: int, student: SchoolRecord, data: dict, now: str) -> int:
+    year = session.scalar(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.active.is_(True)))
+    if year is None:
+        return 0
+    term = session.scalar(select(AcademicTerm).where(AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == year.id, AcademicTerm.active.is_(True), AcademicTerm.is_current.is_(True)))
+    if term is None:
+        return 0
+    class_name = str(data.get('className', '')).strip()
+    templates = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'school-settings', SchoolRecord.active.is_(True))).all()
+    matches = []
+    for template in templates:
+        config = json.loads(template.data_json or '{}')
+        if config.get('settingsType') == 'FEE_STRUCTURE' and config.get('academicYearId') == year.id and config.get('termId') == term.id and str(config.get('className', '')).strip().casefold() == class_name.casefold():
+            matches.append((template, config))
+    if len(matches) > 1:
+        raise HTTPException(409, 'Multiple fee templates match this class and period; ask the administrator to resolve them')
+    if not matches:
+        return 0
+    template, config = matches[0]
+    validate_school_record('school-settings', config)
+    count = 0
+    for item in config['items']:
+        if item['frequency'] not in {'TERM', 'ADMISSION_ONCE'}:
+            continue
+        description = item['description'].strip()
+        key = '|'.join((year.id, term.id, student.id, description.casefold()))
+        if session.scalar(select(SchoolFeeAssignmentKey.id).where(SchoolFeeAssignmentKey.company_id == company_id, SchoolFeeAssignmentKey.assignment_key == key)):
+            continue
+        record_id = str(uuid4())
+        amount = item['amountPesewas']
+        fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': class_name, 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': item['frequency']}
+        record = SchoolRecord(id=record_id, company_id=company_id, resource='fees', record_key=f'FEE-{record_id}', data_json=json.dumps(fee_data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
+        assignment = SchoolFeeAssignmentKey(id=str(uuid4()), company_id=company_id, fee_record_id=record_id, assignment_key=key)
+        session.add(record)
+        session.add(assignment)
+        session.flush()
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fees', entity_id=record_id, operation='UPSERT', payload=school_record_payload(record), idempotency_key=f'school-fee-assignment:{record_id}')
+        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fee_assignment_key', entity_id=assignment.id, operation='UPSERT', payload={'id': assignment.id, 'feeRecordId': record_id, 'assignmentKey': key}, idempotency_key=f'school-fee-assignment-key:{assignment.id}')
+        count += 1
+    return count
+
 @app.post('/api/school/admissions/complete')
 def complete_school_admission(payload: AdmissionCompletePayload, request: Request) -> dict:
     company_id, branch_id = require_school_setup_access(request, 'admissions_create')
@@ -2726,6 +2767,7 @@ def complete_school_admission(payload: AdmissionCompletePayload, request: Reques
         data.update({'status': 'ACTIVE', 'fullName': full_name, 'studentNumber': student_number})
         student = SchoolRecord(id=str(uuid4()), company_id=company_id, resource='students', record_key=student_number, data_json=json.dumps(data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
         session.add(student); session.flush()
+        fee_count = assign_admission_template_fees(session, company_id, student, data, now)
         admission_data = dict(data); admission_data.update({'status': 'COMPLETED', 'completedAt': now, 'studentRecordId': student.id, 'applicantName': full_name, 'level': 'ADMITTED', 'guardianName': str(contacts[0].get('fullName', ''))})
         admission = session.scalar(select(SchoolRecord).where(SchoolRecord.id == payload.draftId, SchoolRecord.company_id == company_id, SchoolRecord.resource == 'admissions')) if payload.draftId else None
         if admission is None:
@@ -2737,7 +2779,7 @@ def complete_school_admission(payload: AdmissionCompletePayload, request: Reques
         enqueue_outbox(session, company_id=company_id, branch_id=branch_id or '', entity_type='school_admissions', entity_id=admission.id, operation='UPSERT', payload=admission_result, idempotency_key=f'school-admission:{admission.id}:{now}')
         session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id or '', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_admission_completed', target_user_id=student.id, created_at=now))
         session.commit()
-        return {'student': student_result, 'admission': admission_result}
+        return {'student': student_result, 'admission': admission_result, 'feeAssignmentsCreated': fee_count}
 @app.get('/api/school/records/{resource}')
 def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
