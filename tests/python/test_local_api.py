@@ -272,6 +272,8 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
         def execute(self, statement, params=None, prepare=None):
             if statement == 'SELECT current_database(), current_user, 1':
                 self.row = ('customer_school_db', 'postgres.customer-project', 1)
+            elif 'to_regprocedure' in statement:
+                self.row = (True,)
             elif 'to_regclass' in statement:
                 self.row = (None,)
             elif 'SELECT 1 FROM public.yenkasa_schema_migrations' in statement:
