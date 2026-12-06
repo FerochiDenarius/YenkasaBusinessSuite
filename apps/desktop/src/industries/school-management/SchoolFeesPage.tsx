@@ -210,6 +210,9 @@ export function SchoolFeesPage() {
   const term = academicYear?.periods.find((period) => period.id === termId);
   const fees = statement?.fees ?? [];
   const selectedFeeItems = fees.filter((fee) => selectedFees.includes(fee.id));
+  const paymentTypes = Array.from(new Set(fees.filter(fee => fee.balancePesewas > 0).map(fee => fee.description))).sort();
+  const selectedDescriptions = Array.from(new Set(selectedFeeItems.map(fee => fee.description)));
+  const selectedPaymentType = selectedDescriptions.length === 1 ? selectedDescriptions[0] : selectedDescriptions.length > 1 ? '__multiple__' : '';
   const selectedTotal = selectedFeeItems.reduce(
     (sum, fee) => sum + fee.balancePesewas,
     0,
@@ -509,6 +512,7 @@ export function SchoolFeesPage() {
   }
 
   function toggleFee(id: string) {
+    if (submitting || pendingPaymentRef.current) return;
     setSelectedFees((current) =>
       current.includes(id)
         ? current.filter((entry) => entry !== id)
@@ -518,6 +522,7 @@ export function SchoolFeesPage() {
   }
 
   function toggleSelectAll() {
+    if (submitting || pendingPaymentRef.current) return;
     const outstandingIds = fees
       .filter((fee) => fee.balancePesewas > 0)
       .map((fee) => fee.id);
@@ -1058,7 +1063,7 @@ export function SchoolFeesPage() {
                           <input
                             type="checkbox"
                             checked={selectedFees.includes(fee.id)}
-                            disabled={fee.balancePesewas === 0 || !canCreatePayment}
+                            disabled={fee.balancePesewas === 0 || !canCreatePayment || submitting || Boolean(pendingPayment)}
                             onChange={() => toggleFee(fee.id)}
                             aria-label={`Select ${fee.description}`}
                           />
@@ -1121,6 +1126,20 @@ export function SchoolFeesPage() {
                   </button>
                 </div>
               )}
+              <div className="sc-field">
+                <label htmlFor="sc-payment-type">Payment Type</label>
+                <select id="sc-payment-type" value={selectedPaymentType} disabled={!canCreatePayment || !selectedStudent || loadingStatement || submitting || Boolean(pendingPayment)} onChange={event => {
+                  const type = event.target.value;
+                  setSelectedFees(fees.filter(fee => fee.description === type && fee.balancePesewas > 0).map(fee => fee.id));
+                  setAmount('');
+                  setPaymentError('');
+                }}>
+                  <option value="">Select outstanding payment type</option>
+                  {selectedPaymentType === '__multiple__' && <option value="__multiple__" disabled>Multiple fee items selected</option>}
+                  {paymentTypes.map(type => <option key={type} value={type}>{type} — {money(fees.filter(fee => fee.description === type).reduce((total, fee) => total + fee.balancePesewas, 0))}</option>)}
+                </select>
+                <small>Selected fee balance: {money(selectedTotal)}</small>
+              </div>
               <div className="sc-field">
                 <label>Payment Method</label>
                 <div className="sc-methods">
@@ -1191,7 +1210,7 @@ export function SchoolFeesPage() {
                 <span>Estimated Remaining Balance</span>
                 <strong>{money(estimatedRemaining)}</strong>
               </div>
-              {allocationPreview.length > 1 && (
+              {allocationPreview.length > 0 && (
                 <div className="sc-allocation-preview">
                   <strong>Allocation preview</strong>
                   {allocationPreview.map(({ fee, amount: allocation }) => (
