@@ -230,6 +230,7 @@ export class ApiRequestError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${LOCAL_API_URL}${path}`, {
     ...init,
+    signal: init?.signal ?? ((init?.method ?? 'GET').toUpperCase() === 'GET' ? AbortSignal.timeout(20000) : undefined),
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
   if (!response.ok) {
