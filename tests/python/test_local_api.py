@@ -1999,13 +1999,19 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
         lambda company, branch, info, enrollment_token='': remote_calls.append((company.id, branch, info.installation_id)) or True,
     )
 
+    account_calls = []
+    monkeypatch.setattr(
+        'app.main.register_school_account_with_developer_console',
+        lambda info, actor: account_calls.append((info.installation_id, actor.actor_id)) or True,
+    )
+
     # Owner activation uses the existing owner session contract and no branch.
     owner_status = client.get('/api/school/device-activation/status', headers=owner)
     assert owner_status.status_code == 200
     assert owner_status.json()['dashboardAllowed'] is False
     owner_activation = client.post('/api/school/device-activation', headers=owner, json={})
     assert owner_activation.status_code == 200, owner_activation.text
-    assert owner_activation.json()['dashboardAllowed'] is True
+    assert owner_activation.json()['dashboardAllowed'] is True, owner_activation.text
     assert owner_activation.json()['device']['branchId'] == ''
 
     sessions = {}
@@ -2015,8 +2021,8 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
         })
         assert login.status_code == 200, login.text
         sessions[username] = {'X-School-User-Session': login.json()['token']}
-        # A second user on the already activated school installation is not prompted again.
-        assert login.json()['deviceActivationRequired'] is False
+        # Installation registration does not authorize a different account.
+        assert login.json()['deviceActivationRequired'] is True
 
     # Each authorized account type can activate a new installation; branch remains optional.
     current_installation['value'] = 'administrator-installation'
@@ -2066,3 +2072,4 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
     with Session(engine) as session:
         assert session.query(DeviceActivation).count() == 3
     assert all(branch is None for _, branch, _ in remote_calls)
+    assert len({actor_id for _, actor_id in account_calls}) == 3
