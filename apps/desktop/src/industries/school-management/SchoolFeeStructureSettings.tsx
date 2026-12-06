@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { schoolFeesApi, type SchoolFeePeriods, type SchoolRecord } from '../../renderer/api';
+import { schoolFeesApi, schoolRecordsApi, type SchoolFeePeriods, type SchoolRecord } from '../../renderer/api';
 
 const paymentTypes = ['Tuition Fees', 'Admission Fees', 'Prospectus', 'Books Fees', 'Examination Fees', 'Graduation Fees', 'Uniform Fees', 'PTA Dues'];
 export function SchoolFeeStructureSettings() {
@@ -11,14 +11,18 @@ export function SchoolFeeStructureSettings() {
   const [name, setName] = useState(paymentTypes[0]);
   const [custom, setCustom] = useState('');
   const [amount, setAmount] = useState('');
+  const [templates, setTemplates] = useState<SchoolRecord[]>([]);
+  const [ready, setReady] = useState(false);
+  const [frequency, setFrequency] = useState('TERM');
   const [rows, setRows] = useState<SchoolRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   useEffect(() => {
     let active = true;
-    Promise.all([schoolFeesApi.periods(), schoolFeesApi.assignmentTargets()]).then(([p, targets]) => {
+    Promise.all([schoolFeesApi.periods(), schoolFeesApi.assignmentTargets(), schoolRecordsApi.list('school-settings')]).then(([p, targets, settings]) => {
       if (!active) return;
+      setTemplates(settings.filter(r => r.data.settingsType === 'FEE_STRUCTURE')); setReady(true);
       setPeriods(p); setClasses(targets.classes); setYear(p.activeAcademicYearId); setTerm(p.activeTermId);
     }).catch(e => { if (active) setError(String(e.message || e)); });
     return () => { active = false; };
@@ -30,6 +34,23 @@ export function SchoolFeeStructureSettings() {
     return () => { active = false; };
   }, [year, term]);
   const selectedClass = classes.find(c => c.name === className);
+  const templateKey = 'FEE_STRUCTURE:' + JSON.stringify([year, term, className.trim().toLowerCase()]);
+  const template = templates.find(r => r.recordKey === templateKey);
+  const items = (Array.isArray(template?.data.items) ? template.data.items : []) as {description: string; amountPesewas: number; frequency: string}[];
+  async function saveTemplate() {
+    if (busy || !ready) return;
+    const description = (name === 'Custom' ? custom : name).trim();
+    const pesewas = Math.round(Number(amount) * 100);
+    if (!year || !term || !selectedClass || !description || !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(pesewas) || pesewas <= 0) { setError('Choose a period, class, payment type and valid amount.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const data = {settingsType: 'FEE_STRUCTURE', academicYearId: year, termId: term, className, items: [...items.filter(i => i.description.toLowerCase() !== description.toLowerCase()), {description, amountPesewas: pesewas, frequency}]};
+      const result = template ? await schoolRecordsApi.update('school-settings', template.id, {recordKey: templateKey, data}) : await schoolRecordsApi.create('school-settings', {recordKey: templateKey, data});
+      setTemplates(old => [...old.filter(r => r.id !== result.record.id), result.record]);
+      setMessage('Fee template saved. No student balances changed.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save template.'); }
+    finally { setBusy(false); }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -56,9 +77,11 @@ export function SchoolFeeStructureSettings() {
     <label className="school-settings-field">Payment type<select value={name} onChange={e => setName(e.target.value)}>{[...paymentTypes,'Custom'].map(t => <option key={t}>{t}</option>)}</select></label>
     {name === 'Custom' && <label className="school-settings-field">Custom payment type<input value={custom} onChange={e => setCustom(e.target.value)} required /></label>}
     <label className="school-settings-field">Amount per student (GH₵)<input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required /></label>
-    <button className="primary-button" type="submit" disabled={busy || !selectedClass?.studentCount}>{busy ? 'Assigning…' : 'Save & Assign Fees'}</button></fieldset>
+    <label className="school-settings-field">Billing frequency<select value={frequency} onChange={e => setFrequency(e.target.value)}><option value="TERM">Every term</option><option value="ADMISSION_ONCE">Once on admission</option><option value="MANUAL">Manual assignment</option></select></label>
+    <button type="button" className="primary-button" disabled={busy || !ready || !selectedClass} onClick={() => void saveTemplate()}>Save Fee Template</button>
+    <button className="primary-button" type="submit" disabled={busy || !selectedClass?.studentCount}>{busy ? 'Assigning…' : 'Assign Fees to Existing Students'}</button></fieldset>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-  </form><section className="school-settings-card"><h3>Existing student fee assignments</h3><p>Current period, selected class. These are individual billed obligations, not reusable fee templates.</p>
+  </form><section className="school-settings-card"><h3>Saved fee template</h3><p>Select an item to edit its amount and frequency. Saving does not bill students.</p>{items.map(item => <div key={item.description} className="school-settings-field"><strong>{item.description} — GH₵{(item.amountPesewas / 100).toFixed(2)}</strong><span>{item.frequency}</span><button type="button" disabled={busy} onClick={() => {setName(paymentTypes.includes(item.description) ? item.description : 'Custom'); setCustom(item.description); setAmount((item.amountPesewas / 100).toFixed(2)); setFrequency(item.frequency);}}>Edit</button></div>)}<h3>Existing student fee assignments</h3><p>Current period, selected class. These are individual billed obligations, not reusable fee templates.</p>
     {rows.filter(r => r.active !== false && (!className || r.data.className === className)).map(r => <div key={r.id} className="school-settings-field"><strong>{String(r.data.feeName || '')} — {String(r.data.studentNumber || '')}</strong><span>{String(r.data.className || '')} · GH₵{Number(r.data.amount || 0).toFixed(2)}</span></div>)}
   </section></div>;
 }
