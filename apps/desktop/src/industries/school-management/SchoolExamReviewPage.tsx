@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Send, Undo2 } from 'lucide-react';
 import {
   schoolRecordsApi,
@@ -457,7 +458,7 @@ export function SchoolExamReviewPage({
           reportContext={reportContext}
         />
       ) : (
-        <ReviewDashboard records={submissions} exams={exams} saving={saving}
+        <ReviewDashboard records={submissions} exams={exams} saving={saving} reportContext={reportContext}
           canReview={canReview} canApprove={canApprove} canPublish={canPublish}
           comment={reviewComment} onComment={setReviewComment} onTransition={transition} />
       )}
@@ -609,8 +610,8 @@ const reviewTabs = [
   ['ANALYTICS', 'Analytics'],
 ] as const;
 
-function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPublish, comment, onComment, onTransition }: {
-  records: SchoolRecord[]; exams: SchoolRecord[]; saving: boolean;
+function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPublish, comment, onComment, onTransition, reportContext }: {
+  records: SchoolRecord[]; exams: SchoolRecord[]; saving: boolean; reportContext?: SchoolReportContext;
   canReview: boolean; canApprove: boolean; canPublish: boolean;
   comment: string; onComment: (value: string) => void;
   onTransition: (record: SchoolRecord, status: 'RETURNED' | 'APPROVED' | 'PUBLISHED') => void;
@@ -619,6 +620,8 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState('');
   const [preview, setPreview] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
   const visible = records.filter(r => reviewTabs.some(([key]) => key === recordText(r, 'status')));
   const examFor = (r: SchoolRecord) => exams.find(e => e.id === recordText(r, 'examinationId'));
   const field = (r: SchoolRecord, key: string) => recordText(r, key) || (examFor(r) ? recordText(examFor(r)!, key) : '');
@@ -646,6 +649,38 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const passRows = rawRows.filter(r => r.absent !== true && typeof r.passed === 'boolean' && typeof r.score === 'number');
   const metrics = [['Average',scores.length ? (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1) : '—'],['Highest',scores.length ? Math.max(...scores) : '—'],['Lowest',scores.length ? Math.min(...scores) : '—'],['Pass rate',passRows.length ? (100*passRows.filter(r=>r.passed===true).length/passRows.length).toFixed(1)+'%' : '—'],['Absentees',statsRows.filter(r=>r.absent).length]];
   const status = selected ? recordText(selected,'status') : '';
+  const reportHeaders = ['Admission No.', 'Student', ...columns.map(assessmentLabel), 'Total', 'Grade', 'Remark'];
+  const reportRows = rows.map(r => [r.studentNumber, r.studentName, ...columns.map(c=>r.absent?'':r.scores[c]??''), r.absent?'Absent':r.score??'', r.grade??'', r.remark??'']);
+  const profile = reportContext?.profile;
+  const metadata = selected ? [['School',profile?.schoolName||'Not recorded'],['Status',status],['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Academic year',field(selected,'academicYear')],['Term',field(selected,'period')],['Exam type',field(selected,'examType')],['Exam date',field(selected,'date')],['Invigilator',field(selected,'invigilator')],['Submitted',field(selected,'submittedAt')],['Pass mark',typeof passMark==='number'?String(passMark)+'%':'Not recorded'],['Reviewer comment',field(selected,'reviewerComment')]] : [];
+  const exportReport = async (format: 'print'|'pdf'|'csv') => {
+    if (!selected || exportBusy) return;
+    setExportBusy(true); setExportNotice('');
+    try {
+      if (format === 'csv') {
+        const cell = (v: string|number) => {
+          let t = String(v);
+          if (typeof v === 'string' && /^[\s]*[=+@-]/.test(t)) t = "'" + t;
+          return '"' + t.replace(/"/g,'""') + '"';
+        };
+        const lines = [...metadata, [], reportHeaders, ...reportRows].map(row=>row.map(cell).join(',')).join('\r\n');
+        const url = URL.createObjectURL(new Blob(['\uFEFF',lines],{type:'text/csv;charset=utf-8'}));
+        const link = document.createElement('a'); link.href=url; link.download='Yenkasa-examination-results.csv'; link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        setExportNotice('CSV export requested.');
+      } else {
+        if (!window.desktopBridge) throw new Error('Desktop printing is unavailable.');
+        if (format === 'print') {
+          const ok = await window.desktopBridge.print();
+          setExportNotice(ok ? 'Print request completed.' : 'Printing cancelled or unavailable.');
+        } else {
+          const file = await window.desktopBridge.exportPdf('Yenkasa-examination-results.pdf','A4');
+          setExportNotice(file ? 'PDF exported successfully.' : 'PDF export cancelled or unavailable.');
+        }
+      }
+    } catch (e) { setExportNotice(e instanceof Error ? e.message : 'Report export failed.'); }
+    finally { setExportBusy(false); }
+  };
   return <div className="exam-review-dashboard">
     <div className="school-exam-review-actions" role="tablist" aria-label="Submission status">
       {reviewTabs.map(([key,label])=><button key={key} role="tab" aria-selected={tab===key} type="button" onClick={()=>{setTab(key);setSelectedId('');onComment('');setPreview(false);}}>{label}</button>)}
@@ -668,6 +703,16 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
     <div className="exam-review-details"><article><h3>Performance Summary{tab==='ANALYTICS'?' (published results)':''}</h3><div className="exam-review-metrics">{metrics.map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div></article>
     {selected&&tab!=='ANALYTICS'&&<article><h3>Reviewer Comments</h3><p>{field(selected,'reviewerComment')}</p><textarea aria-label="Reviewer comments" value={comment} onChange={e=>onComment(e.target.value)} disabled={saving||!((status==='SUBMITTED'&&(canReview||canApprove))||(status==='APPROVED'&&canPublish))} placeholder="Comment required when returning results"/></article>}</div>
     {selected&&tab!=='ANALYTICS'&&<><div className="school-exam-review-actions"><button type="button" onClick={()=>setPreview(!preview)}>{preview?'Close preview':'Print Preview'}</button>{status==='SUBMITTED'&&canReview&&<button type="button" disabled={saving||!comment.trim()} onClick={()=>onTransition(selected,'RETURNED')}>Return for Correction</button>}{status==='SUBMITTED'&&canApprove&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'APPROVED')}>Approve Results</button>}{status==='APPROVED'&&canPublish&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'PUBLISHED')}>Publish Results</button>}</div>
-    {preview&&<article className="exam-review-print"><h3>{field(selected,'className')} — {field(selected,'subject')}</h3><p>{teacher(selected)} · {field(selected,'academicYear')} · {field(selected,'period')} · {status}</p><table className="school-exam-review-table"><thead><tr><th>Admission No.</th><th>Student</th><th>Total</th><th>Grade</th><th>Remark</th></tr></thead><tbody>{rows.map(r=><tr key={r.studentNumber}><td>{r.studentNumber}</td><td>{r.studentName}</td><td>{r.absent?'Absent':r.score??'—'}</td><td>{r.grade}</td><td>{r.remark}</td></tr>)}</tbody></table></article>}</>}
+    {preview && createPortal(<div className="exam-export-overlay" role="dialog" aria-modal="true" aria-label="Examination report print preview">
+      <div className="exam-export-toolbar"><button type="button" disabled={exportBusy} onClick={()=>void exportReport('print')}>Print Report</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('pdf')}>Export PDF</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('csv')}>Export CSV (Excel)</button><button type="button" disabled={exportBusy} onClick={()=>{setPreview(false);setExportNotice('');}}>Close Preview</button><span role="status">{exportNotice}</span></div>
+      <article className="exam-export-document">
+        <header>{profile?.logoRef&&<img src={profile.logoRef} alt="School logo"/>}<div><h2>{profile?.schoolName||'School name not recorded'}</h2><p>{[profile?.address,profile?.telephone,profile?.email].filter(Boolean).join(' · ')}</p><h3>Examination Results Report</h3><strong>{status === 'PUBLISHED' ? 'Published results' : status + ' — INTERNAL REVIEW COPY'}</strong></div></header>
+        <dl>{metadata.filter(([k])=>k!=='School').map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl>
+        <p>Assessment weights: {weights.size ? [...weights].map(([k,v])=>k+': '+v+'%').join(' · ') : 'Not recorded'}</p>
+        <table><thead><tr>{reportHeaders.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{reportRows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>
+        <h3>Performance summary</h3><p>{metrics.map(([k,v])=>k+': '+v).join(' · ')}</p>
+        <h3>Grading boundaries</h3>{Array.isArray(boundaries)&&boundaries.length?<table><thead><tr><th>Grade</th><th>Minimum</th><th>Maximum</th><th>Description</th></tr></thead><tbody>{boundaries.map((item,i)=>{const b=objectValue(item);return <tr key={i}>{['grade','minimum','maximum','description'].map(k=><td key={k}>{String(b[k]??'—')}</td>)}</tr>;})}</tbody></table>:<p>Not recorded</p>}
+      </article>
+    </div>,document.body)}</>}
   </div>;
 }
