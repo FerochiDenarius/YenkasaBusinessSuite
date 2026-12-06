@@ -442,8 +442,27 @@ def school_fees_router():
                 ],
             }
 
+    @router.get('/student-classes')
+    def student_classes(request: Request):
+        company_id, _, _, _ = authorize(request, 'school_fees_view')
+        with Session(engine) as session:
+            rows = session.scalars(select(SchoolRecord).where(
+                SchoolRecord.company_id == company_id,
+                SchoolRecord.resource.in_(['classes', 'students']),
+                SchoolRecord.active.is_(True),
+            )).all()
+            names = set()
+            for row in rows:
+                data = record_data(row)
+                if str(data.get('status') or 'ACTIVE').upper() in {'INACTIVE', 'WITHDRAWN', 'ARCHIVED'}:
+                    continue
+                name = str((data.get('name') or row.record_key) if row.resource == 'classes' else (data.get('className') or '')).strip()
+                if name:
+                    names.add(name)
+            return {'classes': sorted(names, key=str.casefold)}
+
     @router.get('/students')
-    def search_students(request: Request, q: str = ''):
+    def search_students(request: Request, q: str = '', class_name: str = ''):
         company_id, _, _, _ = authorize(request, 'school_fees_view')
         query = q.strip().casefold()
         students = []
@@ -452,12 +471,14 @@ def school_fees_router():
                 SchoolRecord.company_id == company_id,
                 SchoolRecord.resource == 'students',
                 SchoolRecord.active.is_(True),
-            ).order_by(SchoolRecord.created_at.desc()).limit(500)).all()
+            ).order_by(SchoolRecord.created_at.desc())).yield_per(100)
             for record in records:
                 data = record_data(record)
                 name = str(data.get('fullName') or ' '.join(
                     str(data.get(key) or '') for key in ('firstName', 'middleName', 'lastName')
                 ).strip())
+                if class_name.strip() and str(data.get('className') or '').strip().casefold() != class_name.strip().casefold():
+                    continue
                 if query and query not in f'{name} {record.record_key}'.casefold():
                     continue
                 status = str(data.get('status') or 'ACTIVE')
@@ -473,8 +494,9 @@ def school_fees_router():
                     'photoRef': str(data.get('photoRef') or ''),
                     'photoDataUrl': str(photo.get('dataUrl') or ''),
                 })
-                if len(students) >= 30:
+                if not class_name.strip() and len(students) >= 30:
                     break
+        students.sort(key=lambda student: student['fullName'].casefold())
         return {'students': students}
 
     @router.get('/students/{student_id}/statement')
