@@ -616,6 +616,19 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   comment: string; onComment: (value: string) => void;
   onTransition: (record: SchoolRecord, status: 'RETURNED' | 'APPROVED' | 'PUBLISHED') => void;
 }) {
+  const [referenceOptions, setReferenceOptions] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    let active = true;
+    void Promise.allSettled(['classes','subjects','teachers'].map(resource => schoolRecordsApi.list(resource))).then(results => {
+      if (!active) return;
+      const names = (index: number, key: string) => {
+        const result = results[index];
+        return result.status === 'fulfilled' ? result.value.map(record => recordText(record,key) || record.recordKey) : [];
+      };
+      setReferenceOptions({className:names(0,'name'),subject:names(1,'name'),teacher:names(2,'fullName')});
+    });
+    return () => { active = false; };
+  }, []);
   const [tab, setTab] = useState<string>('SUBMITTED');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState('');
@@ -628,6 +641,15 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const teacher = (r: SchoolRecord) => field(r, 'submittedByName') || field(r, 'createdByName');
   const value = (r: SchoolRecord, key: string) => key === 'teacher' ? teacher(r) : field(r, key);
   const filterFields = [['academicYear','Academic year'],['period','Term'],['className','Class'],['subject','Subject'],['teacher','Teacher'],['examType','Exam type']];
+  const optionsFor = (key: string) => {
+    const years = reportContext?.academicYears ?? [];
+    const configured = key === 'academicYear' ? years.map(y => y.name)
+      : key === 'period' ? years.filter(y => !filters.academicYear || y.name === filters.academicYear).flatMap(y => y.periods.map(p => p.name))
+      : referenceOptions[key] ?? [];
+    const relevant = visible.filter(r => key !== 'period' || !filters.academicYear || value(r,'academicYear') === filters.academicYear);
+    const examValues = key === 'teacher' ? [] : exams.filter(e => key !== 'period' || !filters.academicYear || recordText(e,'academicYear') === filters.academicYear).map(e => recordText(e,key));
+    return [...new Set([...configured,...examValues,...relevant.map(r=>value(r,key))].filter(Boolean))].sort();
+  };
   const scoped = visible.filter(r => filterFields.every(([key]) => !filters[key] || value(r,key) === filters[key]));
   const matching = scoped.filter(r => tab === 'ANALYTICS' ? recordText(r,'status') === 'PUBLISHED' : recordText(r,'status') === tab);
   const selected = matching.find(r => r.id === selectedId) || matching[0];
@@ -686,7 +708,7 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
       {reviewTabs.map(([key,label])=><button key={key} role="tab" aria-selected={tab===key} type="button" onClick={()=>{setTab(key);setSelectedId('');onComment('');setPreview(false);}}>{label}</button>)}
     </div>
     <div className="exam-review-metrics">{[['ALL','Total submissions'],...reviewTabs.filter(([key])=>key!=='ANALYTICS')].map(([key,label])=><article key={key}><span>{label}</span><strong>{scoped.filter(r=>key==='ALL'||recordText(r,'status')===key).length}</strong></article>)}</div>
-    <div className="exam-review-filters">{filterFields.map(([key,label])=><label key={key}>{label}<select value={filters[key]||''} onChange={e=>{setFilters(old=>({...old,[key]:e.target.value}));setSelectedId('');onComment('');setPreview(false);}}><option value="">All</option>{[...new Set(visible.map(r=>value(r,key)).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}</select></label>)}</div>
+    <div className="exam-review-filters">{filterFields.map(([key,label])=><label key={key}>{label}<select value={filters[key]||''} onChange={e=>{setFilters(old=>({...old,[key]:e.target.value,...(key==='academicYear'?{period:''}:{})}));setSelectedId('');onComment('');setPreview(false);}}><option value="">All</option>{optionsFor(key).map(v=><option key={v}>{v}</option>)}</select></label>)}</div>
     {tab !== 'ANALYTICS' && <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr>{['Class','Subject','Teacher','Exam type','Exam date','Invigilator','Submitted on','Status','Actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{matching.map(r=><tr key={r.id} aria-selected={selected?.id===r.id}>{[field(r,'className'),field(r,'subject'),teacher(r),field(r,'examType'),field(r,'date'),field(r,'invigilator'),field(r,'submittedAt'),recordText(r,'status')].map((v,i)=><td key={i}>{v||'—'}</td>)}<td><button type="button" onClick={()=>{setSelectedId(r.id);onComment('');setPreview(false);}}>View</button></td></tr>)}{!matching.length&&<tr><td colSpan={9}>No matching submissions.</td></tr>}</tbody></table></div>}
     {selected && tab!=='ANALYTICS' && <div className="exam-review-details">
       <article><h3>Submission Details</h3><dl>{[['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Exam type',field(selected,'examType')],['Exam date',field(selected,'date')],['Invigilator',field(selected,'invigilator')],['Total students',String(rows.length)],['Submitted',field(selected,'submittedAt')]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl></article>
