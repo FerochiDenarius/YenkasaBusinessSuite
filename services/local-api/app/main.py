@@ -2084,6 +2084,29 @@ def get_school_report_context(request: Request) -> dict:
         }
 
 
+@app.get('/api/school/examination-options')
+def get_examination_options(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request, 'examinations_view')
+    with Session(engine) as session:
+        rows = session.scalars(select(SchoolRecord).where(
+            SchoolRecord.company_id == company_id,
+            SchoolRecord.resource.in_(['classes', 'subjects', 'teachers', 'examinations']),
+            SchoolRecord.active == True,
+        )).all()
+        options = {'className': [], 'subject': [], 'invigilator': [], 'title': []}
+        for row in rows:
+            data = json.loads(row.data_json or '{}')
+            key, field = {'classes': ('className', 'name'), 'subjects': ('subject', 'name'),
+                          'teachers': ('invigilator', 'fullName'), 'examinations': ('title', 'title')}[row.resource]
+            name = str(data.get(field) or row.record_key).strip()
+            if name:
+                options[key].append(name)
+        options['title'].extend(['Class Test', 'Mid-Term Examination', 'End Of Term Exams', 'Mock Exams', 'Final Examination'])
+        years = session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id)).all()
+        return {'options': {key: sorted(set(values)) for key, values in options.items()},
+                'academicYears': [academic_year_payload(session, year) for year in years]}
+
+
 @app.post('/api/school/academic-years')
 def create_academic_year(payload: AcademicYearPayload, request: Request) -> dict:
     return save_academic_year_record(payload, request)
