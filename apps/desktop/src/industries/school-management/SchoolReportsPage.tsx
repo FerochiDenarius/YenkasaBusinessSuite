@@ -167,6 +167,11 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
 
   return <section className="school-module-page school-reports">
     <header className="school-reports-heading"><BarChart3 aria-hidden="true" /><div><h1>Reports</h1><p>Generate and manage school reports.</p></div></header>
+    <div className="school-report-categories" role="tablist" aria-label="Report categories">
+      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" role="tab" disabled={'deferred' in item || !item.resources.every(key => resources.includes(key))} aria-selected={category.id === item.id} className={category.id === item.id ? 'active' : ''} onClick={() => select({ ...item, icon: Icon })}>
+        <Icon aria-hidden="true" /><strong>{item.label}{'deferred' in item ? ' · Coming soon' : ''}</strong>
+      </button>)}
+    </div>
     <div className="school-report-metrics">
       {[
         ['Total students', dashboard?.studentCount ?? records.students?.length],
@@ -174,12 +179,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
         ['Fees collected', money(dashboard?.financial?.available ? dashboard.financial.collectedPesewas : undefined)],
         ['Outstanding fees', money(dashboard?.financial?.available ? dashboard.financial.outstandingPesewas : undefined)],
       ].map(([label,value]) => <article key={label}><span>{label}</span><strong>{value ?? 'â€”'}</strong></article>)}
-    </div>
-    <h2>Report categories</h2>
-    <div className="school-report-categories" role="tablist" aria-label="Report categories">
-      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" role="tab" disabled={'deferred' in item || !item.resources.every(key => resources.includes(key))} aria-selected={category.id === item.id} className={category.id === item.id ? 'active' : ''} onClick={() => select({ ...item, icon: Icon })}>
-        <Icon aria-hidden="true" /><strong>{item.label}{'deferred' in item ? ' · Coming soon' : ''}</strong>
-      </button>)}
     </div>
     {category.id === 'results' || category.id === 'terminal' ? (
       <div className="school-report-dedicated">
