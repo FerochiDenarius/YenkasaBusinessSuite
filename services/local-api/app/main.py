@@ -7967,6 +7967,18 @@ def require_hq(request: Request, allow_initial_setup: bool = False) -> None:
         with Session(engine) as session:
             owner = session.scalar(select(Owner).where(Owner.id == owner_id, Owner.company_id == 1))
             if owner is not None and owner.password_hash:
+                company = session.get(Company, owner.company_id)
+                if company and company.industry_profile == 'SCHOOL_MANAGEMENT' and device_activation_enforced():
+                    profile = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == owner.company_id))
+                    if profile and profile.setup_status == 'COMPLETED':
+                        installation_id = get_installation_id(session)
+                        device = session.scalar(select(DeviceActivation).where(
+                            DeviceActivation.company_id == owner.company_id,
+                            DeviceActivation.installation_id == installation_id,
+                        ))
+                        allowed, _, reason = school_device_authorization(device)
+                        if not allowed:
+                            raise HTTPException(403, f'Device activation required: {reason}')
                 return
         owner_sessions.pop(token, None)
     if allow_initial_setup:
