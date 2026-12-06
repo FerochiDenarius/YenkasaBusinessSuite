@@ -1,3 +1,4 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./UpdateScreen-BQFyb6XH.js","./ProductLogo-De1nV0HK.js","./ProductLogo-DxhSr7ID.css","./refresh-cw-DUiVDD-s.js","./UpdateScreen-Cz8Ms8ek.css","./school-management-CHHzlfBP.js","./CloudDatabaseSetupPage-DHq_jELB.js","./OwnerLoginPage-6Q1PAJ5k.js","./school-management-CLMPvDcG.css","./CoreLauncherApp-CSxXflEy.js"])))=>i.map(i=>d[i]);
 const scriptRel = function detectScriptRel() {
   const relList = typeof document !== "undefined" && document.createElement("link").relList;
   return relList && relList.supports && relList.supports("modulepreload") ? "modulepreload" : "preload";
@@ -7042,10 +7043,20 @@ var m = reactDomExports;
   m.hydrateRoot;
 }
 const root = createRoot(document.getElementById("root"));
-void __vitePreload(async () => {
-  const { CoreLauncherApp } = await import("./CoreLauncherApp-D0IpDPi5.js").then((n2) => n2.V);
+if (new URLSearchParams(location.search).get("coreUpdate") === "1") {
+  void __vitePreload(async () => {
+    const { UpdateScreen } = await import("./UpdateScreen-BQFyb6XH.js");
+    return { UpdateScreen };
+  }, true ? __vite__mapDeps([0,1,2,3,4]) : void 0, import.meta.url).then(({ UpdateScreen }) => root.render(/* @__PURE__ */ jsxRuntimeExports.jsx(UpdateScreen, {})));
+} else if (new URLSearchParams(location.search).get("bundledSchool") === "1") {
+  void __vitePreload(async () => {
+    const { SchoolManagementApp } = await import("./school-management-CHHzlfBP.js");
+    return { SchoolManagementApp };
+  }, true ? __vite__mapDeps([5,6,1,2,7,3,8]) : void 0, import.meta.url).then(({ SchoolManagementApp }) => root.render(/* @__PURE__ */ jsxRuntimeExports.jsx(React.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolManagementApp, {}) })));
+} else void __vitePreload(async () => {
+  const { CoreLauncherApp } = await import("./CoreLauncherApp-CSxXflEy.js").then((n2) => n2.C);
   return { CoreLauncherApp };
-}, true ? [] : void 0, import.meta.url).then(({ CoreLauncherApp }) => root.render(/* @__PURE__ */ jsxRuntimeExports.jsx(React.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(CoreLauncherApp, {}) })));
+}, true ? __vite__mapDeps([9,6,1,2]) : void 0, import.meta.url).then(({ CoreLauncherApp }) => root.render(/* @__PURE__ */ jsxRuntimeExports.jsx(React.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(CoreLauncherApp, {}) })));
 export {
   __vitePreload as _,
   jsxRuntimeExports as j,

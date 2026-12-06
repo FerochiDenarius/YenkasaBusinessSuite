@@ -1,9 +1,21 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { ipcRenderer, contextBridge } from "electron";
+const releaseInfo = ipcRenderer.sendSync("desktop:release-info");
 contextBridge.exposeInMainWorld("desktopBridge", {
+  updates: {
+    state: () => ipcRenderer.invoke("updates:state"),
+    retry: () => ipcRenderer.invoke("updates:retry"),
+    install: () => ipcRenderer.invoke("updates:install"),
+    subscribe: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("updates:state", listener);
+      return () => ipcRenderer.removeListener("updates:state", listener);
+    }
+  },
   platform: process.platform,
   architecture: process.arch,
-  version: "0.1.0",
-  apiBaseUrl: `http://127.0.0.1:${process.env.LOCAL_API_PORT ?? "8765"}`,
+  version: releaseInfo.version,
+  bundledSchool: releaseInfo.bundledSchool,
+  apiBaseUrl: releaseInfo.apiBaseUrl,
   print: () => ipcRenderer.invoke("desktop:print"),
   exportPdf: (requestedPath, pageSize) => ipcRenderer.invoke("desktop:export-pdf", requestedPath, pageSize),
   school: {

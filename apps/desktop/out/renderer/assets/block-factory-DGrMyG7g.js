@@ -1,17 +1,10 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-B3VEflbh.js","./index-BR3dcMmP.js","./index-OTBHcQop.css","./CoreLauncherApp-D0IpDPi5.js","./OwnerLoginPage-DPlpySIJ.js","./school-management-OZBUNVHb.css"])))=>i.map(i=>d[i]);
-import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-BR3dcMmP.js";
-import { c as createLucideIcon, k as companyApi, d as Settings, l as defaultDocumentTemplates, o as ownerApi, U as Users, f as ShieldCheck, C as Check, S as Save, E as EyeOff, m as Eye, K as KeyRound, D as Download, n as branchApi, A as ArrowLeft, L as LogIn, p as authApi, q as staffApi, r as deviceApi, W as Wifi, t as salesApi, e as CircleCheck, u as paymentsApi, v as materialReleaseApi, R as RotateCcw, w as inventoryApi, F as Factory, x as Settings2, y as purchasingApi, z as Cloud, B as syncApi, H as reportsApi, J as feedbackApi, M as customersApi, N as productionApi, O as industryApi, G as GraduationCap, P as IndustryDatabaseConfigurationPage, Q as IndustryLauncherPage, j as CloudDatabaseSetupPage, T as installationApi } from "./CoreLauncherApp-D0IpDPi5.js";
-import { T as Trash2, g as LockKeyhole, P as Pencil, R as RefreshCw, a as Plus, X, c as CreditCard, d as ClipboardCheck, C as CalendarDays, M as MessageSquare, b as Paperclip, S as Send, L as LayoutDashboard, h as Crown, f as LogOut, e as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-DPlpySIJ.js";
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const ArrowRight = createLucideIcon("ArrowRight", [
-  ["path", { d: "M5 12h14", key: "1ays0h" }],
-  ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
-]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-CHHzlfBP.js","./index-BcGtcSQ-.js","./index-DK4AONNZ.css","./CloudDatabaseSetupPage-DHq_jELB.js","./ProductLogo-De1nV0HK.js","./ProductLogo-DxhSr7ID.css","./OwnerLoginPage-6Q1PAJ5k.js","./refresh-cw-DUiVDD-s.js","./school-management-CLMPvDcG.css"])))=>i.map(i=>d[i]);
+import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-BcGtcSQ-.js";
+import { f as companyApi, c as Settings, F as defaultDocumentTemplates, o as ownerApi, U as Users, S as Save, u as EyeOff, E as Eye, K as KeyRound, D as Download, H as branchApi, l as ArrowLeft, J as authApi, L as staffApi, M as deviceApi, W as Wifi, N as salesApi, j as CircleCheck, O as paymentsApi, P as materialReleaseApi, Q as inventoryApi, R as purchasingApi, q as Cloud, T as syncApi, V as reportsApi, X as feedbackApi, Y as customersApi, Z as productionApi, y as industryApi, G as GraduationCap, C as CloudDatabaseSetupPage, z as installationApi } from "./CloudDatabaseSetupPage-DHq_jELB.js";
+import { c as createLucideIcon, P as ProductLogo, S as ShieldCheck, C as Check } from "./ProductLogo-De1nV0HK.js";
+import { b as Palette, I as Image, U as Upload, T as Trash2, o as LockKeyhole, P as Pencil, j as Smartphone, f as Search, a as Plus, X, A as ArrowRight, d as ClipboardList, F as FileText, H as History, g as CreditCard, L as Landmark, c as Printer, h as ClipboardCheck, C as CalendarDays, k as CloudOff, e as ChartColumn, M as MessageSquare, i as Paperclip, S as Send, m as LayoutDashboard, p as Crown, l as LogOut, n as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-6Q1PAJ5k.js";
+import { R as RefreshCw } from "./refresh-cw-DUiVDD-s.js";
+import { L as LogIn, R as RotateCcw, F as Factory, S as Settings2, I as IndustryDatabaseConfigurationPage, a as IndustryLauncherPage } from "./CoreLauncherApp-CSxXflEy.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -111,18 +104,6 @@ const Building2 = createLucideIcon("Building2", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const ChartColumn = createLucideIcon("ChartColumn", [
-  ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16", key: "c24i48" }],
-  ["path", { d: "M18 17V9", key: "2bz60n" }],
-  ["path", { d: "M13 17V5", key: "1frdt8" }],
-  ["path", { d: "M8 17v-3", key: "17ska0" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const ChevronDown = createLucideIcon("ChevronDown", [
   ["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]
 ]);
@@ -164,26 +145,6 @@ const CircleUser = createLucideIcon("CircleUser", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const ClipboardList = createLucideIcon("ClipboardList", [
-  ["rect", { width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1", key: "tgr4d6" }],
-  [
-    "path",
-    {
-      d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
-      key: "116196"
-    }
-  ],
-  ["path", { d: "M12 11h4", key: "1jrz19" }],
-  ["path", { d: "M12 16h4", key: "n85exb" }],
-  ["path", { d: "M8 11h.01", key: "1dfujw" }],
-  ["path", { d: "M8 16h.01", key: "18s6g9" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const Clipboard = createLucideIcon("Clipboard", [
   ["rect", { width: "8", height: "4", x: "8", y: "2", rx: "1", ry: "1", key: "tgr4d6" }],
   [
@@ -200,38 +161,11 @@ const Clipboard = createLucideIcon("Clipboard", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const CloudOff = createLucideIcon("CloudOff", [
-  ["path", { d: "m2 2 20 20", key: "1ooewy" }],
-  ["path", { d: "M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193", key: "yfwify" }],
-  [
-    "path",
-    { d: "M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07", key: "jlfiyv" }
-  ]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const FileDown = createLucideIcon("FileDown", [
   ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
   ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
   ["path", { d: "M12 18v-6", key: "17g6i2" }],
   ["path", { d: "m9 15 3 3 3-3", key: "1npd3o" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const FileText = createLucideIcon("FileText", [
-  ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
-  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
-  ["path", { d: "M10 9H8", key: "b1mrlr" }],
-  ["path", { d: "M16 13H8", key: "t4e002" }],
-  ["path", { d: "M16 17H8", key: "z1uh3a" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -273,17 +207,6 @@ const FlaskConical = createLucideIcon("FlaskConical", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const History = createLucideIcon("History", [
-  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
-  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
-  ["path", { d: "M12 7v5l4 2", key: "1fdv2h" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const House = createLucideIcon("House", [
   ["path", { d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", key: "5wwlr5" }],
   [
@@ -293,31 +216,6 @@ const House = createLucideIcon("House", [
       key: "1d0kgt"
     }
   ]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Image = createLucideIcon("Image", [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
-  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
-  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Landmark = createLucideIcon("Landmark", [
-  ["line", { x1: "3", x2: "21", y1: "22", y2: "22", key: "j8o0r" }],
-  ["line", { x1: "6", x2: "6", y1: "18", y2: "11", key: "10tf0k" }],
-  ["line", { x1: "10", x2: "10", y1: "18", y2: "11", key: "54lgf6" }],
-  ["line", { x1: "14", x2: "14", y1: "18", y2: "11", key: "380y" }],
-  ["line", { x1: "18", x2: "18", y1: "18", y2: "11", key: "1kevvc" }],
-  ["polygon", { points: "12 2 20 7 4 7", key: "jkujk7" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -427,25 +325,6 @@ const Package = createLucideIcon("Package", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Palette = createLucideIcon("Palette", [
-  ["circle", { cx: "13.5", cy: "6.5", r: ".5", fill: "currentColor", key: "1okk4w" }],
-  ["circle", { cx: "17.5", cy: "10.5", r: ".5", fill: "currentColor", key: "f64h9f" }],
-  ["circle", { cx: "8.5", cy: "7.5", r: ".5", fill: "currentColor", key: "fotxhn" }],
-  ["circle", { cx: "6.5", cy: "12.5", r: ".5", fill: "currentColor", key: "qy21gx" }],
-  [
-    "path",
-    {
-      d: "M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z",
-      key: "12rzf8"
-    }
-  ]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const PenLine = createLucideIcon("PenLine", [
   ["path", { d: "M12 20h9", key: "t2du7b" }],
   [
@@ -462,23 +341,6 @@ const PenLine = createLucideIcon("PenLine", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Printer = createLucideIcon("Printer", [
-  [
-    "path",
-    {
-      d: "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
-      key: "143wyd"
-    }
-  ],
-  ["path", { d: "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6", key: "1itne7" }],
-  ["rect", { x: "6", y: "14", width: "12", height: "8", rx: "1", key: "1ue0tg" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const Receipt = createLucideIcon("Receipt", [
   [
     "path",
@@ -486,16 +348,6 @@ const Receipt = createLucideIcon("Receipt", [
   ],
   ["path", { d: "M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8", key: "1h4pet" }],
   ["path", { d: "M12 17.5v-11", key: "1jc1ny" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Search = createLucideIcon("Search", [
-  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
-  ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -537,16 +389,6 @@ const SlidersHorizontal = createLucideIcon("SlidersHorizontal", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const Smartphone = createLucideIcon("Smartphone", [
-  ["rect", { width: "14", height: "20", x: "5", y: "2", rx: "2", ry: "2", key: "1yt0o3" }],
-  ["path", { d: "M12 18h.01", key: "mhygvu" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
 const Store = createLucideIcon("Store", [
   ["path", { d: "m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7", key: "ztvudi" }],
   ["path", { d: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", key: "1b2hhj" }],
@@ -578,17 +420,6 @@ const Truck = createLucideIcon("Truck", [
   ],
   ["circle", { cx: "17", cy: "18", r: "2", key: "332jqn" }],
   ["circle", { cx: "7", cy: "18", r: "2", key: "19iecd" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Upload = createLucideIcon("Upload", [
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-  ["polyline", { points: "17 8 12 3 7 8", key: "t8dd8p" }],
-  ["line", { x1: "12", x2: "12", y1: "3", y2: "15", key: "widbto" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -2253,6 +2084,7 @@ function BusinessInfoPage$1() {
       /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Business Information" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "setup-title", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "setup-title-product-logo" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "setup-title-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Building2, { size: 31 }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Business Information" }),
@@ -2637,7 +2469,7 @@ function OwnerAccountPage({
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "owner-reference-shell", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "owner-reference-topbar", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "reference-brand", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "reference-brand-mark", children: "⌂" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "owner-reference-product-logo" }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("strong", { children: [
             "Yenkasa",
@@ -3014,6 +2846,8 @@ function OwnerSecuritySection() {
   const [error, setError] = reactExports.useState("");
   const [saving, setSaving] = reactExports.useState(false);
   const [recoveryCodes, setRecoveryCodes] = reactExports.useState([]);
+  const [remainingRecoveryCodes, setRemainingRecoveryCodes] = reactExports.useState(0);
+  const [recoveryEvents, setRecoveryEvents] = reactExports.useState([]);
   reactExports.useEffect(() => {
     ownerApi.getSecurity().then((data) => {
       setValue(data);
@@ -3021,6 +2855,16 @@ function OwnerSecuritySection() {
     }).catch(
       (reason) => setError(
         reason instanceof Error ? reason.message : "Unable to load security settings."
+      )
+    );
+    ownerApi.recoveryCodeStatus().then((result) => setRemainingRecoveryCodes(result.remainingCount)).catch(
+      (reason) => setError(
+        reason instanceof Error ? reason.message : "Unable to load owner recovery-code status."
+      )
+    );
+    ownerApi.recoveryEvents().then(setRecoveryEvents).catch(
+      (reason) => setError(
+        reason instanceof Error ? reason.message : "Unable to load recovery activity."
       )
     );
   }, []);
@@ -3049,6 +2893,10 @@ function OwnerSecuritySection() {
       }
       setValue(saved);
       setSavedValue(saved);
+      if (saved.recoveryCodes) {
+        setRecoveryCodes(saved.recoveryCodes);
+        setRemainingRecoveryCodes(saved.recoveryCodes.length);
+      }
       setPassword("");
       setStatus("Saved security settings to SQLite");
     } catch (reason) {
@@ -3072,12 +2920,50 @@ function OwnerSecuritySection() {
       value.twoFactorEnabled ? "Two-factor authentication will be disabled after saving." : "Two-factor authentication will be enabled after saving."
     );
   };
-  const generateRecoveryCodes = () => setRecoveryCodes(
-    Array.from(
-      { length: 6 },
-      () => `${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
-    )
-  );
+  const generateRecoveryCodes = async (revokeExisting = false) => {
+    if (revokeExisting && !window.confirm("Revoke all unused owner recovery codes and generate new ones?")) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setStatus("");
+    try {
+      const result = await ownerApi.generateRecoveryCodes(revokeExisting);
+      setRecoveryCodes(result.codes);
+      setRemainingRecoveryCodes(result.remainingCount);
+      setStatus("New recovery codes generated. Save them now; they will not be shown again.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Unable to generate owner recovery codes."
+      );
+    } finally {
+      setSaving(false);
+    }
+    try {
+      setRecoveryEvents(await ownerApi.recoveryEvents());
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? `Codes were generated, but activity could not be refreshed: ${reason.message}` : "Codes were generated, but activity could not be refreshed."
+      );
+    }
+  };
+  const saveRecoveryCodes = () => {
+    if (!recoveryCodes.length) return;
+    const file = new Blob(
+      [`Yenkasa owner recovery codes
+Generated: ${(/* @__PURE__ */ new Date()).toISOString()}
+
+${recoveryCodes.join("\n")}
+`],
+      { type: "text/plain;charset=utf-8" }
+    );
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "yenkasa-owner-recovery-codes.txt";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1e3);
+  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "owner-security-page", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "reference-card owner-section-heading", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "owner-section-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(CircleUser, { size: 28 }) }),
@@ -3175,10 +3061,11 @@ function OwnerSecuritySection() {
             {
               className: "security-outline-button",
               type: "button",
-              onClick: manageTwoFactor,
+              onClick: () => void generateRecoveryCodes(false),
+              disabled: saving || remainingRecoveryCodes > 0,
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx(KeyRound, { size: 16 }),
-                "Manage 2FA"
+                "Generate Recovery Codes"
               ]
             }
           ),
@@ -3187,12 +3074,52 @@ function OwnerSecuritySection() {
             {
               className: "security-outline-button",
               type: "button",
-              onClick: generateRecoveryCodes,
-              children: "Recovery Codes"
+              onClick: () => void generateRecoveryCodes(true),
+              disabled: saving || remainingRecoveryCodes === 0,
+              children: "Revoke & Regenerate"
             }
           )
         ] }),
-        recoveryCodes.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "recovery-codes", children: recoveryCodes.map((code) => /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: code }, code)) })
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "security-help", children: [
+          remainingRecoveryCodes,
+          " unused code(s). Codes work once on this installation. Save generated codes securely; plaintext is shown only once."
+        ] }),
+        recoveryCodes.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "recovery-codes", children: recoveryCodes.map((code) => /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: code }, code)) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "security-button-row", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "button",
+              {
+                type: "button",
+                className: "security-outline-button",
+                onClick: saveRecoveryCodes,
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { size: 16 }),
+                  " Save Codes"
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                className: "security-outline-button",
+                onClick: () => window.print(),
+                children: "Print Codes"
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Password Recovery Activity" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("ul", { className: "owner-recovery-events", children: [
+          recoveryEvents.map((event, index) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
+            event.eventType.replaceAll("_", " ").toLowerCase(),
+            " —",
+            " ",
+            event.createdAt ? new Date(event.createdAt).toLocaleString() : "Unknown time"
+          ] }, `${event.createdAt}-${event.eventType}-${index}`)),
+          recoveryEvents.length === 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("li", { children: "No recovery activity recorded." })
+        ] })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "reference-card owner-security-card", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "security-card-title", children: [
@@ -4434,7 +4361,7 @@ function BranchLoginPage({
     }
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "branch-login-content", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "branch-login-card", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx(Store, { className: "branch-login-icon", size: 50 }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "branch-login-product-logo" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Branch Login" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sign in to access the branch system" }),
     branch ? /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "branch-login-branch", children: [
@@ -5529,6 +5456,7 @@ function DeviceActivationPage() {
       /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Device Activation" })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "setup-title", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "setup-title-product-logo" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "setup-title-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Monitor, { size: 31 }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Device Activation" }),
@@ -9334,10 +9262,13 @@ function FeedbackPage({ session }) {
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "page-content feedback-page", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "page-title", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "eyebrow", children: "Help & Support" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Feedback & Support" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Report issues, request features or get help from the Yenkasa development team." })
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "feedback-title-brand", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "feedback-product-logo" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "eyebrow", children: "Help & Support" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Feedback & Support" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Report issues, request features or get help from the Yenkasa development team." })
+        ] })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "secondary-button", type: "button", onClick: () => void load(), children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { size: 16 }),
@@ -10134,7 +10065,7 @@ function BatchPreview({ batch, onClose, onReverse }) {
     ] })
   ] }) });
 }
-reactExports.lazy(() => __vitePreload(() => import("./school-management-B3VEflbh.js"), true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
+reactExports.lazy(() => __vitePreload(() => import("./school-management-CHHzlfBP.js"), true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
 const inventory = [
   {
     sku: "BLK-001",
@@ -10572,7 +10503,7 @@ function Dashboard() {
       children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { className: `dashboard-sidebar ${sidebarOpen ? "open" : ""}`, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "dashboard-brand", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "dashboard-logo", children: companyLogo ? /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: companyLogo, alt: "Company logo" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Store, { size: 32 }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: companyLogo ? "dashboard-logo company-logo" : "dashboard-logo product-logo-container", children: companyLogo ? /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: companyLogo, alt: "Company logo" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "dashboard-product-logo" }) }),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "YenkasaBusinessSuite" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: branchSession?.branchName?.toUpperCase() ?? "HEADQUARTERS" })

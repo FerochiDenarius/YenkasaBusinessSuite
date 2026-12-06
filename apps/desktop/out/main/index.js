@@ -1,16 +1,46 @@
-import { ipcMain, safeStorage, BrowserWindow, dialog, app, Menu } from "electron";
+import { app, ipcMain, BrowserWindow, safeStorage, dialog, Menu, net } from "electron";
 import { execFileSync, spawn } from "node:child_process";
 import { createReadStream, mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { readFile, stat, statfs, readdir, writeFile, rename, mkdir, rm, open, chmod } from "node:fs/promises";
+import { readFile, realpath, stat, statfs, readdir, writeFile, rename, mkdir, rm, open, lstat, chmod } from "node:fs/promises";
 import { createServer } from "node:net";
-import { join, resolve, relative, sep, isAbsolute, dirname } from "node:path";
-import { verify, createHash, randomUUID } from "node:crypto";
+import { join, resolve, dirname, relative, sep, isAbsolute } from "node:path";
+import { verify, createHash, createPublicKey, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import * as tar from "tar";
+import updater from "electron-updater";
 import __cjs_mod__ from "node:module";
 const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
 const require2 = __cjs_mod__.createRequire(import.meta.url);
+function canonicalJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map((key2) => JSON.stringify(key2) + ":" + canonicalJson(value[key2])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+const sha256 = /^[a-f0-9]{64}$/;
+function version(value) {
+  if (typeof value !== "string" || value.length > 100) return null;
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(value);
+  if (!match) return null;
+  const preview = match[4]?.split(".") ?? [];
+  if (preview.some((part) => /^0\d+$/.test(part))) return null;
+  return { core: match.slice(1, 4).map(BigInt), preview };
+}
+function compare(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a.core[i] !== b.core[i]) return a.core[i] > b.core[i] ? 1 : -1;
+  }
+  if (!a.preview.length || !b.preview.length) return Math.sign(b.preview.length - a.preview.length);
+  for (let i = 0; i < Math.min(a.preview.length, b.preview.length); i++) {
+    const x = a.preview[i], y = b.preview[i];
+    if (x === y) continue;
+    if (/^\d+$/.test(x)) return /^\d+$/.test(y) && BigInt(x) > BigInt(y) ? 1 : -1;
+    return /^\d+$/.test(y) || x > y ? 1 : -1;
+  }
+  return Math.sign(a.preview.length - b.preview.length);
+}
 const industryRegistryReleaseApi = "https://api.github.com/repos/FerochiDenarius/YenkasaBusinessSuite/releases?per_page=30";
 const trustedIndustrySigningKeys = {
   // The matching private key is held outside the repository and must be
@@ -24,8 +54,8 @@ const industryPackageCatalog = [
   {
     industryId: "SCHOOL_MANAGEMENT",
     packageName: "school-management",
-    packageVersion: "0.1.0",
-    minimumCoreVersion: "0.1.0",
+    packageVersion: "0.1.1",
+    minimumCoreVersion: "0.1.1",
     supportedOperatingSystems: ["windows", "macos"],
     downloadUrl: null,
     packageSizeBytes: null,
@@ -41,8 +71,8 @@ const industryPackageCatalog = [
   {
     industryId: "BLOCK_FACTORY_MANUFACTURING",
     packageName: "block-factory",
-    packageVersion: "0.1.0",
-    minimumCoreVersion: "0.1.0",
+    packageVersion: "0.1.1",
+    minimumCoreVersion: "0.1.1",
     supportedOperatingSystems: ["windows", "macos"],
     downloadUrl: null,
     packageSizeBytes: null,
@@ -58,8 +88,8 @@ const industryPackageCatalog = [
   {
     industryId: "AGRICULTURE_FARMING_STOCK",
     packageName: "farm-management",
-    packageVersion: "0.1.0",
-    minimumCoreVersion: "0.1.0",
+    packageVersion: "0.1.1",
+    minimumCoreVersion: "0.1.1",
     supportedOperatingSystems: ["windows", "macos"],
     downloadUrl: null,
     packageSizeBytes: null,
@@ -75,8 +105,8 @@ const industryPackageCatalog = [
   {
     industryId: "BEVERAGE_WATER_MANUFACTURING",
     packageName: "drinks-manufacturing",
-    packageVersion: "0.1.0",
-    minimumCoreVersion: "0.1.0",
+    packageVersion: "0.1.1",
+    minimumCoreVersion: "0.1.1",
     supportedOperatingSystems: ["windows", "macos"],
     downloadUrl: null,
     packageSizeBytes: null,
@@ -104,7 +134,8 @@ class IndustryPackageManager {
   packageRoot;
   downloadRoot;
   async availablePackages() {
-    const releasesResponse = await fetchWithRetry(this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
+    const fetchImpl = this.options.fetchImpl ?? fetch;
+    const releasesResponse = await fetchWithRetry(fetchImpl, this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "YenkasaBusinessSuite-PackageManager/1.0" }
     });
     if (!releasesResponse.ok) throw new Error(`GitHub release registry request failed (${releasesResponse.status}).`);
@@ -112,26 +143,45 @@ class IndustryPackageManager {
     const release = releases.find((item) => item.prerelease && item.tag_name?.startsWith("industry-packages-"));
     const registryAsset = release?.assets?.find((asset) => asset.name === "industry-registry.json");
     if (!registryAsset) throw new Error("No signed industry package registry has been published yet.");
-    const registryResponse = await fetchWithRetry(registryAsset.browser_download_url);
+    const registryResponse = await fetchWithRetry(fetchImpl, registryAsset.browser_download_url);
     if (!registryResponse.ok) throw new Error(`Signed package registry download failed (${registryResponse.status}).`);
     const bytes = await readBoundedResponse(registryResponse, MAX_MANIFEST_BYTES);
     const registry = JSON.parse(bytes.toString("utf8"));
     if (registry.schemaVersion !== 1 || !Array.isArray(registry.packages)) throw new Error("Package registry format is unsupported.");
-    return registry.packages.filter((manifest) => this.verifyManifest(manifest));
+    return registry.packages.filter((manifest) => this.verifyManifest(manifest) && manifest.assets.some((asset) => this.isCompatible(manifest, asset)) && (manifest.industryId !== "SCHOOL_MANAGEMENT" || !this.options.schoolBaseline || compareVersions(manifest.version, this.options.schoolBaseline) > 0)).sort((a, b) => compareVersions(b.version, a.version));
   }
   async installedPackages() {
     try {
       const parsed = JSON.parse(await readFile(join(this.packageRoot, "installed.json"), "utf8"));
       const valid = [];
       for (const item of parsed) {
-        const path = resolve(item.entryPoint);
-        const rel = relative(this.packageRoot, path);
-        if (rel && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) && (await stat(path).catch(() => null))?.isFile()) valid.push(item);
+        if (await this.validInstalledPackage(item.industryId, item.version, item.entryPoint)) valid.push(item);
       }
       return valid;
     } catch {
       return [];
     }
+  }
+  async validInstalledPackage(industryId, installedVersion, entryPoint) {
+    try {
+      const packageName = industryId === "SCHOOL_MANAGEMENT" ? "school-management" : industryId === "BLOCK_FACTORY_MANUFACTURING" ? "block-factory" : null;
+      if (!packageName || !isSemver(installedVersion)) return false;
+      const directory = join(this.packageRoot, packageName, installedVersion);
+      if (resolve(entryPoint) !== join(directory, "index.html") || await realpath(entryPoint) !== join(await realpath(this.packageRoot), packageName, installedVersion, "index.html") || !(await stat(entryPoint)).isFile()) return false;
+      const descriptor = JSON.parse(await readFile(join(directory, "industry-package.json"), "utf8"));
+      if (descriptor.industryId !== industryId || descriptor.version !== installedVersion || descriptor.entryPoint !== "index.html") return false;
+      if (descriptor.minimumCoreVersion !== void 0 && (!isSemver(descriptor.minimumCoreVersion) || compareVersions(descriptor.minimumCoreVersion, this.options.coreVersion) > 0)) return false;
+      const baseline = industryId === "SCHOOL_MANAGEMENT" && this.options.schoolBaseline;
+      if (!baseline) return true;
+      if (compareVersions(installedVersion, baseline) <= 0) return false;
+      const manifest = JSON.parse(await readFile(join(directory, ".verified-release.json"), "utf8"));
+      return this.verifyManifest(manifest) && manifest.industryId === industryId && manifest.version === installedVersion && manifest.assets.some((asset) => this.isCompatible(manifest, asset));
+    } catch {
+      return false;
+    }
+  }
+  isCompatible(manifest, asset) {
+    return (asset.operatingSystem === "all" || asset.operatingSystem === this.osName()) && (asset.architecture === "all" || asset.architecture === this.archName()) && compareVersions(manifest.minimumCoreVersion, this.options.coreVersion) <= 0;
   }
   async installationDetails(industryId) {
     const job = this.job;
@@ -151,15 +201,10 @@ class IndustryPackageManager {
     const packageName = industryId === "SCHOOL_MANAGEMENT" ? "school-management" : "block-factory";
     const packageDirectory = join(this.packageRoot, packageName);
     const previousVersions = [];
-    for (const version of await readdir(packageDirectory).catch(() => [])) {
-      if (version === current.version || version.includes(".staging") || version.includes(".previous")) continue;
-      const entryPoint = join(packageDirectory, version, "index.html");
-      const descriptorPath = join(packageDirectory, version, "industry-package.json");
-      try {
-        const descriptor = JSON.parse(await readFile(descriptorPath, "utf8"));
-        if (descriptor.industryId === industryId && descriptor.version === version && descriptor.entryPoint === "index.html" && (await stat(entryPoint)).isFile()) previousVersions.push({ version, entryPoint });
-      } catch {
-      }
+    for (const version2 of await readdir(packageDirectory).catch(() => [])) {
+      if (version2 === current.version || version2.includes(".staging") || version2.includes(".previous")) continue;
+      const entryPoint = join(packageDirectory, version2, "index.html");
+      if (await this.validInstalledPackage(industryId, version2, entryPoint)) previousVersions.push({ version: version2, entryPoint });
     }
     previousVersions.sort((a, b) => compareVersions(b.version, a.version));
     const previous = previousVersions.find((item) => compareVersions(item.version, current.version) < 0);
@@ -173,9 +218,11 @@ class IndustryPackageManager {
   async beginDownload(industryId) {
     if (this.job && this.job.state === "downloading") throw new Error("Another industry package download is already running.");
     const manifests = await this.availablePackages();
-    const manifest = manifests.find((item) => item.industryId === industryId);
+    const baseline = industryId === "SCHOOL_MANAGEMENT" ? this.options.schoolBaseline : void 0;
+    const installed = (await this.installedPackages()).find((item) => item.industryId === industryId)?.version;
+    const manifest = manifests.filter((item) => item.industryId === industryId && item.assets.some((asset2) => this.isCompatible(item, asset2)) && (!baseline || compareVersions(item.version, baseline) > 0) && (!installed || compareVersions(item.version, installed) >= 0)).sort((a, b) => compareVersions(b.version, a.version))[0];
     if (!manifest) throw new Error(`No signed release is available for ${industryId}.`);
-    const asset = manifest.assets.find((item) => (item.operatingSystem === this.osName() || item.operatingSystem === "all") && (item.architecture === this.archName() || item.architecture === "all"));
+    const asset = manifest.assets.find((item) => this.isCompatible(manifest, item));
     if (!asset) throw new Error(`This release does not support ${this.osName()} ${this.archName()}.`);
     if (asset.packageSizeBytes <= 0 || asset.packageSizeBytes > MAX_PACKAGE_BYTES || !/^[a-f0-9]{64}$/i.test(asset.sha256)) throw new Error("Release package size or checksum is invalid.");
     const url = new URL(asset.downloadUrl);
@@ -259,6 +306,7 @@ class IndustryPackageManager {
       if (!actualEntry?.isFile()) throw new Error("Installed package is missing its declared application entry point.");
       const packageInfo = JSON.parse(await readFile(join(staging, "industry-package.json"), "utf8"));
       if (packageInfo.industryId !== industryId || packageInfo.version !== manifest.version || packageInfo.entryPoint !== manifest.entryPoint) throw new Error("Extracted package identity does not match the signed manifest.");
+      await writeFile(join(staging, ".verified-release.json"), JSON.stringify(manifest), { mode: 384 });
       await mkdir(dirname(versionRoot), { recursive: true });
       await rm(previous, { recursive: true, force: true });
       const current = await stat(versionRoot).catch(() => null);
@@ -289,12 +337,12 @@ class IndustryPackageManager {
         offset = 0;
         await rm(job.filePath, { force: true });
       }
-      const response = await fetch(job.asset.downloadUrl, {
+      const response = await (this.options.fetchImpl ?? fetch)(job.asset.downloadUrl, {
         headers: { ...offset ? { Range: `bytes=${offset}-` } : {}, "User-Agent": "YenkasaBusinessSuite-PackageManager/1.0" },
         redirect: "follow",
         signal: job.controller.signal
       });
-      const finalUrl = new URL(response.url);
+      const finalUrl = new URL(response.url || job.asset.downloadUrl);
       const allowedHosts = this.options.allowedDownloadHosts ?? ALLOWED_DOWNLOAD_HOSTS;
       if (finalUrl.protocol !== "https:" && !(this.options.allowedDownloadHosts && finalUrl.protocol === "http:") || !allowedHosts.has(finalUrl.hostname)) throw new Error("Package download redirected to an untrusted host.");
       if (offset && response.status === 200) {
@@ -376,11 +424,11 @@ class IndustryPackageManager {
     this.options.onProgress({ industryId: job.manifest.industryId, state: job.state, percent: totalBytes ? Math.floor(transferred * 100 / totalBytes) : 0, transferredBytes: transferred, totalBytes, bytesPerSecond, secondsRemaining: bytesPerSecond && bytesPerSecond > 0 ? Math.ceil((totalBytes - transferred) / bytesPerSecond) : null, ...job.error ? { error: job.error } : {} });
   }
 }
-async function fetchWithRetry(url, init = {}, attempts = 4) {
+async function fetchWithRetry(fetchImpl, url, init = {}, attempts = 4) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(2e4) });
+      return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(2e4) });
     } catch (error) {
       lastError = error;
       if (attempt + 1 < attempts) await new Promise((resolve2) => setTimeout(resolve2, 500 * 2 ** attempt));
@@ -391,7 +439,7 @@ async function fetchWithRetry(url, init = {}, attempts = 4) {
 }
 function canonicalIndustryJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalIndustryJson).join(",")}]`;
-  if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => `${JSON.stringify(key)}:${canonicalIndustryJson(item)}`).join(",")}}`;
+  if (value && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key2, item]) => `${JSON.stringify(key2)}:${canonicalIndustryJson(item)}`).join(",")}}`;
   return JSON.stringify(value);
 }
 async function readBoundedResponse(response, maxBytes) {
@@ -432,17 +480,217 @@ async function assertFreeDiskSpace(path, requiredBytes) {
   if (availableBytes < requiredBytes) throw new Error(`Insufficient disk space: ${requiredBytes} bytes required, ${availableBytes} bytes available.`);
 }
 function compareVersions(required, current) {
-  const parse = (version) => version.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
-  const a = parse(required);
-  const b = parse(current);
-  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-    const difference = (a[index] ?? 0) - (b[index] ?? 0);
-    if (difference) return difference;
-  }
-  return 0;
+  const left = version(required);
+  const right = version(current);
+  return left && right ? compare(left, right) : 0;
 }
 function isSemver(value) {
   return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);
+}
+const UPDATE_FEED_URL = "https://yenkasa-update-server-staging.enkasa-ontrol-enter.workers.dev/v1/electron-updater/windows/x64/";
+const apiBase = "https://yenkasa-update-server-staging.enkasa-ontrol-enter.workers.dev";
+const keyId = "yenkasa-staging-2026-12-r2";
+const sha512Base64 = /^[A-Za-z0-9+/]{86}==$/;
+const key = createPublicKey({
+  key: Buffer.from("MCowBQYDK2VwAyEAN3+I57MGlCEHv5rcfTItu8cBy/DqhepyVg/+m/qfMSQ=", "base64"),
+  type: "spki",
+  format: "der"
+});
+async function checkUpdate(current) {
+  const url = new URL("/v1/check", apiBase);
+  url.search = new URLSearchParams({ application: "business-suite", version: current, channel: "beta", os: "windows", arch: "x64" }).toString();
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15e3) });
+  if (!response.ok) throw new Error("Could not reach the update service.");
+  const body = await response.json();
+  const { update } = body;
+  if (update === null) return null;
+  const { manifest: m, signature: s } = update;
+  if (!m || s?.algorithm !== "Ed25519" || s.keyId !== keyId || typeof s.value !== "string" || !verify(null, Buffer.from(canonicalJson(m)), key, Buffer.from(s.value, "base64"))) {
+    throw new Error("The release signature could not be verified.");
+  }
+  const installed = version(current);
+  const next = version(m.version);
+  if (m.schemaVersion !== 1 || m.environment !== "staging" || m.application !== "business-suite" || m.industry !== "" || m.os !== "windows" || m.arch !== "x64" || m.channel !== "beta" || !installed || !next || compare(next, installed) <= 0 || !/^[a-f0-9]{32}$/.test(m.id) || !sha256.test(m.sha256) || !sha512Base64.test(m.sha512) || Buffer.from(m.sha512, "base64").toString("base64") !== m.sha512 || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.exe$/i.test(m.filename) || !Number.isSafeInteger(m.size) || m.size < 1 || m.size > 512 * 1024 * 1024 || typeof m.notes !== "string" || m.notes.length > 2e4) {
+    throw new Error("The signed release is incompatible with this installation.");
+  }
+  return m;
+}
+function assertFeedMatches(release, info) {
+  if (info.version !== release.version) {
+    throw new Error("The authenticated release does not match the Electron Updater feed version.");
+  }
+  const installer = info.files.find((file) => /\.exe$/i.test(String(file.url)));
+  if (!installer || installer.sha512 !== release.sha512 || installer.size !== release.size) {
+    throw new Error("The Electron Updater feed does not match the authenticated release hashes and size.");
+  }
+  let url;
+  try {
+    url = new URL(String(installer.url), UPDATE_FEED_URL);
+  } catch {
+    throw new Error("The Electron Updater feed contains an invalid installer URL.");
+  }
+  const feed = new URL(UPDATE_FEED_URL);
+  const fileName = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
+  if (url.protocol !== "https:" || url.origin !== feed.origin || url.username || url.password || url.search || url.hash || !url.pathname.startsWith(feed.pathname) || fileName !== release.filename) {
+    throw new Error("The Electron Updater feed points outside the authenticated Yenkasa release.");
+  }
+}
+async function verifyDownloadedInstaller(path, release) {
+  const info = await lstat(path);
+  if (!info.isFile() || info.size !== release.size) {
+    throw new Error("The downloaded installer size does not match the authenticated release.");
+  }
+  const sha256Hash = createHash("sha256");
+  const sha512Hash = createHash("sha512");
+  for await (const chunk of createReadStream(path)) {
+    sha256Hash.update(chunk);
+    sha512Hash.update(chunk);
+  }
+  if (sha256Hash.digest("hex") !== release.sha256 || sha512Hash.digest("base64") !== release.sha512) {
+    throw new Error("The downloaded installer does not match the authenticated release hashes.");
+  }
+}
+const { autoUpdater } = updater;
+function registerUpdater(options) {
+  const current = app.getVersion();
+  const supported = app.isPackaged && process.platform === "win32" && process.arch === "x64";
+  let state = { current, phase: "unavailable" };
+  let screen;
+  let busy = false;
+  let quitting = false;
+  let release = null;
+  let feedInfo;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.channel = "beta";
+  const publish = (next) => {
+    state = { current, ...next };
+    screen?.webContents.send("updates:state", state);
+  };
+  async function show() {
+    if (screen) {
+      screen.focus();
+      return;
+    }
+    const parent = options.parent();
+    screen = new BrowserWindow({
+      title: "Yenkasa Business Suite Updates",
+      width: 920,
+      height: 670,
+      minWidth: 680,
+      minHeight: 530,
+      parent,
+      modal: Boolean(parent),
+      autoHideMenuBar: true,
+      webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    });
+    screen.removeMenu();
+    screen.on("close", (event) => {
+      if (!quitting && ["downloading", "verifying", "installing"].includes(state.phase)) event.preventDefault();
+    });
+    screen.on("closed", () => {
+      screen = void 0;
+    });
+    await options.loadScreen(screen);
+  }
+  autoUpdater.on("checking-for-update", () => publish({ phase: "checking" }));
+  autoUpdater.on("download-progress", (progress) => {
+    if (release) publish({ phase: "downloading", release, percent: progress.percent });
+  });
+  autoUpdater.on("update-downloaded", () => {
+    if (release) publish({ phase: "verifying", release });
+  });
+  autoUpdater.on("error", (error) => {
+    console.error("[updater] Electron Updater error", error);
+    publish({ phase: "error", message: "The update could not be completed. Business Suite remains available." });
+  });
+  async function check(manual) {
+    if (busy) {
+      if (manual) await show();
+      return;
+    }
+    if (!supported) {
+      if (manual) await show();
+      return;
+    }
+    busy = true;
+    release = null;
+    feedInfo = void 0;
+    publish({ phase: "checking" });
+    try {
+      if (manual) await show();
+      const authenticated = await checkUpdate(current);
+      if (!authenticated) {
+        publish({ phase: "current" });
+        return;
+      }
+      const result = await autoUpdater.checkForUpdates();
+      if (!result?.isUpdateAvailable) {
+        throw new Error("The authenticated release is absent from the Electron Updater feed.");
+      }
+      assertFeedMatches(authenticated, result.updateInfo);
+      release = authenticated;
+      feedInfo = result.updateInfo;
+      const displayRelease = { version: authenticated.version, notes: authenticated.notes, size: authenticated.size };
+      publish({ phase: "available", release: displayRelease });
+      if (!manual) await show();
+    } catch (error) {
+      console.error("[updater] update check failed", error);
+      publish({ phase: "error", message: "The update check could not be completed. Business Suite remains available." });
+    } finally {
+      busy = false;
+    }
+  }
+  ipcMain.handle("updates:state", (event) => {
+    if (event.sender === screen?.webContents && event.senderFrame === screen.webContents.mainFrame) return state;
+    return null;
+  });
+  ipcMain.handle("updates:retry", (event) => {
+    if (event.sender === screen?.webContents && event.senderFrame === screen.webContents.mainFrame) return check(true);
+  });
+  ipcMain.handle("updates:install", async (event) => {
+    if (event.sender !== screen?.webContents || event.senderFrame !== screen.webContents.mainFrame || !supported || busy || !release || !feedInfo || state.phase !== "available") return;
+    busy = true;
+    const selected = release;
+    const displayRelease = { version: selected.version, notes: selected.notes, size: selected.size };
+    let backendPreparationStarted = false;
+    try {
+      publish({ phase: "downloading", release: displayRelease, percent: 0 });
+      const downloaded = await autoUpdater.downloadUpdate();
+      publish({ phase: "verifying", release: displayRelease });
+      const installer = downloaded.find((path) => /\.exe$/i.test(path));
+      if (!installer) throw new Error("Electron Updater did not return a Windows installer.");
+      const confirmed = await checkUpdate(current);
+      if (!confirmed || canonicalJson(confirmed) !== canonicalJson(selected)) {
+        throw new Error("The authenticated release changed during download.");
+      }
+      assertFeedMatches(confirmed, feedInfo);
+      await verifyDownloadedInstaller(installer, confirmed);
+      publish({ phase: "installing", release: displayRelease });
+      backendPreparationStarted = true;
+      await options.beforeInstall();
+      quitting = true;
+      autoUpdater.quitAndInstall(false, true);
+    } catch (error) {
+      console.error("[updater] installation failed", error);
+      if (backendPreparationStarted) {
+        try {
+          await options.recover();
+        } catch (recoveryError) {
+          console.error("[updater] backend recovery failed", recoveryError);
+        }
+      }
+      publish({ phase: "error", release: displayRelease, message: "Installation failed. Business Suite remains available; check again to retry." });
+      busy = false;
+    }
+  });
+  return {
+    check: () => check(true),
+    async startup() {
+      if (!supported) return;
+      await check(false);
+    }
+  };
 }
 class WorkspaceManager {
   constructor(root) {
@@ -496,7 +744,10 @@ class WorkspaceManager {
     return workspace;
   }
   activate(workspace) {
-    this.registry.activeId = workspace.id;
+    this.setActive(workspace);
+  }
+  setActive(workspace) {
+    this.registry.activeId = workspace?.id ?? null;
     this.save();
   }
   save() {
@@ -506,8 +757,23 @@ class WorkspaceManager {
   }
 }
 let localApi;
+let localApiStopping;
 let localApiPort = 8765;
 let industryPackages;
+let savingCloudConfig = false;
+let shuttingDown = false;
+let backendStoppedForQuit = false;
+let updaterInstalling = false;
+const bundledSchool = "SCHOOL_MANAGEMENT";
+function usesBundledSchool(industryId) {
+  const core = version(app.getVersion());
+  return industryId === bundledSchool && core !== null && compare(core, version("0.1.3")) >= 0;
+}
+ipcMain.on("desktop:release-info", (event) => {
+  if (event.senderFrame === event.sender.mainFrame && BrowserWindow.fromWebContents(event.sender)) {
+    event.returnValue = { version: app.getVersion(), bundledSchool: usesBundledSchool(bundledSchool), apiBaseUrl: `http://127.0.0.1:${localApiPort}` };
+  }
+});
 function cloudConfigPath() {
   const workspace = workspaces?.active();
   return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, "launcher"), "cloud-database-config.json");
@@ -584,31 +850,37 @@ ipcMain.handle("cloud:test-config", async (_event, input) => {
   return { ok: true };
 });
 ipcMain.handle("cloud:save-config", async (_event, input) => {
-  const current = await readStoredCloudConfig();
-  await testCloudConfig(input);
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error("The operating-system credential store is unavailable on this device.");
+  if (savingCloudConfig || switchingWorkspace || shuttingDown || updaterInstalling) throw new Error("The workspace backend is busy. Try again shortly.");
+  savingCloudConfig = true;
+  try {
+    const current = await readStoredCloudConfig();
+    await testCloudConfig(input);
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error("The operating-system credential store is unavailable on this device.");
+    }
+    const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
+    if (!password) throw new Error("Database password is required.");
+    const stored = {
+      projectUrl: input.projectUrl.trim(),
+      projectRef: input.projectRef.trim(),
+      databaseHost: input.databaseHost.trim(),
+      databasePort: Number(input.databasePort),
+      databaseName: input.databaseName.trim(),
+      databaseUser: input.databaseUser.trim(),
+      encryptedPassword: safeStorage.encryptString(password).toString("base64")
+    };
+    const configPath = cloudConfigPath();
+    await mkdir(join(configPath, ".."), { recursive: true });
+    const temporaryPath = `${configPath}.tmp`;
+    await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: "utf8", mode: 384 });
+    await chmod(temporaryPath, 384);
+    await rename(temporaryPath, configPath);
+    await chmod(cloudConfigPath(), 384);
+    await restartLocalApi();
+    return { ok: true, passwordConfigured: true };
+  } finally {
+    savingCloudConfig = false;
   }
-  const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
-  if (!password) throw new Error("Database password is required.");
-  const stored = {
-    projectUrl: input.projectUrl.trim(),
-    projectRef: input.projectRef.trim(),
-    databaseHost: input.databaseHost.trim(),
-    databasePort: Number(input.databasePort),
-    databaseName: input.databaseName.trim(),
-    databaseUser: input.databaseUser.trim(),
-    encryptedPassword: safeStorage.encryptString(password).toString("base64")
-  };
-  const configPath = cloudConfigPath();
-  await mkdir(join(configPath, ".."), { recursive: true });
-  const temporaryPath = `${configPath}.tmp`;
-  await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: "utf8", mode: 384 });
-  await chmod(temporaryPath, 384);
-  await rename(temporaryPath, configPath);
-  await chmod(cloudConfigPath(), 384);
-  await restartLocalApi();
-  return { ok: true, passwordConfigured: true };
 });
 ipcMain.handle("desktop:print", async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -692,18 +964,17 @@ ipcMain.handle("industry:install", async (event, industryId) => {
 });
 ipcMain.handle("industry:launch-installed", async (event, industryId) => {
   if (workspaces.active()?.industryId !== industryId) throw new Error("Open this industry workspace before launching its application.");
-  const installed = await industryPackages?.installedPackages();
-  const entry = installed?.find((item) => item.industryId === industryId);
+  const entry = await resolveIndustryEntry(industryId);
   if (!entry) throw new Error(`No installed package is registered for ${industryId}.`);
-  await writeFile(join(app.getPath("userData"), "active-industry.json"), JSON.stringify({ industryId, version: entry.version }, null, 2), { mode: 384 });
+  await writeFile(activeIndustryPath(), JSON.stringify({ industryId, version: entry.version }, null, 2), { mode: 384 });
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error("The application window is unavailable.");
-  await window.loadFile(entry.entryPoint);
+  await window.loadFile(entry.entryPoint, entry.bundled ? { query: { bundledSchool: "1" } } : void 0);
   return true;
 });
 ipcMain.handle("workspace:current", () => {
   const active = workspaces.active();
-  return active ? { ...active, databaseConfigured: existsSync(join(app.getPath("userData"), "active-industry.json")) } : null;
+  return active ? { ...active, databaseConfigured: existsSync(activeIndustryPath()) } : null;
 });
 ipcMain.handle("workspace:list", () => workspaces.list());
 ipcMain.handle("workspace:open", async (_event, industryId) => switchOrganizationWorkspace(industryId));
@@ -711,14 +982,14 @@ ipcMain.handle("industry:rollback", async (event, industryId) => {
   if (workspaces.active()?.industryId !== industryId) throw new Error("Open this industry workspace before changing its package version.");
   if (!industryPackages) throw new Error("Industry package service is not ready.");
   const previous = await industryPackages.rollbackInstalledPackage(industryId);
-  await writeFile(join(app.getPath("userData"), "active-industry.json"), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 384 });
+  await writeFile(activeIndustryPath(), JSON.stringify({ industryId, version: previous.version }, null, 2), { mode: 384 });
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error("The application window is unavailable.");
   await window.loadFile(previous.entryPoint);
   return previous;
 });
 async function findAvailableLocalApiPort() {
-  const candidates = [.../* @__PURE__ */ new Set([localApiPort, 8765, 18765, 0])];
+  const candidates = [0];
   for (const candidate of candidates) {
     const availablePort = await new Promise((resolve2) => {
       const probe = createServer();
@@ -733,13 +1004,18 @@ async function findAvailableLocalApiPort() {
   }
   throw new Error("No local port is available for the Yenkasa backend.");
 }
-async function startLocalApi() {
-  localApiPort = await findAvailableLocalApiPort();
+async function startLocalApi(reusePort = false) {
+  if (shuttingDown) throw new Error("The application is closing.");
+  if (localApi && localApi.exitCode === null && localApi.signalCode === null) throw new Error("The local backend is already running.");
+  if (!reusePort) {
+    localApiPort = await findAvailableLocalApiPort();
+    if (shuttingDown) throw new Error("The application is closing.");
+  }
   process.env.LOCAL_API_PORT = String(localApiPort);
   const isPackaged = app.isPackaged;
   const servicePath = isPackaged ? join(process.resourcesPath, "local-api") : join(__dirname, "../../../..", "services/local-api");
-  const developmentPython = join(servicePath, ".venv", "bin", "python");
-  const python = isPackaged ? join(servicePath, process.platform === "win32" ? "local-api.exe" : "local-api") : process.env.PYTHON ?? (existsSync(developmentPython) ? developmentPython : "python3");
+  const developmentPython = join(servicePath, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  const python = isPackaged ? join(servicePath, process.platform === "win32" ? "local-api.exe" : "local-api") : process.env.PYTHON ?? (existsSync(developmentPython) ? developmentPython : process.platform === "win32" ? "python" : "python3");
   const args = isPackaged ? [] : [
     "-m",
     "uvicorn",
@@ -749,7 +1025,7 @@ async function startLocalApi() {
     "--port",
     String(localApiPort)
   ];
-  if (isPackaged && !existsSync(python)) return;
+  if (isPackaged && !existsSync(python)) throw new Error("The packaged local backend is missing.");
   localApi = spawn(python, args, {
     cwd: servicePath,
     env: {
@@ -770,11 +1046,13 @@ async function startLocalApi() {
       DEVICE_ACTIVATION_REQUIRED: isPackaged ? "true" : process.env.DEVICE_ACTIVATION_REQUIRED ?? "true",
       LOCAL_API_HOST: "127.0.0.1",
       LOCAL_API_PORT: String(localApiPort),
+      YENKASA_BACKEND_PARENT_PIPE: isPackaged ? "1" : "",
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()) : join(suiteDataPath, "launcher"), "data")
     },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: [isPackaged ? "pipe" : "ignore", "pipe", "pipe"],
+    windowsHide: true
   });
   localApi.on(
     "error",
@@ -845,30 +1123,45 @@ function decryptCloudPasswordSync(config) {
   }
 }
 async function stopLocalApi() {
-  if (localApi && localApi.exitCode === null && localApi.signalCode === null) {
+  if (localApiStopping) return localApiStopping;
+  if (localApi?.pid && localApi.exitCode === null && localApi.signalCode === null) {
     const processToStop = localApi;
-    await new Promise((resolve2, reject) => {
-      const force = setTimeout(() => processToStop.kill("SIGKILL"), 5e3);
+    localApiStopping = new Promise((resolve2, reject) => {
+      const force = setTimeout(() => {
+        if (process.platform === "win32" && processToStop.pid) {
+          const killer = spawn("taskkill.exe", ["/PID", String(processToStop.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+          killer.on("error", () => processToStop.kill());
+        } else processToStop.kill("SIGKILL");
+      }, 5e3);
       const timeout = setTimeout(() => reject(new Error("The previous workspace backend did not stop. Workspace switch cancelled.")), 1e4);
       processToStop.once("exit", () => {
         clearTimeout(force);
         clearTimeout(timeout);
         resolve2();
       });
-      processToStop.kill();
+      if (processToStop.stdin) {
+        processToStop.stdin.on("error", () => void 0);
+        processToStop.stdin.end();
+      } else if (process.platform !== "win32") processToStop.kill();
     });
+    try {
+      await localApiStopping;
+    } finally {
+      localApiStopping = void 0;
+    }
   }
   localApi = void 0;
 }
 async function restartLocalApi() {
   await stopLocalApi();
-  await startLocalApi();
+  await startLocalApi(true);
   await waitForLocalApiReady();
 }
-async function waitForLocalApiReady(timeoutMs = 15e3) {
+async function waitForLocalApiReady(timeoutMs = 6e4) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {
+    if (!localApi?.pid || localApi.exitCode !== null || localApi.signalCode !== null) throw new Error("The local backend exited before becoming ready.");
     try {
       const response = await fetch(
         `http://127.0.0.1:${localApiPort}/health`
@@ -894,12 +1187,17 @@ async function waitForLocalApiReady(timeoutMs = 15e3) {
   throw lastError instanceof Error ? lastError : new Error("The local API did not restart after saving the database configuration.");
 }
 async function createWindow() {
+  const iconPath = join(
+    app.isPackaged ? process.resourcesPath : app.getAppPath(),
+    app.isPackaged ? "branding/yenkasa-africa-emblem.ico" : "src/assets/branding/yenkasa-africa-emblem.ico"
+  );
   const window = new BrowserWindow({
     width: 1586,
     height: 992,
     minWidth: 1100,
     minHeight: 720,
     backgroundColor: "#f8fafc",
+    icon: iconPath,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -928,19 +1226,30 @@ async function createWindow() {
   });
   const activePackage = app.isPackaged ? await getActiveIndustryEntry() : null;
   if (activePackage) {
-    await window.loadFile(activePackage);
+    await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: "1" } } : void 0);
   } else if (process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     await window.loadFile(join(__dirname, "../renderer/index.html"));
   }
 }
+function activeIndustryPath() {
+  const workspace = workspaces.active();
+  return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, "launcher"), "active-industry.json");
+}
+async function resolveIndustryEntry(industryId) {
+  const installed = (await industryPackages?.installedPackages())?.find((item) => item.industryId === industryId);
+  if (!usesBundledSchool(industryId)) return installed ? { ...installed, bundled: false } : null;
+  const core = version(app.getVersion());
+  const installedVersion = installed && version(installed.version);
+  if (installed && installedVersion && compare(installedVersion, core) > 0) return { ...installed, bundled: false };
+  return { version: app.getVersion(), entryPoint: join(__dirname, "../renderer/index.html"), bundled: true };
+}
 async function getActiveIndustryEntry() {
   try {
-    const active = JSON.parse(await readFile(join(app.getPath("userData"), "active-industry.json"), "utf8"));
+    const active = JSON.parse(await readFile(activeIndustryPath(), "utf8"));
     if (active.industryId !== workspaces.active()?.industryId) return null;
-    const installed = await industryPackages?.installedPackages();
-    return installed?.find((item) => item.industryId === active.industryId)?.entryPoint ?? null;
+    return await resolveIndustryEntry(active.industryId);
   } catch {
     return null;
   }
@@ -965,8 +1274,7 @@ for (const directory of [".", ...industryPackageCatalog.map((item) => `organizat
   const args = app.isPackaged ? ["--inspect-workspace", path] : [join(service, "workspace_storage.py"), path];
   const inspected = JSON.parse(execFileSync(executable, args, { encoding: "utf8", timeout: 3e4 }));
   if (inspected.industryId && inspected.backupPath) {
-    const workspace = workspaces.adopt(inspected.industryId, directory, inspected.backupPath);
-    if (!workspaces.active()) workspaces.activate(workspace);
+    workspaces.adopt(inspected.industryId, directory, inspected.backupPath);
   }
 }
 const activeWorkspace = workspaces.active();
@@ -978,9 +1286,12 @@ let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId) {
   if (!industryPackageCatalog.some((item) => item.industryId === industryId && item.releaseStatus !== "COMING_SOON")) throw new Error("This industry is not available.");
   if (workspaces.active()?.industryId === industryId) return false;
-  if (switchingWorkspace) throw new Error("A workspace switch is already in progress.");
-  if (app.isPackaged && !(await industryPackages?.installedPackages())?.some((item) => item.industryId === industryId)) throw new Error("Install the industry package from the launcher first.");
+  if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error("The workspace backend is busy. Try again shortly.");
   switchingWorkspace = true;
+  if (app.isPackaged && !await resolveIndustryEntry(industryId)) {
+    switchingWorkspace = false;
+    throw new Error("Install the industry package from the launcher first.");
+  }
   const previous = workspaces.active();
   try {
     await stopLocalApi();
@@ -999,12 +1310,12 @@ async function switchOrganizationWorkspace(industryId) {
     process.env.LOCAL_API_PORT = String(localApiPort);
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error("The application window is unavailable.");
-    if (app.isPackaged) await window.loadFile(join(__dirname, "../renderer/index.html"));
+    if (app.isPackaged) await window.loadFile(join(__dirname, "../renderer/index.html"), { query: { configureIndustry: industryId } });
     else await window.webContents.reload();
     return true;
   } catch (error) {
     await stopLocalApi();
-    if (previous) workspaces.activate(previous);
+    workspaces.setActive(previous);
     try {
       await startLocalApi();
       await waitForLocalApiReady();
@@ -1018,27 +1329,55 @@ async function switchOrganizationWorkspace(industryId) {
   }
 }
 app.whenReady().then(async () => {
-  if (app.isPackaged) {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      ...process.platform === "darwin" ? [{ role: "appMenu" }] : [],
-      { label: "Workspaces", submenu: [
-        { label: "Choose industry…", accelerator: "CmdOrCtrl+Shift+I", click: () => {
-          const window = BrowserWindow.getAllWindows()[0];
-          if (window) void window.loadFile(join(__dirname, "../renderer/index.html"), { query: { chooseWorkspace: "1" } });
-        } },
-        ...industryPackageCatalog.filter((item) => item.releaseStatus !== "COMING_SOON").map((item) => ({ label: item.packageName, click: () => {
-          void switchOrganizationWorkspace(item.industryId).catch((error) => dialog.showErrorBox("Unable to switch workspace", String(error.message)));
-        } }))
-      ] },
-      { role: "editMenu" },
-      { role: "windowMenu" }
-    ]));
-  }
+  const updater2 = registerUpdater({
+    parent: () => BrowserWindow.getAllWindows()[0],
+    loadScreen: (window) => {
+      if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
+        const url = new URL(process.env.ELECTRON_RENDERER_URL);
+        url.searchParams.set("coreUpdate", "1");
+        return window.loadURL(url.href);
+      }
+      return window.loadFile(join(__dirname, "../renderer/index.html"), { query: { coreUpdate: "1" } });
+    },
+    beforeInstall: async () => {
+      if (switchingWorkspace || savingCloudConfig || shuttingDown) throw new Error("Wait for the workspace backend to finish.");
+      updaterInstalling = true;
+      await stopLocalApi();
+      backendStoppedForQuit = true;
+    },
+    recover: async () => {
+      try {
+        await restartLocalApi();
+      } finally {
+        backendStoppedForQuit = false;
+        updaterInstalling = false;
+      }
+    }
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...process.platform === "darwin" ? [{ role: "appMenu" }] : [],
+    { label: "Workspaces", submenu: [
+      { label: "Choose industry...", accelerator: "CmdOrCtrl+Shift+I", click: () => {
+        const window = BrowserWindow.getAllWindows()[0];
+        if (window) void window.loadFile(join(__dirname, "../renderer/index.html"), { query: { chooseWorkspace: "1" } });
+      } },
+      ...industryPackageCatalog.filter((item) => item.releaseStatus !== "COMING_SOON").map((item) => ({ label: item.packageName, click: () => {
+        void switchOrganizationWorkspace(item.industryId).catch((error) => dialog.showErrorBox("Unable to switch workspace", String(error.message)));
+      } }))
+    ] },
+    { label: "Settings", submenu: [{ label: "Check for Updates", click: () => {
+      void updater2.check();
+    } }] },
+    { role: "editMenu" },
+    { role: "windowMenu" }
+  ]));
   industryPackages = new IndustryPackageManager({
     rootPath: suiteDataPath,
     platform: process.platform,
     architecture: process.arch,
     coreVersion: app.getVersion(),
+    schoolBaseline: usesBundledSchool(bundledSchool) ? app.getVersion() : void 0,
+    fetchImpl: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
     onProgress: (snapshot) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send("industry:download-progress", snapshot);
     }
@@ -1055,12 +1394,23 @@ app.whenReady().then(async () => {
   }
   process.env.LOCAL_API_PORT = String(localApiPort);
   await createWindow();
+  void updater2.startup();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
-app.on("before-quit", () => {
-  void stopLocalApi();
+app.on("before-quit", (event) => {
+  if (backendStoppedForQuit) return;
+  event.preventDefault();
+  if (shuttingDown) return;
+  shuttingDown = true;
+  void stopLocalApi().then(() => {
+    backendStoppedForQuit = true;
+    app.quit();
+  }).catch((error) => {
+    shuttingDown = false;
+    console.error("[local-api] shutdown failed", error);
+  });
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
