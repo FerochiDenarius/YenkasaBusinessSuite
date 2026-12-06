@@ -3720,16 +3720,9 @@ def require_school_activation_actor(
 
 
 def school_account_device_authorization(session: Session, device, actor_id: str) -> tuple[bool, bool, str]:
-    allowed, revoked, reason = school_device_authorization(device)
-    if not allowed:
-        return allowed, revoked, reason
-    activation = session.scalar(select(AuditLog.id).where(
-        AuditLog.company_id == device.company_id,
-        AuditLog.actor_user_id == actor_id,
-        AuditLog.target_user_id == device.installation_id,
-        AuditLog.action == 'school_device_activation',
-    ).limit(1))
-    return (True, False, 'AUTHORIZED') if activation else (False, False, 'ACCOUNT_ACTIVATION_REQUIRED')
+    # Callers authenticate the local account independently. Installation authorization
+    # is shared by all eligible local accounts; audit records are not access grants.
+    return school_device_authorization(device)
 
 def school_device_authorization(device: DeviceActivation | None) -> tuple[bool, bool, str]:
     if device is None:
@@ -3986,7 +3979,7 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             except Exception as error:
                 logger.warning('School activation: account registration exception type=%s', type(error).__name__)
                 account_registered = False
-        dashboard_allowed = dashboard_allowed and account_registered
+        # Remote account reporting is best effort, not an access requirement.
         logger.info('School activation: account_registered=%s dashboard_allowed=%s', account_registered, dashboard_allowed)
         if dashboard_allowed:
             session.add(AuditLog(
@@ -4002,7 +3995,7 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
             'remoteRegistrationConfirmed': registered,
             'accountRegistrationConfirmed': account_registered,
             'dashboardAllowed': dashboard_allowed,
-            'message': 'Account activated on this installation.' if dashboard_allowed else 'Installation or account registration is pending. Connect to the Developer Console and retry activation.',
+            'message': 'Device activated. Dashboard access granted.' if dashboard_allowed else 'Installation registration is pending. Connect to the Developer Console and retry activation.',
         }
 
 @app.get('/api/school/devices')
