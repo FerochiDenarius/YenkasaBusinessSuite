@@ -860,6 +860,7 @@ export type SchoolRecordDraft = {
   active?: boolean;
 };
 export const schoolRecordsApi = {
+  examinationOptions: () => request<{ options: Record<string, string[]>; academicYears: AcademicYear[] }>('/api/school/examination-options', { headers: schoolSetupHeaders() }),
   list: async (
     resource: string,
     session?: AuthSession,
