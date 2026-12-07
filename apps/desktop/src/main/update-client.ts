@@ -15,6 +15,13 @@ const key = createPublicKey({
   format: 'der',
 });
 
+function invalidMetadata(): Error {
+  return Object.assign(new Error('The update service returned invalid metadata.'), { code: 'INVALID_METADATA' });
+}
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 type Manifest = {
   id: string; version: string; size: number; sha256: string; notes: string;
   sha512: string; filename: string; schemaVersion: number; environment: string; application: string;
@@ -26,7 +33,11 @@ export async function checkUpdate(current: string): Promise<Manifest | null> {
   url.search = new URLSearchParams({ application: 'business-suite', version: current, channel: 'beta', os: 'windows', arch: 'x64' }).toString();
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Could not reach the update service.');
-  const body = await response.json() as {
+  let raw: unknown;
+  try { raw = await response.json(); } catch { throw invalidMetadata(); }
+  if (!isObject(raw) || !('update' in raw)) throw invalidMetadata();
+  if (raw.update !== null && (!isObject(raw.update) || !isObject(raw.update.manifest) || !isObject(raw.update.signature))) throw invalidMetadata();
+  const body = raw as {
     update: { manifest: Manifest; signature: { algorithm: string; keyId: string; value: string } } | null;
   };
   const { update } = body;
@@ -52,6 +63,9 @@ export async function checkUpdate(current: string): Promise<Manifest | null> {
 }
 
 export function assertFeedMatches(release: Manifest, info: UpdateInfo): void {
+  if (!isObject(info) || typeof info.version !== 'string' || !Array.isArray(info.files) ||
+      !info.files.every(file => isObject(file) && typeof file.url === 'string' &&
+        typeof file.sha512 === 'string' && (file.size === undefined || typeof file.size === 'number'))) throw invalidMetadata();
   if (info.version !== release.version) {
     throw new Error('The authenticated release does not match the Electron Updater feed version.');
   }
@@ -66,7 +80,8 @@ export function assertFeedMatches(release: Manifest, info: UpdateInfo): void {
     throw new Error('The Electron Updater feed contains an invalid installer URL.');
   }
   const feed = new URL(UPDATE_FEED_URL);
-  const fileName = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1));
+  let fileName: string;
+  try { fileName = decodeURIComponent(url.pathname.slice(url.pathname.lastIndexOf('/') + 1)); } catch { throw invalidMetadata(); }
   if (url.protocol !== 'https:' || url.origin !== feed.origin ||
       url.username || url.password || url.search || url.hash ||
       !url.pathname.startsWith(feed.pathname) || fileName !== release.filename) {
