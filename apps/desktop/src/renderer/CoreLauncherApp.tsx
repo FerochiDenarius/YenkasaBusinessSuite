@@ -178,7 +178,7 @@ export function CoreLauncherApp() {
         <IndustryLauncherPage
           selectedIndustry={selectedIndustry}
           online={online}
-          onContinue={(industry) => void selectIndustry(industry)}
+          onContinue={selectIndustry}
           onHelp={() =>
             window.alert(
               'Select an industry package, install it, then configure this computer.',
