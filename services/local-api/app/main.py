@@ -747,6 +747,18 @@ class DeviceActivation(Base):
     registration_error: Mapped[str] = mapped_column(Text, default='')
     updated_at: Mapped[str] = mapped_column(String(40), default='')
 
+class SchoolDeviceAccount(Base):
+    __tablename__ = 'school_device_accounts'
+    company_id: Mapped[int] = mapped_column(primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    role: Mapped[str] = mapped_column(String(80))
+    first_login_at: Mapped[str] = mapped_column(String(40))
+    last_activity_at: Mapped[str] = mapped_column(String(40))
+    pending: Mapped[bool] = mapped_column(default=True, index=True)
+    revision: Mapped[str] = mapped_column(String(36))
+
+
 class InstallationIdentity(Base):
     __tablename__ = 'installation_identity'
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -3326,9 +3338,18 @@ def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
         if owner is None or not owner.password_hash or not verify_password(payload.password, owner.password_hash):
             raise HTTPException(401, 'Incorrect owner username/email or password')
         token = secrets.token_urlsafe(32)
-        owner_sessions[token] = owner.id
+        company = session.get(Company, owner.company_id)
+        if company and company.industry_profile == 'SCHOOL_MANAGEMENT':
+            installation_id = get_installation_id(session)
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == owner.company_id,
+                DeviceActivation.installation_id == installation_id,
+            ))
+            if school_device_authorization(device)[0]:
+                record_school_device_account(session, device, f'OWNER:{owner.id}', 'SCHOOL_OWNER')
         session.add(AuditLog(id=str(uuid4()), company_id=owner.company_id, branch_id='', actor_user_id='HQ_OWNER', action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
         session.commit()
+        owner_sessions[token] = owner.id
         return {'token': token, 'ownerId': owner.id, 'companyId': owner.company_id, 'fullName': owner.full_name, 'username': owner.username, 'role': 'OWNER'}
 
 @app.post('/api/owner/auth/recover')
@@ -3719,6 +3740,21 @@ def require_school_activation_actor(
     )
 
 
+def record_school_device_account(session: Session, device: DeviceActivation, actor_id: str, role: str) -> None:
+    from sqlalchemy.dialects.sqlite import insert
+    stamp = now_iso()
+    statement = insert(SchoolDeviceAccount).values(
+        company_id=device.company_id, installation_id=device.installation_id,
+        actor_id=actor_id, role=role, first_login_at=stamp,
+        last_activity_at=stamp, pending=True, revision=str(uuid4()),
+    )
+    session.execute(statement.on_conflict_do_update(
+        index_elements=['company_id', 'installation_id', 'actor_id'],
+        set_={'role': role, 'last_activity_at': stamp, 'pending': True,
+              'revision': statement.excluded.revision},
+    ))
+
+
 def school_account_device_authorization(session: Session, device, actor_id: str) -> tuple[bool, bool, str]:
     # Callers authenticate the local account independently. Installation authorization
     # is shared by all eligible local accounts; audit records are not access grants.
@@ -3762,6 +3798,8 @@ def school_login(payload: SchoolLoginPayload) -> dict:
         device = session.scalar(select(DeviceActivation).where(DeviceActivation.company_id == 1, DeviceActivation.installation_id == installation_id))
         token = secrets.token_urlsafe(32)
         user.last_login = now_iso()
+        if school_device_authorization(device)[0]:
+            record_school_device_account(session, device, user.id, user.role)
         session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id=user.id, action='school_login_success', target_user_id=user.id, created_at=now_iso()))
         session.commit()
         school_user_sessions[token] = user.id
@@ -3974,14 +4012,7 @@ def activate_school_device(payload: SchoolDeviceActivationPayload, request: Requ
         logger.info('School activation: local device decision=%s registered=%s', reason, registered)
         account_registered = False
         if dashboard_allowed:
-            try:
-                account_registered = register_school_account_with_developer_console(info, actor)
-            except Exception as error:
-                logger.warning('School activation: account registration exception type=%s', type(error).__name__)
-                account_registered = False
-        # Remote account reporting is best effort, not an access requirement.
-        logger.info('School activation: account_registered=%s dashboard_allowed=%s', account_registered, dashboard_allowed)
-        if dashboard_allowed:
+            record_school_device_account(session, device, actor.actor_id, actor.role)
             session.add(AuditLog(
                 id=str(uuid4()), company_id=actor.company_id, branch_id='',
                 actor_user_id=actor.actor_id, action='school_device_activation',
@@ -4117,6 +4148,66 @@ def register_school_account_with_developer_console(info, actor: SchoolActivation
     return (result.get('registered') is True
             and result.get('installation_id') == info.installation_id
             and result.get('source_account_id') == actor.actor_id)
+
+def flush_school_device_accounts(limit: int = 20) -> None:
+    # Never hold a database transaction open during a network request.
+    with Session(engine) as session:
+        installation_id = get_installation_id(session)
+        rows = session.scalars(select(SchoolDeviceAccount).join(
+            DeviceActivation, (DeviceActivation.company_id == SchoolDeviceAccount.company_id)
+            & (DeviceActivation.installation_id == SchoolDeviceAccount.installation_id)
+        ).where(
+            SchoolDeviceAccount.pending == True,
+            SchoolDeviceAccount.installation_id == installation_id,
+            DeviceActivation.active == True,
+            DeviceActivation.registration_status == 'REGISTERED',
+        ).order_by(SchoolDeviceAccount.last_activity_at).limit(limit)).all()
+        work = [(row.company_id, row.installation_id, row.actor_id, row.role, row.revision) for row in rows]
+        session.commit()
+    for company_id, installation_id, actor_id, role, revision in work:
+        try:
+            info = detect_device_information(settings.yenkasa_app_version, installation_id)
+            actor = SchoolActivationActor(actor_id=actor_id, company_id=company_id, full_name='', role=role)
+            if not register_school_account_with_developer_console(info, actor):
+                break
+            with Session(engine) as session:
+                session.execute(update(SchoolDeviceAccount).where(
+                    SchoolDeviceAccount.company_id == company_id,
+                    SchoolDeviceAccount.installation_id == installation_id,
+                    SchoolDeviceAccount.actor_id == actor_id,
+                    SchoolDeviceAccount.revision == revision,
+                ).values(pending=False))
+                session.commit()
+        except Exception as error:
+            import logging
+            logging.getLogger('uvicorn.error').warning('Account association sync failed: %s', type(error).__name__)
+            break
+
+
+@app.on_event('startup')
+def start_school_account_sync() -> None:
+    if settings.app_env.lower() == 'testing':
+        return
+    import threading
+    stop = threading.Event()
+    app.state.school_account_sync_stop = stop
+    def run():
+        while not stop.is_set():
+            try:
+                flush_school_device_accounts()
+            except Exception as error:
+                import logging
+                logging.getLogger('uvicorn.error').warning('Account association worker failed: %s', type(error).__name__)
+            stop.wait(30)
+    threading.Thread(target=run, name='school-account-sync', daemon=True).start()
+
+
+@app.on_event('shutdown')
+def stop_school_account_sync() -> None:
+    stop = getattr(app.state, 'school_account_sync_stop', None)
+    if stop is not None:
+        stop.set()
+
 
 def sync_installation_to_developer_console(company: Company, branch: Optional[Branch], info, enrollment_token: str = '') -> bool:
     if os.getenv('PYTEST_CURRENT_TEST'):
