@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, statSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const stages = new Set('startup check_manifest check_feed download locate_installer reconfirm_manifest verify_installer_hashes backend_shutdown installer_handoff backend_recovery restart_health'.split(' '));
 const events = new Set('updater_initialized stage_started no_update update_available check_failed library_download_completed installer_hashes_verified handoff_requested installation_failed backend_recovered backend_recovery_failed restart_confirmed update_successful interrupted'.split(' '));
-const codes = new Set('UNKNOWN NETWORK HTTP_ERROR SIGNATURE_INVALID HASH_MISMATCH DISK_SPACE ACCESS_DENIED BACKEND_FAILURE HANDOFF_FAILURE HEALTH_FAILURE'.split(' '));
+const codes = new Set('UNKNOWN NETWORK HTTP_ERROR SIGNATURE_INVALID HASH_MISMATCH DISK_SPACE ACCESS_DENIED BACKEND_FAILURE HANDOFF_FAILURE HEALTH_FAILURE INVALID_METADATA'.split(' '));
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const version = /^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$/;
 const maxAge = 89 * 86400000;
@@ -29,16 +29,33 @@ function sanitize(row: UpdateReport): UpdateReport | null {
 export function createUpdateReportQueue(directory: string) {
   const file = join(directory, 'remote-events.json');
   const limit = 500;
+  const maxBytes = 1024 * 1024;
+  const archive = file + '.corrupt';
   function read(): UpdateReport[] {
+    let size: number;
+    let contents: string | undefined;
     try {
-      if (statSync(file).size > 1024 * 1024) throw new Error('queue too large');
-      const rows: unknown = JSON.parse(readFileSync(file, 'utf8'));
-      if (!Array.isArray(rows)) throw new Error('invalid queue');
-      return rows.map(sanitize).filter((row): row is UpdateReport => row !== null).slice(-limit);
+      size = statSync(file).size;
+      if (size <= maxBytes) contents = readFileSync(file, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
+
+    let rows: unknown;
+    if (contents !== undefined) {
+      try { rows = JSON.parse(contents); } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+    if (Array.isArray(rows)) {
+      return rows.map(sanitize).filter((row): row is UpdateReport => row !== null).slice(-limit);
+    }
+
+    // Keep the most recent corrupt snapshot and bound disk use even for an oversized file.
+    renameSync(file, archive);
+    if (size > maxBytes) truncateSync(archive, maxBytes);
+    return [];
   }
   function save(rows: UpdateReport[]) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
