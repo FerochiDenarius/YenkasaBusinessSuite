@@ -2021,8 +2021,32 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
         })
         assert login.status_code == 200, login.text
         sessions[username] = {'X-School-User-Session': login.json()['token']}
-        # Installation registration does not authorize a different account.
-        assert login.json()['deviceActivationRequired'] is True
+        # Valid local accounts share the registered installation.
+        assert login.json()['deviceActivationRequired'] is False
+
+    from app.main import SchoolDeviceAccount, flush_school_device_accounts
+    with Session(engine) as session:
+        associations = session.query(SchoolDeviceAccount).all()
+        assert len(associations) == 3
+        assert all(row.pending and row.first_login_at and row.last_activity_at for row in associations)
+        assert session.query(DeviceActivation).one().activated_by_user_id.startswith('OWNER:')
+    assert not account_calls
+    monkeypatch.setattr('app.main.register_school_account_with_developer_console', lambda info, actor: False)
+    flush_school_device_accounts()
+    with Session(engine) as session:
+        assert session.query(SchoolDeviceAccount).filter_by(pending=True).count() == 3
+    monkeypatch.setattr('app.main.register_school_account_with_developer_console',
+                        lambda info, actor: account_calls.append((info.installation_id, actor.actor_id)) or True)
+    flush_school_device_accounts()
+    with Session(engine) as session:
+        assert session.query(SchoolDeviceAccount).filter_by(pending=True).count() == 0
+    repeated = client.post('/api/school/auth/login', json={
+        'username': 'activation.teacher', 'password': 'ActivationPass123',
+    })
+    assert repeated.json()['deviceActivationRequired'] is False
+    with Session(engine) as session:
+        assert session.query(SchoolDeviceAccount).count() == 3
+        assert session.query(SchoolDeviceAccount).filter_by(pending=True).count() == 1
 
     # Each authorized account type can activate a new installation; branch remains optional.
     current_installation['value'] = 'administrator-installation'
