@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
 import { randomUUID } from 'node:crypto';
+import { createUpdateAttemptTracker } from './update-attempt';
 import { createUpdateReportQueue } from './update-report-queue';
 import { join } from 'node:path';
 import { classifyUpdateFailure } from './update-failure';
@@ -30,17 +31,22 @@ export function registerUpdater(options: {
   const diagnosticDirectory = join(app.getPath('userData'), 'logs', 'updates');
   const diagnostics = createUpdateDiagnostics(diagnosticDirectory, current);
   const remoteQueue = supported ? createUpdateReportQueue(diagnosticDirectory) : undefined;
-  let attemptId = randomUUID();
+  const attemptTracker = supported ? createUpdateAttemptTracker(diagnosticDirectory) : undefined;
+  let attemptId: string = randomUUID();
   function report(event: string, errorCode: string | null = null, target = release?.version ?? null) {
     try {
-      remoteQueue?.enqueue({
+      return remoteQueue?.enqueue({
         attempt_id: attemptId, current_version: current, target_version: target,
         stage, event, error_code: errorCode,
       });
     } catch {
       // A diagnostic write failure must not interrupt updating or backend recovery.
       console.warn('[updater] diagnostic queue unavailable');
+      return false;
     }
+  }
+  function track(action: () => void) {
+    try { action(); } catch { console.warn('[updater] attempt marker unavailable'); }
   }
   let stage = 'startup';
   let lastProgress = -10;
@@ -154,6 +160,7 @@ export function registerUpdater(options: {
     const selected = release;
     const displayRelease = { version: selected.version, notes: selected.notes, size: selected.size };
     let backendPreparationStarted = false;
+    track(() => attemptTracker?.save({ id: attemptId, target: selected.version }));
     try {
       publish({ phase: 'downloading', release: displayRelease, percent: 0 });
       lastProgress = -10;
@@ -194,6 +201,7 @@ export function registerUpdater(options: {
       record('handoff_requested');
       report('handoff_requested');
     } catch (error) {
+      track(() => attemptTracker?.clear());
       const failure = classifyUpdateFailure(error, stage);
       record('installation_failed', error);
       report('installation_failed', failure.code);
@@ -223,6 +231,14 @@ export function registerUpdater(options: {
     check: () => check(true),
     async startup() {
       if (!supported) return;
+      track(() => {
+        const pending = attemptTracker?.read();
+        if (!pending) return;
+        attemptId = pending.id;
+        stage = 'restart_health';
+        const event = current === pending.target ? 'restart_confirmed' : 'interrupted';
+        if (report(event, null, pending.target)) attemptTracker?.clear();
+      });
       await check(false);
     },
   };
