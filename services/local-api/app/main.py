@@ -3345,7 +3345,7 @@ def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
                 DeviceActivation.company_id == owner.company_id,
                 DeviceActivation.installation_id == installation_id,
             ))
-            if school_device_authorization(device)[0]:
+            if school_account_device_authorization(session, device, f'OWNER:{owner.id}')[0]:
                 record_school_device_account(session, device, f'OWNER:{owner.id}', 'SCHOOL_OWNER')
         session.add(AuditLog(id=str(uuid4()), company_id=owner.company_id, branch_id='', actor_user_id='HQ_OWNER', action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
         session.commit()
@@ -3756,9 +3756,14 @@ def record_school_device_account(session: Session, device: DeviceActivation, act
 
 
 def school_account_device_authorization(session: Session, device, actor_id: str) -> tuple[bool, bool, str]:
-    # Callers authenticate the local account independently. Installation authorization
-    # is shared by all eligible local accounts; audit records are not access grants.
-    return school_device_authorization(device)
+    allowed, revoked, reason = school_device_authorization(device)
+    if not allowed:
+        return allowed, revoked, reason
+    # A local confirmation is required once; remote reporting is not an access grant.
+    association = session.get(SchoolDeviceAccount, (device.company_id, device.installation_id, actor_id))
+    if association is None:
+        return False, False, 'ACCOUNT_CONFIRMATION_REQUIRED'
+    return True, False, 'AUTHORIZED'
 
 def school_device_authorization(device: DeviceActivation | None) -> tuple[bool, bool, str]:
     if device is None:
@@ -3798,7 +3803,7 @@ def school_login(payload: SchoolLoginPayload) -> dict:
         device = session.scalar(select(DeviceActivation).where(DeviceActivation.company_id == 1, DeviceActivation.installation_id == installation_id))
         token = secrets.token_urlsafe(32)
         user.last_login = now_iso()
-        if school_device_authorization(device)[0]:
+        if school_account_device_authorization(session, device, user.id)[0]:
             record_school_device_account(session, device, user.id, user.role)
         session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id=user.id, action='school_login_success', target_user_id=user.id, created_at=now_iso()))
         session.commit()
