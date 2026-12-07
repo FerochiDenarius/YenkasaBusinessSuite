@@ -93,6 +93,8 @@ export function SchoolFeeStructureSettings() {
     } catch(e) { setError(e instanceof Error ? e.message : 'Unable to copy fees.'); }
     finally { setBusy(false); }
   }
+  const classTitle = className.replace(/^J\s*([123])$/i, "JHS $1").toUpperCase();
+  const totalPesewas = items.reduce((sum, item) => sum + item.amountPesewas, 0);
   const validScope = ready && !!year && !!term && !!selectedClass;
   const filteredRows = rows.filter(r => r.active !== false && r.data.className === className);
   return <section className="school-settings-card fee-config">
@@ -100,7 +102,12 @@ export function SchoolFeeStructureSettings() {
       .fee-config .fee-tabs,.fee-config .fee-actions {display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
       .fee-config .fee-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:16px 0;border-block:1px solid #dce1ea}
       .fee-config .fee-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 12px}
-      .fee-config .fee-heading h3 {margin:0}
+      .fee-config .fee-heading {display:grid;grid-template-columns:1fr auto 1fr}
+      .fee-config .fee-heading > div {grid-column:2;text-align:center}
+      .fee-config .fee-heading > button {grid-column:3;justify-self:end}
+      .fee-config .fee-heading h3 {margin:0;font-size:22px;font-weight:800}
+      .fee-config .fee-total td {font-weight:800;background:rgba(15,118,110,.08);font-size:16px}
+      @media(max-width:700px){.fee-config .fee-heading{display:flex;flex-direction:column}}
       .fee-config .fee-table {width:100%;border-collapse:collapse;text-align:left}
       .fee-config .fee-table th,.fee-config .fee-table td {padding:14px 10px;border-bottom:1px solid #dce1ea}
       .fee-config button {cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;background:transparent;color:inherit;font:inherit}
@@ -121,11 +128,11 @@ export function SchoolFeeStructureSettings() {
       <label className="school-settings-field">Select class<select value={className} onChange={e=>{setClassName(e.target.value);setEditing(false);setCopyClass('');}}><option value="">Select class</option>{classes.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></label>
     </div>
     {!validScope ? <p>Select an academic year, term and class to manage fees.</p> : <>
-      <div className="fee-heading"><div><h3>{className} — {tab==='assignments'?'Student Assignments':tab==='templates'?'Fee Templates':'Payment Types'}</h3><p>{periods?.academicYears.find(y=>y.id===year)?.name} · {periods?.academicYears.find(y=>y.id===year)?.periods.find(t=>t.id===term)?.name}</p></div>{tab!=='assignments' && <button className="fee-primary" type="button" onClick={()=>{setName(paymentTypes[0]);setCustom('');setAmount('');setFrequency('TERM');setEditing(true);}}>+ Add Payment Type</button>}</div>
+      <div className="fee-heading"><div><h3>{classTitle} {tab==='assignments'?'STUDENT ASSIGNMENTS':'SCHOOL FEES'}</h3><p>{periods?.academicYears.find(y=>y.id===year)?.name} · {periods?.academicYears.find(y=>y.id===year)?.periods.find(t=>t.id===term)?.name}</p></div>{tab!=='assignments' && <button className="fee-primary" type="button" onClick={()=>{setName(paymentTypes[0]);setCustom('');setAmount('');setFrequency('TERM');setEditing(true);}}>+ Add Payment Type</button>}</div>
       {tab!=='assignments' && <>
         <div className="fee-scroll"><table className="fee-table"><thead><tr><th>Payment type</th><th>Amount (GH₵)</th><th>Frequency</th><th>Status</th><th>Actions</th></tr></thead><tbody>
         {items.map(item=><tr key={item.description}><td><strong>{item.description}</strong></td><td>{(item.amountPesewas/100).toFixed(2)}</td><td>{({TERM:'Termly',ADMISSION_ONCE:'Once on admission',MANUAL:'Manual'} as Record<string,string>)[item.frequency] || item.frequency}</td><td className="fee-active">Active</td><td><button type="button" onClick={()=>{setName(paymentTypes.includes(item.description)?item.description:'Custom');setCustom(item.description);setAmount((item.amountPesewas/100).toFixed(2));setFrequency(item.frequency);setEditing(true);}}>Edit</button></td></tr>)}
-        {!items.length && <tr><td colSpan={5}>No payment types configured for this class and period.</td></tr>}</tbody></table></div>
+        {!items.length && <tr><td colSpan={5}>No payment types configured for this class and period.</td></tr>}</tbody><tfoot><tr className="fee-total"><td>Total configured fees</td><td colSpan={4}>GH₵{(totalPesewas/100).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr></tfoot></table></div>
         {editing && <form className="fee-editor" onSubmit={e=>{e.preventDefault();void saveTemplate();}}>
           <h3>Configure payment type</h3>
           <label className="school-settings-field">Payment type<select value={name} onChange={e=>setName(e.target.value)}>{[...paymentTypes,'Custom'].map(t=><option key={t}>{t}</option>)}</select></label>
