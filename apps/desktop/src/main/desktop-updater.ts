@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
+import { randomUUID } from 'node:crypto';
+import { createUpdateReportQueue } from './update-report-queue';
 import { join } from 'node:path';
 import { classifyUpdateFailure } from './update-failure';
 import { createUpdateDiagnostics } from './update-diagnostics';
@@ -25,12 +27,27 @@ export function registerUpdater(options: {
   let release: Awaited<ReturnType<typeof checkUpdate>> = null;
   let feedInfo: import('electron-updater').UpdateInfo | undefined;
 
-  const diagnostics = createUpdateDiagnostics(join(app.getPath('userData'), 'logs', 'updates'), current);
+  const diagnosticDirectory = join(app.getPath('userData'), 'logs', 'updates');
+  const diagnostics = createUpdateDiagnostics(diagnosticDirectory, current);
+  const remoteQueue = supported ? createUpdateReportQueue(diagnosticDirectory) : undefined;
+  let attemptId = randomUUID();
+  function report(event: string, errorCode: string | null = null, target = release?.version ?? null) {
+    try {
+      remoteQueue?.enqueue({
+        attempt_id: attemptId, current_version: current, target_version: target,
+        stage, event, error_code: errorCode,
+      });
+    } catch {
+      // A diagnostic write failure must not interrupt updating or backend recovery.
+      console.warn('[updater] diagnostic queue unavailable');
+    }
+  }
   let stage = 'startup';
   let lastProgress = -10;
   const record = (event: string, error?: unknown) => diagnostics.record(event, stage, release?.version, error);
-  const advance = (next: string) => { stage = next; record('stage_started'); };
+  const advance = (next: string) => { stage = next; record('stage_started'); report('stage_started'); };
   record('updater_initialized');
+  report('updater_initialized');
   autoUpdater.logger = {
     info: (message: unknown) => record('library_info', message),
     warn: (message: unknown) => record('library_warning', message),
@@ -71,6 +88,7 @@ export function registerUpdater(options: {
   });
   autoUpdater.on('update-downloaded', () => {
     record('library_download_completed');
+    report('library_download_completed');
     if (release) publish({ phase: 'verifying', release });
   });
   autoUpdater.on('error', error => {
@@ -86,6 +104,7 @@ export function registerUpdater(options: {
     release = null;
     feedInfo = undefined;
     diagnostics.begin();
+    attemptId = randomUUID();
     advance('check_manifest');
     publish({ phase: 'checking' });
     try {
@@ -93,6 +112,7 @@ export function registerUpdater(options: {
       const authenticated = await checkUpdate(current);
       if (!authenticated) {
         record('no_update');
+        report('no_update');
         publish({ phase: 'current' });
         return;
       }
@@ -105,12 +125,14 @@ export function registerUpdater(options: {
       release = authenticated;
       feedInfo = result.updateInfo;
       record('update_available');
+      report('update_available');
       const displayRelease = { version: authenticated.version, notes: authenticated.notes, size: authenticated.size };
       publish({ phase: 'available', release: displayRelease });
       if (!manual) await show();
     } catch (error) {
       const failure = classifyUpdateFailure(error, stage);
       record('check_failed', error);
+      report('check_failed', failure.code);
       record('failure_code', failure.code);
       console.error('[updater] update check failed', error);
       publish({ phase: 'error', message: failure.message });
@@ -150,6 +172,7 @@ export function registerUpdater(options: {
       advance('verify_installer_hashes');
       await verifyDownloadedInstaller(installer, confirmed);
       record('installer_hashes_verified');
+      report('installer_hashes_verified');
       publish({ phase: 'installing', release: displayRelease });
       backendPreparationStarted = true;
       advance('backend_shutdown');
@@ -169,9 +192,11 @@ export function registerUpdater(options: {
       }
       if (handoffError) throw handoffError;
       record('handoff_requested');
+      report('handoff_requested');
     } catch (error) {
       const failure = classifyUpdateFailure(error, stage);
       record('installation_failed', error);
+      report('installation_failed', failure.code);
       record('failure_code', failure.code);
       quitting = false;
       console.error('[updater] installation failed', error);
@@ -181,9 +206,11 @@ export function registerUpdater(options: {
           advance('backend_recovery');
           await options.recover();
           record('backend_recovered');
+          report('backend_recovered');
         } catch (recoveryError) {
           recoveryFailed = true;
           record('backend_recovery_failed', recoveryError);
+          report('backend_recovery_failed', 'BACKEND_FAILURE');
           record('failure_code', 'BACKEND_FAILURE');
           console.error('[updater] backend recovery failed', recoveryError);
         }
