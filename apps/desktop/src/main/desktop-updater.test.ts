@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Function>(),
   record: vi.fn(),
   enqueue: vi.fn(),
+  pending: vi.fn(),
+  saveAttempt: vi.fn(),
+  clearAttempt: vi.fn(),
   check: vi.fn(),
   verify: vi.fn(),
   match: vi.fn(),
@@ -26,6 +29,9 @@ vi.mock('electron-updater', () => ({ default: { get autoUpdater() { return mocks
 vi.mock('./update-client', () => ({
   checkUpdate: mocks.check, assertFeedMatches: mocks.match, verifyDownloadedInstaller: mocks.verify,
 }));
+vi.mock('./update-attempt', () => ({ createUpdateAttemptTracker: () => ({
+  read: mocks.pending, save: mocks.saveAttempt, clear: mocks.clearAttempt,
+}) }));
 vi.mock('./update-report-queue', () => ({ createUpdateReportQueue: () => ({ enqueue: mocks.enqueue }) }));
 vi.mock('./update-diagnostics', () => ({
   createUpdateDiagnostics: () => ({ record: mocks.record, begin: vi.fn() }),
@@ -36,6 +42,8 @@ describe('desktop updater installer handoff', () => {
     vi.resetModules();
     vi.clearAllMocks();
     mocks.handlers.clear();
+    mocks.pending.mockReturnValue(null);
+    mocks.enqueue.mockReturnValue(true);
     vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' }, arch: { value: 'x64' } }));
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -72,7 +80,7 @@ describe('desktop updater installer handoff', () => {
     await registered.check();
     const event = { sender, senderFrame: mocks.frame };
     await mocks.handlers.get('updates:install')!(event);
-    return { updater, recover, beforeInstall, event };
+    return { updater, recover, beforeInstall, event, registered };
   }
 
   it.each(['refused', 'throws'] as const)('recovers exactly once when handoff is %s', async mode => {
@@ -127,5 +135,22 @@ describe('desktop updater installer handoff', () => {
       current_version: '0.1.10', target_version: '0.1.11',
     }));
     expect(events).not.toContainEqual(expect.objectContaining({ event: 'update_successful' }));
+    expect(mocks.saveAttempt).toHaveBeenCalledWith({ id: available.attempt_id, target: '0.1.11' });
+    expect(mocks.clearAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['0.1.11', 'interrupted'], ['0.1.10', 'restart_confirmed'],
+  ])('reconciles pending target %s on the next startup', async (target, outcome) => {
+    const { registered } = await setup('success');
+    const id = '0686d3db-dc90-422c-84ad-5557487d5dda';
+    mocks.pending.mockReturnValue({ id, target });
+    mocks.check.mockResolvedValue(null);
+    await registered.startup();
+    expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      attempt_id: id, target_version: target, stage: 'restart_health', event: outcome,
+    }));
+    expect(mocks.clearAttempt).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueue).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'update_successful' }));
   });
 });
