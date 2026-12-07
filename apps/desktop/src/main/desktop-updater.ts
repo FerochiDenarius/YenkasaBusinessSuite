@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
 import { join } from 'node:path';
+import { classifyUpdateFailure } from './update-failure';
 import { createUpdateDiagnostics } from './update-diagnostics';
 import type { UpdateState } from '../update-types';
 import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
@@ -107,9 +108,11 @@ export function registerUpdater(options: {
       publish({ phase: 'available', release: displayRelease });
       if (!manual) await show();
     } catch (error) {
+      const failure = classifyUpdateFailure(error, stage);
       record('check_failed', error);
+      record('failure_code', failure.code);
       console.error('[updater] update check failed', error);
-      publish({ phase: 'error', message: 'The update check could not be completed. Business Suite remains available.' });
+      publish({ phase: 'error', message: failure.message });
     } finally {
       busy = false;
     }
@@ -166,7 +169,9 @@ export function registerUpdater(options: {
       if (handoffError) throw handoffError;
       record('handoff_requested');
     } catch (error) {
+      const failure = classifyUpdateFailure(error, stage);
       record('installation_failed', error);
+      record('failure_code', failure.code);
       quitting = false;
       console.error('[updater] installation failed', error);
       if (backendPreparationStarted) {
@@ -179,7 +184,7 @@ export function registerUpdater(options: {
           console.error('[updater] backend recovery failed', recoveryError);
         }
       }
-      publish({ phase: 'error', release: displayRelease, message: 'Installation failed. Business Suite remains available; check again to retry.' });
+      publish({ phase: 'error', release: displayRelease, message: failure.message });
       busy = false;
     }
   });
