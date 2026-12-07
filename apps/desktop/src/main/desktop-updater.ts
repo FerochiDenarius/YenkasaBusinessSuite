@@ -152,7 +152,18 @@ export function registerUpdater(options: {
       await options.beforeInstall();
       quitting = true;
       advance('installer_handoff');
-      autoUpdater.quitAndInstall(false, true);
+      let handoffError: Error | undefined;
+      const captureHandoffError = (error: Error) => {
+        handoffError = error;
+      };
+
+      autoUpdater.once('error', captureHandoffError);
+      try {
+        autoUpdater.quitAndInstall(false, true);
+      } finally {
+        autoUpdater.removeListener('error', captureHandoffError);
+      }
+      if (handoffError) throw handoffError;
       record('handoff_requested');
     } catch (error) {
       record('installation_failed', error);
