@@ -73,11 +73,24 @@ describe('persistent update report queue', () => {
     expect(queue.peek()).toEqual([]);
   });
 
-  it('does not silently overwrite a corrupted queue', () => {
+  it('archives a corrupted queue and accepts new events', () => {
     const file = join(directory, 'remote-events.json');
     writeFileSync(file, '{broken');
     const queue = createUpdateReportQueue(directory);
-    expect(() => queue.enqueue(event)).toThrow();
-    expect(readFileSync(file, 'utf8')).toBe('{broken');
+    expect(queue.enqueue({ ...event, error_code: 'INVALID_METADATA' })).toBe(true);
+    expect(readFileSync(file + '.corrupt', 'utf8')).toBe('{broken');
+    expect(createUpdateReportQueue(directory).peek()).toMatchObject([{ error_code: 'INVALID_METADATA' }]);
+  });
+  it('keeps only the newest 500 events', () => {
+    const file = join(directory, 'remote-events.json');
+    const queue = createUpdateReportQueue(directory);
+    queue.enqueue(event);
+    const oldest = queue.peek()[0];
+    const full = [oldest, ...Array.from({ length: 499 }, () => ({ ...oldest, event_id: randomUUID() }))];
+    writeFileSync(file, JSON.stringify(full));
+    queue.enqueue(event);
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved).toHaveLength(500);
+    expect(saved[0]).toEqual(full[1]);
   });
 });
