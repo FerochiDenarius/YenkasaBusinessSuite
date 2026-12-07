@@ -927,6 +927,7 @@ export type SchoolFeeStatement = {
     totalPaidPesewas: number;
     outstandingPesewas: number;
     fees: SchoolFeeItem[];
+    arrears?: Array<{ academicYearId: string; academicYear: string; termId: string; term: string; outstandingPesewas: number }>;
 };
 
 export type SchoolFeeStudent = {
@@ -934,6 +935,7 @@ export type SchoolFeeStudent = {
     studentNumber: string;
     fullName: string;
     className: string;
+    stream?: string;
     status: string;
     photoRef: string;
     photoDataUrl: string;
@@ -970,6 +972,7 @@ export type SchoolPayment = {
       studentName: string;
       studentNumber: string;
       className: string;
+      stream?: string;
       academicYear: string;
       term: string;
       schoolName: string;
@@ -1049,7 +1052,7 @@ export const schoolFeesApi = {
     },
     assignmentTargets: (session?: SchoolActivationSession) =>
       request<{
-        students: Array<Pick<SchoolFeeStudent, 'id' | 'studentNumber' | 'fullName' | 'className'>>;
+        students: Array<Pick<SchoolFeeStudent, 'id' | 'studentNumber' | 'fullName' | 'className' | 'stream'>>;
         classes: Array<{ name: string; studentCount: number }>;
       }>('/api/school/fees/assignment-targets', {
         headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),

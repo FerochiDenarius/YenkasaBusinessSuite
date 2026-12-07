@@ -63,6 +63,7 @@ function studentFromPayment(payment: SchoolPayment): SchoolFeeStudent {
     studentNumber: payment.studentNumber,
     fullName: payment.studentName,
     className: payment.snapshot.className,
+    stream: payment.snapshot.stream,
     status: 'ACTIVE',
     photoRef: payment.snapshot.schoolLogoRef,
     photoDataUrl: '',
@@ -369,10 +370,12 @@ export function SchoolFeesPage() {
   useEffect(() => {
     if (!selectedStudent || !academicYearId || !termId) {
       setStatement(null);
+      setLoadingStatement(false);
       return undefined;
     }
     let active = true;
     setLoadingStatement(true);
+    setPageError('');
     schoolFeesApi
       .statement(selectedStudent.id, academicYearId, termId, session)
       .then((result) => {
@@ -571,7 +574,7 @@ export function SchoolFeesPage() {
   }
 
   async function recordPayment() {
-    if (submissionLock.current || !canCreatePayment) return;
+    if (submissionLock.current || loadingStatement || !canCreatePayment) return;
     const parsedAmount = parsePesewas(amount);
     if (
       !selectedStudent ||
@@ -891,7 +894,7 @@ export function SchoolFeesPage() {
             <span>Academic Year</span>
             <select
               value={academicYearId}
-              disabled={loadingPeriods}
+              disabled={loadingPeriods || submitting || Boolean(pendingPayment)}
               onChange={(event) => setAcademicYear(event.target.value)}
             >
               <option value="">Select academic year</option>
@@ -907,7 +910,7 @@ export function SchoolFeesPage() {
             <span>Term / Period</span>
             <select
               value={termId}
-              disabled={!academicYear || loadingPeriods}
+              disabled={!academicYear || loadingPeriods || submitting || Boolean(pendingPayment)}
               onChange={(event) => {
                 setTermId(event.target.value);
                 setSelectedFees([]);
@@ -951,7 +954,7 @@ export function SchoolFeesPage() {
                     key={student.id}
                     type="button"
                     role="option"
-                    disabled={submitting || Boolean(pendingPayment)}
+                    disabled={loadingStatement || submitting || Boolean(pendingPayment)}
                     onClick={() => selectStudent(student)}
                   >
                     <strong>{displayName(student)}</strong>
@@ -984,25 +987,32 @@ export function SchoolFeesPage() {
                 </div>
                 <div>
                   <small>Class</small>
-                  <strong>{selectedStudent.className || 'Not assigned'}</strong>
+                  <strong>{[selectedStudent.className, selectedStudent.stream].filter(Boolean).join(' / ') || 'Not assigned'}</strong>
                 </div>
                 <div>
                   <small>Academic Year</small>
                   <strong>{academicYear?.name || 'Not selected'}</strong>
                 </div>
                 <div>
-                  <small>Current Term</small>
+                  <small>Selected Term</small>
                   <strong>{term?.name || 'Not selected'}</strong>
                 </div>
                 <div>
                   <small>Status</small>
-                  <strong className="sc-active">{selectedStudent.status}</strong>
+                  <strong className="sc-active">
+                    {loadingStatement ? 'Loading fees' : !statement ? 'Statement unavailable' :
+                      !statement.fees.length ? 'No fees assigned' : !statement.outstandingPesewas ? 'Fully paid' :
+                      statement.totalPaidPesewas ? 'Partially paid' : 'Unpaid'}
+                  </strong>
                 </div>
               </div>
             )}
           </section>
 
-          <div className="sc-summary">
+          {loadingStatement && (
+            <p role="status"><progress aria-hidden="true" /> Loading student fees and previous term balances…</p>
+          )}
+          <div className="sc-summary" aria-busy={loadingStatement}>
             <div className="sc-card">
               <small>Total Billed</small>
               <h2>{money(statement?.totalBilledPesewas ?? 0)}</h2>
@@ -1020,6 +1030,30 @@ export function SchoolFeesPage() {
               </h2>
             </div>
           </div>
+
+          {!!statement?.arrears?.length && (
+            <section className="sc-card">
+              <h2>Previous Term Arrears</h2>
+              <ul>
+                {statement.arrears.map((period) => (
+                  <li key={period.termId}>
+                    {period.academicYear} · {period.term} · {money(period.outstandingPesewas)}{' '}
+                    <button type="button" className="sc-clear"
+                      disabled={loadingStatement || submitting || Boolean(pendingPayment)}
+                      onClick={() => {
+                        setAcademicYear(period.academicYearId);
+                        setTermId(period.termId);
+                        setAmount('');
+                        setReference('');
+                        setNotes('');
+                      }}>
+                      Open term
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <div className="sc-payment-grid">
             <section className="sc-card">
@@ -1241,6 +1275,7 @@ export function SchoolFeesPage() {
                   className="sc-submit"
                   disabled={
                     submitting ||
+                    loadingStatement ||
                     !canCreatePayment ||
                     !selectedStudent ||
                     !selectedFees.length ||
