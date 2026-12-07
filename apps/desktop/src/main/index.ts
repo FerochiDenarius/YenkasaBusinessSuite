@@ -674,12 +674,14 @@ app.whenReady().then(async () => {
       return window.loadFile(join(__dirname, '../renderer/index.html'), { query: { coreUpdate: '1' } });
     },
     beforeInstall: async () => {
-      if (switchingWorkspace || savingCloudConfig || shuttingDown) throw new Error('Wait for the workspace backend to finish.');
+      if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('Wait for the workspace backend to finish.');
       updaterInstalling = true;
       await stopLocalApi();
       backendStoppedForQuit = true;
     },
+    ownsBackend: () => updaterInstalling,
     recover: async () => {
+      if (!updaterInstalling) return;
       try { await restartLocalApi(); } finally {
         backendStoppedForQuit = false;
         updaterInstalling = false;
