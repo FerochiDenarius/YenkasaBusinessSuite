@@ -38,3 +38,9 @@ describe('update failure classification', () => {
     expect(classifyUpdateFailure(null, 'download').code).toBe('UNKNOWN');
   });
 });
+
+it('classifies a fetch connection error using its nested cause', () => {
+  const cause = Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' });
+  const error = new TypeError('fetch failed', { cause });
+  expect(classifyUpdateFailure(error, 'check_manifest')).toMatchObject({ code: 'NETWORK' });
+});
