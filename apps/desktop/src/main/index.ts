@@ -351,6 +351,7 @@ async function startLocalApi(reusePort = false): Promise<void> {
       YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
+      YENKASA_APP_VERSION: app.getVersion(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()!) : join(suiteDataPath, 'launcher'), 'data'),
     },
     stdio: [isPackaged ? 'pipe' : 'ignore', 'pipe', 'pipe'],
