@@ -13,6 +13,7 @@ export function registerUpdater(options: {
   loadScreen: (window: BrowserWindow) => Promise<void>;
   beforeInstall: () => Promise<void>;
   recover: () => Promise<void>;
+  ownsBackend: () => boolean;
   parent: () => BrowserWindow | undefined;
 }) {
   const current = app.getVersion();
@@ -174,17 +175,20 @@ export function registerUpdater(options: {
       record('failure_code', failure.code);
       quitting = false;
       console.error('[updater] installation failed', error);
-      if (backendPreparationStarted) {
+      let recoveryFailed = false;
+      if (backendPreparationStarted && options.ownsBackend()) {
         try {
           advance('backend_recovery');
           await options.recover();
           record('backend_recovered');
         } catch (recoveryError) {
+          recoveryFailed = true;
           record('backend_recovery_failed', recoveryError);
+          record('failure_code', 'BACKEND_FAILURE');
           console.error('[updater] backend recovery failed', recoveryError);
         }
       }
-      publish({ phase: 'error', release: displayRelease, message: failure.message });
+      publish({ phase: 'error', release: displayRelease, message: recoveryFailed ? 'The update failed and the local service could not restart. Reopen Business Suite.' : failure.message });
       busy = false;
     }
   });
