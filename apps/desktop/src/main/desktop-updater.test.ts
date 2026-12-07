@@ -38,7 +38,7 @@ describe('desktop updater installer handoff', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-  async function setup(mode: 'refused' | 'success' | 'throws') {
+  async function setup(mode: 'refused' | 'success' | 'throws' | 'busy' | 'shutdown-failed' | 'recovery-failed') {
     const release = { version: '0.1.11', notes: '', size: 100 };
     mocks.check.mockResolvedValue(release);
     mocks.verify.mockResolvedValue(undefined);
@@ -46,18 +46,26 @@ describe('desktop updater installer handoff', () => {
       checkForUpdates: vi.fn().mockResolvedValue({ isUpdateAvailable: true, updateInfo: release }),
       downloadUpdate: vi.fn().mockResolvedValue(['installer.exe']),
       quitAndInstall: vi.fn(() => {
-        if (mode === 'refused') updater.emit('error', new Error('handoff refused'));
+        if (mode === 'refused' || mode === 'recovery-failed') updater.emit('error', new Error('handoff refused'));
         if (mode === 'throws') throw new Error('handoff threw');
       }),
     });
     mocks.updater.current = updater;
     const { registerUpdater } = await import('./desktop-updater');
     let sender: any;
-    const recover = vi.fn().mockResolvedValue(undefined);
-    const beforeInstall = vi.fn().mockResolvedValue(undefined);
+    let owned = false;
+    const recover = vi.fn(async () => {
+      owned = false;
+      if (mode === 'recovery-failed') throw new Error('restart failed');
+    });
+    const beforeInstall = vi.fn(async () => {
+      if (mode === 'busy') throw new Error('backend busy');
+      owned = true;
+      if (mode === 'shutdown-failed') throw new Error('shutdown failed');
+    });
     const registered = registerUpdater({
       loadScreen: async window => { sender = window.webContents; },
-      beforeInstall, recover, parent: () => undefined,
+      beforeInstall, recover, ownsBackend: () => owned, parent: () => undefined,
     });
     await registered.check();
     const event = { sender, senderFrame: mocks.frame };
@@ -75,6 +83,28 @@ describe('desktop updater installer handoff', () => {
     expect(mocks.handlers.get('updates:state')!(event).phase).toBe('error');
     await mocks.handlers.get('updates:retry')!(event);
     expect(mocks.handlers.get('updates:state')!(event).phase).toBe('available');
+  });
+
+  it('does not recover a backend owned by another operation', async () => {
+    const { updater, recover, event } = await setup('busy');
+    expect(recover).not.toHaveBeenCalled();
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(mocks.handlers.get('updates:state')!(event).phase).toBe('error');
+    await mocks.handlers.get('updates:retry')!(event);
+    expect(mocks.handlers.get('updates:state')!(event).phase).toBe('available');
+  });
+
+  it('recovers after shutdown fails once ownership is acquired', async () => {
+    const { updater, recover } = await setup('shutdown-failed');
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it('reports failed backend recovery accurately', async () => {
+    const { recover, event } = await setup('recovery-failed');
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(mocks.handlers.get('updates:state')!(event).message).toContain('local service could not restart');
+    expect(mocks.record.mock.calls.some(c => c[0] === 'backend_recovery_failed')).toBe(true);
   });
 
   it('preserves successful handoff without recovery', async () => {
