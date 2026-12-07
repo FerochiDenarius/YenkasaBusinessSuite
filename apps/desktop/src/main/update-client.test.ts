@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
+import { UPDATE_FEED_URL, assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
 import { canonicalJson } from './update-protocol.mjs';
 
 const keys = vi.hoisted(() => ({ pair: undefined as ReturnType<typeof generateKeyPairSync> | undefined }));
@@ -89,5 +89,29 @@ describe('core Windows staging updater', () => {
     await expect(verifyDownloadedInstaller(path, manifest)).resolves.toBeUndefined();
     await writeFile(path, 'X' + bytes.slice(1));
     await expect(verifyDownloadedInstaller(path, manifest)).rejects.toThrow('authenticated release hashes');
+  });
+
+  it.each(['{', 'null', '{}', '{"update":[]}', '{"update":{"manifest":{}}}'])(
+    'classifies malformed manifest responses (%s) as invalid metadata', async body => {
+      fetchMock.mockResolvedValueOnce(new Response(body));
+      await expect(checkUpdate('0.1.2')).rejects.toMatchObject({ code: 'INVALID_METADATA' });
+    },
+  );
+
+  it('accepts a null update and an authentic signed release', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ update: null }));
+    await expect(checkUpdate('0.1.2')).resolves.toBeNull();
+    fetchMock.mockResolvedValueOnce(Response.json({ update: signedRelease() }));
+    await expect(checkUpdate('0.1.2')).resolves.toEqual(manifest);
+  });
+
+  it('rejects malformed feed structures while accepting a fully qualified installer URL', () => {
+    for (const files of [null, [null], [{ url: 42 }], [{ ...feedInfo.files[0], size: '17' }]]) {
+      expect(() => assertFeedMatches(manifest, { ...feedInfo, files } as unknown as typeof feedInfo))
+        .toThrow(expect.objectContaining({ code: 'INVALID_METADATA' }));
+    }
+    expect(() => assertFeedMatches(manifest, {
+      ...feedInfo, files: [{ ...feedInfo.files[0], url: new URL(manifest.filename, UPDATE_FEED_URL).href }],
+    })).not.toThrow();
   });
 });
