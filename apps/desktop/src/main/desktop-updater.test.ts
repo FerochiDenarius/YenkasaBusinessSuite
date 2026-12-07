@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Function>(),
   record: vi.fn(),
+  enqueue: vi.fn(),
   check: vi.fn(),
   verify: vi.fn(),
   match: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('electron-updater', () => ({ default: { get autoUpdater() { return mocks
 vi.mock('./update-client', () => ({
   checkUpdate: mocks.check, assertFeedMatches: mocks.match, verifyDownloadedInstaller: mocks.verify,
 }));
+vi.mock('./update-report-queue', () => ({ createUpdateReportQueue: () => ({ enqueue: mocks.enqueue }) }));
 vi.mock('./update-diagnostics', () => ({
   createUpdateDiagnostics: () => ({ record: mocks.record, begin: vi.fn() }),
 }));
@@ -105,6 +107,9 @@ describe('desktop updater installer handoff', () => {
     expect(recover).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.get('updates:state')!(event).message).toContain('local service could not restart');
     expect(mocks.record.mock.calls.some(c => c[0] === 'backend_recovery_failed')).toBe(true);
+    expect(mocks.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'backend_recovery_failed', error_code: 'BACKEND_FAILURE', stage: 'backend_recovery',
+    }));
   });
 
   it('preserves successful handoff without recovery', async () => {
@@ -114,5 +119,13 @@ describe('desktop updater installer handoff', () => {
     expect(updater.listenerCount('error')).toBe(1);
     expect(mocks.record.mock.calls.some(c => c[0] === 'handoff_requested')).toBe(true);
     expect(mocks.handlers.get('updates:state')!(event).phase).toBe('installing');
+    const events = mocks.enqueue.mock.calls.map(([row]) => row);
+    const available = events.find(row => row.event === 'update_available');
+    expect(available).toBeDefined();
+    expect(events).toContainEqual(expect.objectContaining({
+      event: 'handoff_requested', attempt_id: available.attempt_id,
+      current_version: '0.1.10', target_version: '0.1.11',
+    }));
+    expect(events).not.toContainEqual(expect.objectContaining({ event: 'update_successful' }));
   });
 });
