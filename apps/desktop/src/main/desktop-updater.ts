@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
 import { join } from 'node:path';
+import { createUpdateDiagnostics } from './update-diagnostics';
 import type { UpdateState } from '../update-types';
 import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
 
@@ -22,6 +23,18 @@ export function registerUpdater(options: {
   let release: Awaited<ReturnType<typeof checkUpdate>> = null;
   let feedInfo: import('electron-updater').UpdateInfo | undefined;
 
+  const diagnostics = createUpdateDiagnostics(join(app.getPath('userData'), 'logs', 'updates'), current);
+  let stage = 'startup';
+  let lastProgress = -10;
+  const record = (event: string, error?: unknown) => diagnostics.record(event, stage, release?.version, error);
+  const advance = (next: string) => { stage = next; record('stage_started'); };
+  record('updater_initialized');
+  autoUpdater.logger = {
+    info: (message: unknown) => record('library_info', message),
+    warn: (message: unknown) => record('library_warning', message),
+    error: (message: unknown) => record('library_error', message),
+    debug: () => {},
+  };
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.channel = 'beta';
@@ -48,12 +61,18 @@ export function registerUpdater(options: {
 
   autoUpdater.on('checking-for-update', () => publish({ phase: 'checking' }));
   autoUpdater.on('download-progress', progress => {
+    if (progress.percent >= lastProgress + 10 || progress.percent === 100) {
+      lastProgress = progress.percent;
+      record('download_progress', String(Math.floor(progress.percent)) + '%');
+    }
     if (release) publish({ phase: 'downloading', release, percent: progress.percent });
   });
   autoUpdater.on('update-downloaded', () => {
+    record('library_download_completed');
     if (release) publish({ phase: 'verifying', release });
   });
   autoUpdater.on('error', error => {
+    record('library_error_event', error);
     console.error('[updater] Electron Updater error', error);
     publish({ phase: 'error', message: 'The update could not be completed. Business Suite remains available.' });
   });
@@ -64,14 +83,18 @@ export function registerUpdater(options: {
     busy = true;
     release = null;
     feedInfo = undefined;
+    diagnostics.begin();
+    advance('check_manifest');
     publish({ phase: 'checking' });
     try {
       if (manual) await show();
       const authenticated = await checkUpdate(current);
       if (!authenticated) {
+        record('no_update');
         publish({ phase: 'current' });
         return;
       }
+      advance('check_feed');
       const result = await autoUpdater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
         throw new Error('The authenticated release is absent from the Electron Updater feed.');
@@ -79,10 +102,12 @@ export function registerUpdater(options: {
       assertFeedMatches(authenticated, result.updateInfo);
       release = authenticated;
       feedInfo = result.updateInfo;
+      record('update_available');
       const displayRelease = { version: authenticated.version, notes: authenticated.notes, size: authenticated.size };
       publish({ phase: 'available', release: displayRelease });
       if (!manual) await show();
     } catch (error) {
+      record('check_failed', error);
       console.error('[updater] update check failed', error);
       publish({ phase: 'error', message: 'The update check could not be completed. Business Suite remains available.' });
     } finally {
@@ -105,27 +130,41 @@ export function registerUpdater(options: {
     let backendPreparationStarted = false;
     try {
       publish({ phase: 'downloading', release: displayRelease, percent: 0 });
+      lastProgress = -10;
+      advance('download');
       const downloaded = await autoUpdater.downloadUpdate();
+      advance('locate_installer');
       publish({ phase: 'verifying', release: displayRelease });
       const installer = downloaded.find(path => /\.exe$/i.test(path));
       if (!installer) throw new Error('Electron Updater did not return a Windows installer.');
+      advance('reconfirm_manifest');
       const confirmed = await checkUpdate(current);
       if (!confirmed || canonicalJson(confirmed) !== canonicalJson(selected)) {
         throw new Error('The authenticated release changed during download.');
       }
       assertFeedMatches(confirmed, feedInfo);
+      advance('verify_installer_hashes');
       await verifyDownloadedInstaller(installer, confirmed);
+      record('installer_hashes_verified');
       publish({ phase: 'installing', release: displayRelease });
       backendPreparationStarted = true;
+      advance('backend_shutdown');
       await options.beforeInstall();
       quitting = true;
+      advance('installer_handoff');
       autoUpdater.quitAndInstall(false, true);
+      record('handoff_requested');
     } catch (error) {
+      record('installation_failed', error);
+      quitting = false;
       console.error('[updater] installation failed', error);
       if (backendPreparationStarted) {
         try {
+          advance('backend_recovery');
           await options.recover();
+          record('backend_recovered');
         } catch (recoveryError) {
+          record('backend_recovery_failed', recoveryError);
           console.error('[updater] backend recovery failed', recoveryError);
         }
       }
