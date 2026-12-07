@@ -2021,8 +2021,18 @@ def test_school_activation_is_installation_scoped_owner_staff_branchless_and_rev
         })
         assert login.status_code == 200, login.text
         sessions[username] = {'X-School-User-Session': login.json()['token']}
-        # Valid local accounts share the registered installation.
-        assert login.json()['deviceActivationRequired'] is False
+        # First use requires local confirmation, not remote account approval.
+        assert login.json()['deviceActivationRequired'] is True
+        status = client.get('/api/school/device-activation/status', headers=sessions[username])
+        assert status.json()['registered'] is True
+        assert status.json()['dashboardAllowed'] is False
+        assert status.json()['authorizationReason'] == 'ACCOUNT_CONFIRMATION_REQUIRED'
+        confirmed = client.post('/api/school/device-activation', headers=sessions[username], json={})
+        assert confirmed.status_code == 200
+        assert confirmed.json()['dashboardAllowed'] is True
+        assert confirmed.json()['accountRegistrationConfirmed'] is False
+        status = client.get('/api/school/device-activation/status', headers=sessions[username])
+        assert status.json()['dashboardAllowed'] is True
 
     from app.main import SchoolDeviceAccount, flush_school_device_accounts
     with Session(engine) as session:
