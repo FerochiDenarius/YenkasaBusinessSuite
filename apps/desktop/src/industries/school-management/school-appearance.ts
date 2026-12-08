@@ -3,6 +3,7 @@ import type { CompanyRegistration } from '@yenkasa/contracts';
 export function applySchoolAppearance(company: CompanyRegistration) {
   const root = document.documentElement;
   root.dataset.theme = readPersonalTheme();
+  applyWorkspaceColours(company);
   root.toggleAttribute('data-school-brand', Boolean(company.useBrandColours));
   const validColour = (value: string, fallback: string) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   const primary = validColour(company.brandColor, '#2168e9');
@@ -45,4 +46,27 @@ export function readPersonalTheme(): 'light' | 'dark' {
 export function setPersonalTheme(theme: 'light' | 'dark') {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem('yenkasa.school.personal-theme', theme); } catch { /* Theme still applies for this session. */ }
+}
+
+function applyWorkspaceColours(company: CompanyRegistration) {
+  const root = document.documentElement;
+  const palette = company.workspaceColours ?? {};
+  const keys = ['button','menu','background','surface','heading','text','mutedText','card1','card2','card3','card4','card5'] as const;
+  const valid = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+  for (const key of keys) {
+    const value = palette[key];
+    const enabled = Boolean(company.useBrandColours && valid(value));
+    root.toggleAttribute('data-workspace-' + key.toLowerCase(), enabled);
+    const property = '--workspace-' + key.toLowerCase();
+    if (enabled && valid(value)) {
+      root.style.setProperty(property, value);
+      if (key === 'button' || key === 'menu') {
+        const rgb = [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+        root.style.setProperty(property+'-ink', .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2] > .179 ? '#000000' : '#ffffff');
+      }
+    } else {
+      root.style.removeProperty(property);
+      root.style.removeProperty(property+'-ink');
+    }
+  }
 }

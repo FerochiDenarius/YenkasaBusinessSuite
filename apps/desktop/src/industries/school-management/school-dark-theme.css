@@ -90,3 +90,24 @@
 :root[data-theme='dark'] .school-app-shell :is(.school-dashboard-user,.school-dashboard-user strong,.school-dashboard-refresh) {color:#e2e8f0;}
 :root[data-theme='dark'] .school-app-shell .school-dashboard-no-report {color:#b6c5d9;}
 }
+
+/* Explicit workspace overrides; unset colours retain the existing theme. */
+@media screen {
+:root[data-workspace-menu] .school-app-shell .school-app-sidebar nav button.active {
+ background:var(--workspace-menu)!important;color:var(--workspace-menu-ink)!important;border-color:var(--workspace-menu);
+}
+:root[data-workspace-button] .school-app-shell :is(.school-primary-button,.school-settings-primary,.students-primary,.sc-submit,.school-billing-button,.admission-actions .primary,.um-primary,.owner-login-submit,.fee-config button.fee-primary) {
+ background:var(--workspace-button)!important;color:var(--workspace-button-ink)!important;border-color:var(--workspace-button)!important;
+}
+:root[data-workspace-button] .school-app-shell :is(input[type=checkbox],input[type=radio],input[type=range]) {accent-color:var(--workspace-button);}
+:root[data-workspace-background] .school-app-shell,
+:root[data-workspace-background] .school-app-shell :is(.school-app-main,.school-app-content,.school-dashboard-page,.school-settings-page,.school-reports) {
+ background:var(--workspace-background)!important;
+}
+:root[data-workspace-surface] .school-app-shell :is(.school-settings-card:not(.school-receipt-preview),.school-app-topbar) {background:var(--workspace-surface)!important;}
+:root[data-workspace-heading] .school-app-shell :is(.school-settings-heading,.school-dashboard-page,.school-reports) :is(h1,h2,h3,h4) {color:var(--workspace-heading)!important;}
+:root[data-workspace-text] .school-app-shell :is(.school-settings-card:not(.school-receipt-preview),.school-dashboard-page,.school-reports-heading) {color:var(--workspace-text);}
+:root[data-workspace-mutedtext] .school-app-shell :is(.school-settings-heading,.school-dashboard-page,.school-reports-heading) :is(p,small) {color:var(--workspace-mutedtext)!important;}
+:root[data-workspace-heading] .school-app-shell .school-dashboard-page {--dashboard-deep:var(--workspace-heading);}
+:root[data-workspace-mutedtext] .school-app-shell .school-dashboard-page {--dashboard-muted:var(--workspace-mutedtext);}
+}
