@@ -1718,6 +1718,8 @@ def save_company(payload: CompanyPayload, request: Request) -> dict:
         if not payload.logoRef.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,')): raise HTTPException(422, 'Logo must be PNG, JPG or WebP image data')
     if payload.workspaceColours is not None:
         allowed = {'button', 'menu', 'background', 'surface', 'text', 'mutedText', 'heading', 'card1', 'card2', 'card3', 'card4', 'card5'}
+        allowed.update({'sidebar', 'header'})
+        allowed.update({f'{mode}_{key}' for mode in ('light', 'dark') for key in tuple(allowed)})
         if any(key not in allowed or not re.fullmatch(r'#[0-9a-fA-F]{6}', value) for key, value in payload.workspaceColours.items()):
             raise HTTPException(422, 'Invalid workspace colour configuration')
     if payload.uiTheme not in {'light', 'dark', 'system'}: raise HTTPException(422, 'UI theme must be light, dark or system')

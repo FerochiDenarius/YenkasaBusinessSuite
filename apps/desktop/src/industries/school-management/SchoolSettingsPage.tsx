@@ -24,7 +24,7 @@ import {
   type SchoolReceiptTemplate,
   type SchoolRecord,
 } from '../../renderer/api';
-import { applySchoolAppearance } from './school-appearance';
+import { applySchoolAppearance, resolveWorkspacePalette, workspacePaletteReadable, readPersonalTheme } from './school-appearance';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
 import { SchoolFeeStructureSettings } from './SchoolFeeStructureSettings';
 import './school-settings.css';
@@ -493,6 +493,10 @@ export function SchoolSettingsPage({
     event.preventDefault();
     if (!company) {
       setError('Company settings are not available to save. Reload and retry.');
+      return;
+    }
+    if (!workspacePaletteReadable(theme.workspaceColours, 'light') || !workspacePaletteReadable(theme.workspaceColours, 'dark')) {
+      setError('Choose readable text and background colours in both palettes (minimum contrast 4.5:1).');
       return;
     }
     setSaving(true);
@@ -1462,6 +1466,8 @@ const paletteGroups: { title: string; fields: [WorkspaceColourKey, string, strin
   { title: 'Navigation & controls', fields: [
     ['button','Application buttons','#2563eb','#2563eb'],
     ['menu','Active menu','#2563eb','#2563eb'],
+    ['sidebar','Sidebar background','#111c2e','#111c2e'],
+    ['header','Top navigation background','#ffffff','#172235'],
   ] },
   { title: 'Surfaces & typography', fields: [
     ['background','Workspace background','#f1f5f9','#0f172a'],
@@ -1480,8 +1486,10 @@ const paletteGroups: { title: string; fields: [WorkspaceColourKey, string, strin
 ];
 
 function WorkspacePalette({theme,onChange}: {theme: ThemeDraft; onChange: (value: WorkspaceColours) => void}) {
-  const dark = theme.uiTheme === 'dark' || (theme.uiTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  const colours = Object.fromEntries(paletteGroups.flatMap(group => group.fields.map(([key,,light,night]) => [key, theme.workspaceColours[key] ?? (key === 'button' || key === 'menu' ? theme.brandColor : dark ? night : light)]))) as Record<WorkspaceColourKey,string>;
+  const [mode,setMode] = useState<'light' | 'dark'>(readPersonalTheme);
+  const dark = mode === 'dark';
+  const resolved = resolveWorkspacePalette(theme.workspaceColours,mode);
+  const colours = Object.fromEntries(paletteGroups.flatMap(group => group.fields.map(([key,,light,night]) => [key, resolved[key] ?? (key === 'button' || key === 'menu' ? theme.brandColor : dark ? night : light)]))) as Record<WorkspaceColourKey,string>;
   const foreground = (hex: string) => {
     const rgb = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
     return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2] > .179 ? '#000000' : '#ffffff';
@@ -1489,13 +1497,30 @@ function WorkspacePalette({theme,onChange}: {theme: ThemeDraft; onChange: (value
   return <section className="workspace-palette">
     <h3>Advanced workspace colours</h3>
     <p>Choose individual colours or leave them at their theme defaults. Preview changes before saving.</p>
+    <label>Palette to edit <select value={mode} onChange={event=>setMode(event.target.value as 'light' | 'dark')}><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Theme preset <select value="" onChange={event=>{
+      const preset=workspacePresets[event.target.value];
+      if (!preset) return;
+      const next={...theme.workspaceColours};
+      for(const group of paletteGroups) for(const [key,,light,night] of group.fields) next[`${mode}_${key}`]=preset[key] ?? (dark?night:light);
+      onChange(next);
+    }}><option value="">Choose a preset</option>{Object.keys(workspacePresets).map(name=><option key={name}>{name}</option>)}</select></label>
+    {!workspacePaletteReadable(theme.workspaceColours,mode) && <p role="alert">Text contrast is too low. Adjust the background or text colours before saving.</p>}
     {paletteGroups.map(group => <fieldset key={group.title}><legend>{group.title}</legend><div className="workspace-palette-grid">
-      {group.fields.map(([key,label]) => <label key={key} className="school-settings-field">{label}<span className="workspace-palette-picker"><input type="color" value={colours[key]} onChange={event => onChange({...theme.workspaceColours,[key]:event.target.value})}/><code>{colours[key].toUpperCase()}</code></span></label>)}
+      {group.fields.map(([key,label]) => <label key={key} className="school-settings-field">{label}<span className="workspace-palette-picker"><input type="color" value={colours[key]} onChange={event => onChange({...theme.workspaceColours,[`${mode}_${key}`]:event.target.value})}/><code>{colours[key].toUpperCase()}</code></span></label>)}
     </div></fieldset>)}
     <div className="workspace-palette-preview" style={{background:colours.background,color:colours.text}}>
-      <aside style={{background:colours.surface}}><strong style={{color:colours.heading}}>YKB</strong><span style={{background:colours.menu,color:foreground(colours.menu)}}>Dashboard</span><span>Students</span><span>School fees</span></aside>
+      <aside style={{background:colours.sidebar,color:foreground(colours.sidebar)}}><strong style={{color:foreground(colours.sidebar)}}>YKB</strong><span style={{background:colours.menu,color:foreground(colours.menu)}}>Dashboard</span><span>Students</span><span>School fees</span></aside>
       <div><h4 style={{color:colours.heading}}>School overview</h4><small style={{color:colours.mutedText}}>Workspace preview · Sample data</small><span className="workspace-palette-demo-button" style={{background:colours.button,color:foreground(colours.button)}}>Add student</span><div className="workspace-palette-cards">{(['card1','card2','card3','card4','card5'] as const).map((key,i)=><article key={key} style={{background:colours.surface,borderLeftColor:colours[key],color:colours.text}}><small>{['Students','Staff','Classes','Attendance','Fees'][i]}</small><strong style={{color:colours.heading}}>{['120','12','8','96%','GH₵ 2,500'][i]}</strong></article>)}</div></div>
     </div>
     <button type="button" className="school-settings-secondary" onClick={()=>onChange({})}>Reset advanced colours</button>
   </section>;
 }
+
+const workspacePresets: Record<string, WorkspaceColours> = {
+  'Yenkasa Classic': {button:'#2168e9',menu:'#2168e9',card1:'#7146d9',card2:'#2563eb',card3:'#d97706',card4:'#059669',card5:'#db2777'},
+  'Royal Purple': {button:'#7146d9',menu:'#6025d9',sidebar:'#24163f',card1:'#8b5cf6',card2:'#6366f1',card3:'#d97706',card4:'#0d9488',card5:'#db2777'},
+  'Emerald Academy': {button:'#047857',menu:'#047857',sidebar:'#064e3b',card1:'#059669',card2:'#0284c7',card3:'#d97706',card4:'#0d9488',card5:'#be185d'},
+  'Midnight Professional': {button:'#2563eb',menu:'#334155',sidebar:'#0f172a',card1:'#6366f1',card2:'#0284c7',card3:'#d97706',card4:'#059669',card5:'#db2777'},
+  'African Heritage': {button:'#166534',menu:'#166534',sidebar:'#292524',card1:'#15803d',card2:'#2563eb',card3:'#d97706',card4:'#0d9488',card5:'#b91c1c'},
+};

@@ -125,3 +125,10 @@
 :root[data-workspace-menu] .school-app-shell :is(.school-settings-nav button.active,.school-report-categories button.active){background:var(--workspace-menu)!important;color:var(--workspace-menu-ink)!important;border-color:var(--workspace-menu)!important;}
 :root[data-workspace-menu] .school-app-shell .school-report-categories button.active svg{color:currentColor!important;}
 }
+
+@media screen {
+:root[data-workspace-sidebar] .school-app-shell .school-app-sidebar {background:var(--workspace-sidebar)!important;color:var(--workspace-sidebar-ink);}
+:root[data-workspace-sidebar] .school-app-shell .school-app-sidebar nav button:not(.active) {color:var(--workspace-sidebar-ink);}
+:root[data-workspace-header] .school-app-shell .school-app-topbar {background:var(--workspace-header)!important;color:var(--workspace-header-ink);}
+:root[data-workspace-header] .school-app-shell .school-app-topbar :is(.school-app-user-identity,.school-app-menu) {color:var(--workspace-header-ink);}
+}
