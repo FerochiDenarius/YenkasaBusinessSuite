@@ -447,7 +447,9 @@ function DonutChart({
   valuesArePesewas?: boolean;
 }) {
   const circumference = 2 * Math.PI * 47;
-  const colors = ['#7146d9', '#a990f2', '#d2c4fa', '#f1b6e4', '#91a5f8'];
+  const colors = valuesArePesewas
+    ? ['var(--workspace-card5, #7146d9)', '#d79542']
+    : ['var(--workspace-card1, #7146d9)', 'var(--workspace-card2, #a990f2)', 'var(--workspace-card3, #d2c4fa)', 'var(--workspace-card4, #f1b6e4)', 'var(--workspace-card5, #91a5f8)'];
   let offset = 0;
   const segments = data
     .map((item, index) => {
@@ -471,7 +473,7 @@ function DonutChart({
               cy="60"
               r="47"
               fill="none"
-              stroke={segment.color}
+              style={{ stroke: segment.color }}
               strokeWidth="15"
               strokeDasharray={`${segment.length} ${circumference}`}
               strokeDashoffset={-segment.offset}
@@ -507,7 +509,7 @@ function AttendanceChart({ days }: { days: SchoolDashboardDay[] }) {
     ...days.map((day) => (day.hasRecords ? day.recorded + day.unrecorded : 0)),
   );
   const series: Array<{ key: keyof SchoolDashboardDay; label: string; color: string }> = [
-    { key: 'present', label: 'Present', color: '#7146d9' },
+    { key: 'present', label: 'Present', color: 'var(--workspace-card4, #7146d9)' },
     { key: 'late', label: 'Late', color: '#b18af1' },
     { key: 'absent', label: 'Absent', color: '#ee8d9d' },
     { key: 'excused', label: 'Excused', color: '#f0be62' },

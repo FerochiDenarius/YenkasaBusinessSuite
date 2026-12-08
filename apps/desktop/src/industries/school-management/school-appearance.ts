@@ -60,7 +60,7 @@ function applyWorkspaceColours(company: CompanyRegistration) {
     const property = '--workspace-' + key.toLowerCase();
     if (enabled && valid(value)) {
       root.style.setProperty(property, value);
-      if (key === 'button' || key === 'menu') {
+      if (key === 'button' || key === 'menu' || key.startsWith('card')) {
         const rgb = [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
         root.style.setProperty(property+'-ink', .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2] > .179 ? '#000000' : '#ffffff');
       }

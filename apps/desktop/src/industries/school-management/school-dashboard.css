@@ -149,3 +149,25 @@
 --ys-school-dashboard-color-873747:#f1f5f9;
 --ys-school-dashboard-background-fff4f5:#25344b;
 } }
+
+@media screen {
+:root[data-workspace-card1] .school-app-shell .school-dashboard-metric.violet{border-inline-start:4px solid var(--workspace-card1);}
+:root[data-workspace-card1] .school-app-shell .school-dashboard-metric.violet .school-dashboard-metric-icon{background:var(--workspace-card1);color:var(--workspace-card1-ink);}
+:root[data-workspace-card2] .school-app-shell .school-dashboard-metric.blue{border-inline-start:4px solid var(--workspace-card2);}
+:root[data-workspace-card2] .school-app-shell .school-dashboard-metric.blue .school-dashboard-metric-icon{background:var(--workspace-card2);color:var(--workspace-card2-ink);}
+:root[data-workspace-card3] .school-app-shell .school-dashboard-metric.amber{border-inline-start:4px solid var(--workspace-card3);}
+:root[data-workspace-card3] .school-app-shell .school-dashboard-metric.amber .school-dashboard-metric-icon{background:var(--workspace-card3);color:var(--workspace-card3-ink);}
+:root[data-workspace-card3] .school-app-shell .school-dashboard-metric.rose{border-inline-start:4px solid var(--workspace-card3);}
+:root[data-workspace-card3] .school-app-shell .school-dashboard-metric.rose .school-dashboard-metric-icon{background:var(--workspace-card3);color:var(--workspace-card3-ink);}
+:root[data-workspace-card4] .school-app-shell .school-dashboard-metric.green{border-inline-start:4px solid var(--workspace-card4);}
+:root[data-workspace-card4] .school-app-shell .school-dashboard-metric.green .school-dashboard-metric-icon{background:var(--workspace-card4);color:var(--workspace-card4-ink);}
+:root[data-workspace-card5] .school-app-shell .school-dashboard-metric.purple{border-inline-start:4px solid var(--workspace-card5);}
+:root[data-workspace-card5] .school-app-shell .school-dashboard-metric.purple .school-dashboard-metric-icon{background:var(--workspace-card5);color:var(--workspace-card5-ink);}
+
+:root[data-workspace-surface] .school-app-shell .school-dashboard-page {--ys-school-dashboard-background-ffffff:var(--workspace-surface);--ys-school-dashboard-background-faf9fc:var(--workspace-surface);}
+:root[data-workspace-text] .school-app-shell .school-dashboard-page :is(.school-dashboard-metric-label,.school-dashboard-legend li,.school-dashboard-chart-legend li,.school-dashboard-action strong,.school-dashboard-activity-list strong,.school-dashboard-event-list strong,.school-dashboard-legend li strong){color:var(--workspace-text);}
+:root[data-workspace-heading] .school-app-shell .school-dashboard-page :is(.school-dashboard-metric>strong,.school-dashboard-donut-center strong){color:var(--workspace-heading);}
+:root[data-workspace-mutedtext] .school-app-shell .school-dashboard-page :is(.school-dashboard-metric>small,.school-dashboard-legend li span,.school-dashboard-bar-label,.school-dashboard-bar-count,.school-dashboard-empty,.school-dashboard-event-date time){color:var(--workspace-mutedtext);}
+:root[data-workspace-button] .school-app-shell .school-dashboard-action .school-dashboard-action-icon{background:var(--workspace-button);color:var(--workspace-button-ink);}
+:root[data-workspace-button] .school-app-shell .school-dashboard-user-avatar{background:var(--workspace-button);color:var(--workspace-button-ink);}
+}
