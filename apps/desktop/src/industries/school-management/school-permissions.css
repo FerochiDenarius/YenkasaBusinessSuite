@@ -1,5 +1,5 @@
 .sp-page {
-  color: #172b4d;
+  color: var(--ys-school-permissions-color-172b4d, #172b4d);
   min-width: 0;
   padding: 24px;
 }
@@ -17,8 +17,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eaf1ff;
-  color: #155eef;
+  background: var(--ys-school-permissions-background-eaf1ff, #eaf1ff);
+  color: var(--ys-school-permissions-color-155eef, #155eef);
   border-radius: 12px;
   flex-shrink: 0;
 }
@@ -33,7 +33,7 @@
 .sp-section-heading p {
   margin: 0;
   font-size: 13px;
-  color: #64748b;
+  color: var(--ys-school-permissions-color-64748b, #64748b);
 }
 
 .sp-role-card {
@@ -43,8 +43,8 @@
   flex-wrap: wrap;
   gap: 20px;
   padding: 20px;
-  border: 1px solid #e0e6ef;
-  background: #f8faff;
+  border: 1px solid var(--ys-school-permissions-border-e0e6ef, #e0e6ef);
+  background: var(--ys-school-permissions-background-f8faff, #f8faff);
   border-radius: 10px;
   margin-bottom: 18px;
 }
@@ -66,10 +66,10 @@
   width: 100%;
   height: 43px;
   padding: 0 12px;
-  border: 1px solid #cfd8e5;
+  border: 1px solid var(--ys-school-permissions-border-cfd8e5, #cfd8e5);
   border-radius: 7px;
-  background: #ffffff;
-  color: #172b4d;
+  background: var(--ys-school-permissions-background-ffffff, #ffffff);
+  color: var(--ys-school-permissions-color-172b4d, #172b4d);
   font-size: 14px;
 }
 
@@ -81,12 +81,12 @@
 }
 
 .sp-role-summary span {
-  color: #64748b;
+  color: var(--ys-school-permissions-color-64748b, #64748b);
   font-size: 12px;
 }
 
 .sp-role-summary strong {
-  color: #155eef;
+  color: var(--ys-school-permissions-color-155eef, #155eef);
   font-size: 25px;
   font-weight: 650;
 }
@@ -98,8 +98,8 @@
   gap: 10px;
   padding: 13px 16px;
   border-radius: 8px;
-  background: #eff6ff;
-  color: #2455a6;
+  background: var(--ys-school-permissions-background-eff6ff, #eff6ff);
+  color: var(--ys-school-permissions-color-2455a6, #2455a6);
   font-size: 13px;
   margin-bottom: 20px;
 }
@@ -115,8 +115,8 @@
 }
 
 .sp-owner-notice {
-  background: #fff7e6;
-  color: #925b12;
+  background: var(--ys-school-permissions-background-fff7e6, #fff7e6);
+  color: var(--ys-school-permissions-color-925b12, #925b12);
 }
 
 .sp-section-heading {
@@ -137,7 +137,7 @@
 .sp-table-wrapper {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid #e0e6ef;
+  border: 1px solid var(--ys-school-permissions-border-e0e6ef, #e0e6ef);
   border-radius: 9px;
 }
 
@@ -149,8 +149,8 @@
 }
 
 .sp-table th {
-  background: #f1f5f9;
-  color: #34445c;
+  background: var(--ys-school-permissions-background-f1f5f9, #f1f5f9);
+  color: var(--ys-school-permissions-color-34445c, #34445c);
   padding: 15px 18px;
   font-weight: 600;
   text-align: center;
@@ -165,7 +165,7 @@
 .sp-table td {
   padding: 14px 18px;
   text-align: center;
-  border-bottom: 1px solid #e8edf4;
+  border-bottom: 1px solid var(--ys-school-permissions-border-bottom-e8edf4, #e8edf4);
 }
 
 .sp-table tbody tr:last-child td {
@@ -173,7 +173,7 @@
 }
 
 .sp-table tbody tr:hover {
-  background: #f8faff;
+  background: var(--ys-school-permissions-background-f8faff, #f8faff);
 }
 
 .sp-page input[type='checkbox'] {
@@ -200,10 +200,10 @@
 }
 
 .sp-special-card {
-  border: 1px solid #e0e6ef;
+  border: 1px solid var(--ys-school-permissions-border-e0e6ef, #e0e6ef);
   border-radius: 9px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--ys-school-permissions-background-ffffff, #ffffff);
 }
 
 .sp-special-card h4 {
@@ -211,8 +211,8 @@
   padding: 15px 16px;
   font-size: 14px;
   font-weight: 650;
-  background: #f1f5f9;
-  border-bottom: 1px solid #e0e6ef;
+  background: var(--ys-school-permissions-background-f1f5f9, #f1f5f9);
+  border-bottom: 1px solid var(--ys-school-permissions-border-bottom-e0e6ef, #e0e6ef);
 }
 
 .sp-permission-row {
@@ -222,7 +222,7 @@
   gap: 12px;
   padding: 13px 16px;
   font-size: 12px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid var(--ys-school-permissions-border-bottom-edf1f6, #edf1f6);
   cursor: pointer;
 }
 
@@ -231,7 +231,7 @@
 }
 
 .sp-permission-row:hover {
-  background: #f8faff;
+  background: var(--ys-school-permissions-background-f8faff, #f8faff);
 }
 
 .sp-permission-row input {
@@ -244,7 +244,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  border-top: 1px solid #e0e6ef;
+  border-top: 1px solid var(--ys-school-permissions-border-top-e0e6ef, #e0e6ef);
   padding-top: 22px;
   margin-top: 28px;
 }
@@ -273,13 +273,13 @@
 }
 
 .sp-secondary {
-  background: #ffffff;
-  color: #34445c;
-  border: 1px solid #d5deea;
+  background: var(--ys-school-permissions-background-ffffff, #ffffff);
+  color: var(--ys-school-permissions-color-34445c, #34445c);
+  border: 1px solid var(--ys-school-permissions-border-d5deea, #d5deea);
 }
 
 .sp-secondary:hover:not(:disabled) {
-  background: #f1f5f9;
+  background: var(--ys-school-permissions-background-f1f5f9, #f1f5f9);
 }
 
 .sp-page button:disabled {
@@ -297,7 +297,7 @@
 .sp-footer-note {
   text-align: right;
   font-size: 12px;
-  color: #64748b;
+  color: var(--ys-school-permissions-color-64748b, #64748b);
   margin-top: 10px;
 }
 
@@ -306,6 +306,29 @@
   align-items: center;
   gap: 7px;
   margin: 18px 0 0;
-  color: #16794b;
+  color: var(--ys-school-permissions-color-16794b, #16794b);
   font-size: 13px;
 }
+
+@media screen { :root[data-theme='dark'] {
+--ys-school-permissions-color-172b4d:#f1f5f9;
+--ys-school-permissions-background-eaf1ff:#25344b;
+--ys-school-permissions-color-155eef:#aebdd0;
+--ys-school-permissions-color-64748b:#aebdd0;
+--ys-school-permissions-border-e0e6ef:#334155;
+--ys-school-permissions-background-f8faff:#1e293b;
+--ys-school-permissions-border-cfd8e5:#334155;
+--ys-school-permissions-background-ffffff:#1e293b;
+--ys-school-permissions-background-eff6ff:#25344b;
+--ys-school-permissions-color-2455a6:#f1f5f9;
+--ys-school-permissions-background-fff7e6:#1e293b;
+--ys-school-permissions-color-925b12:#fca5a5;
+--ys-school-permissions-background-f1f5f9:#25344b;
+--ys-school-permissions-color-34445c:#f1f5f9;
+--ys-school-permissions-border-bottom-e8edf4:#334155;
+--ys-school-permissions-border-bottom-e0e6ef:#334155;
+--ys-school-permissions-border-bottom-edf1f6:#334155;
+--ys-school-permissions-border-top-e0e6ef:#334155;
+--ys-school-permissions-border-d5deea:#334155;
+--ys-school-permissions-color-16794b:#6ee7b7;
+} }
