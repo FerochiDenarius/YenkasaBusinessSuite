@@ -1,9 +1,9 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UPDATE_FEED_URL, assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
+import { UPDATE_FEED_URL, assertFeedMatches, checkUpdate, verifyDownloadedInstaller, downloadMacPackage } from './update-client';
 import { canonicalJson } from './update-protocol.mjs';
 
 const keys = vi.hoisted(() => ({ pair: undefined as ReturnType<typeof generateKeyPairSync> | undefined }));
@@ -154,5 +154,58 @@ describe('macOS signed release discovery', () => {
     update.manifest.notes = 'tampered';
     fetchMock.mockResolvedValueOnce(Response.json({ update }));
     await expect(checkUpdate('0.1.2', target)).rejects.toThrow('signature');
+  });
+});
+
+describe('macOS authenticated package download', () => {
+  let cache: string;
+  const fetchMock = vi.fn();
+  const payload = 'synthetic macOS package';
+  const macManifest = { ...manifest, os: 'macos', filename: 'release.pkg',
+    size: Buffer.byteLength(payload), sha256: createHash('sha256').update(payload).digest('hex') };
+  const update = signedRelease(macManifest);
+  const discovery = () => Response.json({ update });
+  beforeEach(async () => {
+    cache = await mkdtemp(join(tmpdir(), 'yenkasa-mac-download-'));
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await rm(cache, { recursive: true, force: true });
+  });
+  it('downloads and verifies the authenticated package before exposing its path', async () => {
+    fetchMock.mockResolvedValueOnce(discovery()).mockResolvedValueOnce(new Response(payload))
+      .mockResolvedValueOnce(discovery());
+    const progress = vi.fn();
+    const path = await downloadMacPackage('0.1.2', macManifest, cache, progress);
+    expect(await readFile(path, 'utf8')).toBe(payload);
+    expect(progress).toHaveBeenLastCalledWith(100);
+    expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe('/v1/packages/' + macManifest.id);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ redirect: 'error' });
+  });
+  it.each(['short', payload + 'extra', 'X' + payload.slice(1)])('rejects invalid package bytes and cleans up (%s)', async body => {
+    fetchMock.mockResolvedValueOnce(discovery()).mockResolvedValueOnce(new Response(body));
+    const progress = vi.fn();
+    await expect(downloadMacPackage('0.1.2', macManifest, cache, progress)).rejects.toThrow();
+    expect(await readdir(cache)).toEqual([]);
+    expect(progress).not.toHaveBeenCalledWith(100);
+  });
+  it('rejects a withdrawn release before download', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ update: null }));
+    await expect(downloadMacPackage('0.1.2', macManifest, cache, vi.fn())).rejects.toThrow('changed before download');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await readdir(cache)).toEqual([]);
+  });
+  it('rejects a withdrawn release after download and cleans up', async () => {
+    fetchMock.mockResolvedValueOnce(discovery()).mockResolvedValueOnce(new Response(payload))
+      .mockResolvedValueOnce(Response.json({ update: null }));
+    await expect(downloadMacPackage('0.1.2', macManifest, cache, vi.fn())).rejects.toThrow('changed during download');
+    expect(await readdir(cache)).toEqual([]);
+  });
+  it('cleans up when the package request fails', async () => {
+    fetchMock.mockResolvedValueOnce(discovery()).mockRejectedValueOnce(new Error('network disconnected'));
+    await expect(downloadMacPackage('0.1.2', macManifest, cache, vi.fn())).rejects.toThrow('network disconnected');
+    expect(await readdir(cache)).toEqual([]);
   });
 });
