@@ -28,9 +28,9 @@ type Manifest = {
   industry: string; os: string; arch: string; channel: string;
 };
 
-export async function checkUpdate(current: string): Promise<Manifest | null> {
+export async function checkUpdate(current: string, target: { os: 'windows' | 'macos'; arch: 'x64' | 'arm64' } = { os: 'windows', arch: 'x64' }): Promise<Manifest | null> {
   const url = new URL('/v1/check', apiBase);
-  url.search = new URLSearchParams({ application: 'business-suite', version: current, channel: 'beta', os: 'windows', arch: 'x64' }).toString();
+  url.search = new URLSearchParams({ application: 'business-suite', version: current, channel: 'beta', os: target.os, arch: target.arch }).toString();
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Could not reach the update service.');
   let raw: unknown;
@@ -50,11 +50,12 @@ export async function checkUpdate(current: string): Promise<Manifest | null> {
   const installed = version(current);
   const next = version(m.version);
   if (m.schemaVersion !== 1 || m.environment !== 'staging' || m.application !== 'business-suite' ||
-      m.industry !== '' || m.os !== 'windows' || m.arch !== 'x64' || m.channel !== 'beta' ||
+      m.industry !== '' || m.os !== target.os || m.arch !== target.arch || m.channel !== 'beta' ||
       !installed || !next || compare(next, installed) <= 0 || !/^[a-f0-9]{32}$/.test(m.id) ||
-      !sha256.test(m.sha256) || !sha512Base64.test(m.sha512) ||
-      Buffer.from(m.sha512, 'base64').toString('base64') !== m.sha512 ||
-      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.exe$/i.test(m.filename) ||
+      typeof m.sha256 !== 'string' || !sha256.test(m.sha256) ||
+      (target.os === 'windows' && (!sha512Base64.test(m.sha512) ||
+      Buffer.from(m.sha512, 'base64').toString('base64') !== m.sha512)) ||
+      typeof m.filename !== 'string' || !(target.os === 'macos' ? /^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.pkg$/ : /^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.exe$/i).test(m.filename) ||
       !Number.isSafeInteger(m.size) || m.size < 1 || m.size > 512 * 1024 * 1024 ||
       typeof m.notes !== 'string' || m.notes.length > 20000) {
     throw new Error('The signed release is incompatible with this installation.');
@@ -101,7 +102,7 @@ export async function verifyDownloadedInstaller(path: string, release: Manifest)
     sha512Hash.update(chunk);
   }
   if (sha256Hash.digest('hex') !== release.sha256 ||
-      sha512Hash.digest('base64') !== release.sha512) {
+      (release.os === 'windows' && sha512Hash.digest('base64') !== release.sha512)) {
     throw new Error('The downloaded installer does not match the authenticated release hashes.');
   }
 }
