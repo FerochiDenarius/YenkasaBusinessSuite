@@ -72,3 +72,19 @@
 --ys-school-auth-background-fff8e8:#1e293b;
 --ys-school-auth-color-704b0b:#fca5a5;
 } }
+
+@media screen {
+:root[data-theme='dark'] .school-login-wrap {background:#0f172a;color:#f1f5f9;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-page {background:transparent;min-height:0;padding:28px 16px 48px;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-card {background:#1e293b;color:#f1f5f9;border:1px solid #334155;border-radius:18px;box-shadow:0 18px 48px #0005;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-card :is(h1,h2,h3,label,strong) {color:#f1f5f9;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-card :is(p,small,.security-help) {color:#b6c5d9;}
+:root[data-theme='dark'] .school-login-wrap .owner-password-field {background:#172235;border-color:#475569;color:#cbd5e1;}
+:root[data-theme='dark'] .school-login-wrap .owner-password-field button {color:#cbd5e1;background:transparent;}
+:root[data-theme='dark'] .school-login-wrap .security-outline-button {background:#25344b;color:#e2e8f0;border-color:#475569;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-submit {background:#2563eb;color:#fff;}
+:root[data-theme='dark'] .school-login-wrap .owner-login-product-logo {background:white;border-radius:10px;padding:8px;}
+:root[data-theme='dark'] .school-login-wrap .um-tabs button {color:#b6c5d9;}
+:root[data-theme='dark'] .school-login-wrap .um-tabs button.active {color:#93c5fd;border-color:#60a5fa;}
+:root[data-theme='dark'] .school-login-wrap .login-error {color:#fca5a5;}
+}
