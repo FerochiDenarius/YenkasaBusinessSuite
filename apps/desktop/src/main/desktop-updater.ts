@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
 import { randomUUID } from 'node:crypto';
@@ -191,8 +193,7 @@ export function registerUpdater(options: {
       quitting = true;
       advance('installer_handoff');
       if (mac) {
-        const error = await shell.openPath(installer);
-        if (error) throw new Error(error);
+        await promisify(execFile)('/usr/bin/open', ['-a', '/System/Library/CoreServices/Installer.app', installer], { timeout: 15000 });
         record('handoff_requested');
         report('handoff_requested');
         app.quit();

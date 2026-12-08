@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   clearAttempt: vi.fn(),
   check: vi.fn(),
   downloadMac: vi.fn(),
-  openPath: vi.fn(),
+  openInstaller: vi.fn(),
   quit: vi.fn(),
   verify: vi.fn(),
   match: vi.fn(),
@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   updater: { current: null as any },
 }));
+vi.mock('node:child_process', () => ({ execFile: mocks.openInstaller }));
 vi.mock('electron', () => ({
-  shell: { openPath: mocks.openPath },
   app: { quit: mocks.quit, getVersion: () => '0.1.10', isPackaged: true, getPath: () => 'unused' },
   ipcMain: { handle: (name: string, fn: Function) => mocks.handlers.set(name, fn) },
   BrowserWindow: class {
@@ -56,7 +56,9 @@ describe('desktop updater installer handoff', () => {
   async function setup(mode: 'refused' | 'success' | 'throws' | 'busy' | 'shutdown-failed' | 'recovery-failed', platform: 'win32' | 'darwin' = 'win32') {
     vi.stubGlobal('process', Object.create(process, { platform: { value: platform }, arch: { value: 'x64' } }));
     mocks.downloadMac.mockResolvedValue('installer.pkg');
-    mocks.openPath.mockResolvedValue(mode === 'refused' ? 'Installer refused' : '');
+    mocks.openInstaller.mockImplementation((_command, _args, _options, callback) => {
+      callback(mode === 'refused' ? new Error('Installer refused') : null, '', '');
+    });
     const release = { version: '0.1.11', notes: '', size: 100 };
     mocks.check.mockResolvedValue(release);
     mocks.verify.mockResolvedValue(undefined);
@@ -153,7 +155,7 @@ describe('desktop updater installer handoff', () => {
     expect(mocks.downloadMac).toHaveBeenCalledTimes(1);
     expect(mocks.verify).toHaveBeenCalled();
     expect(beforeInstall).toHaveBeenCalledTimes(1);
-    expect(mocks.openPath).toHaveBeenCalledWith('installer.pkg');
+    expect(mocks.openInstaller).toHaveBeenCalledWith('/usr/bin/open', ['-a', '/System/Library/CoreServices/Installer.app', 'installer.pkg'], { timeout: 15000 }, expect.any(Function));
     expect(mocks.quit).toHaveBeenCalledTimes(1);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
     expect(updater.downloadUpdate).not.toHaveBeenCalled();
@@ -163,7 +165,7 @@ describe('desktop updater installer handoff', () => {
 
   it('recovers exactly once when macOS Installer refuses to open', async () => {
     const { recover, event } = await setup('refused', 'darwin');
-    expect(mocks.openPath).toHaveBeenCalledTimes(1);
+    expect(mocks.openInstaller).toHaveBeenCalledTimes(1);
     expect(mocks.quit).not.toHaveBeenCalled();
     expect(recover).toHaveBeenCalledTimes(1);
     expect(mocks.record.mock.calls.some(c => c[0] === 'handoff_requested')).toBe(false);
@@ -172,7 +174,7 @@ describe('desktop updater installer handoff', () => {
 
   it('does not open macOS Installer when backend ownership is unavailable', async () => {
     const { recover } = await setup('busy', 'darwin');
-    expect(mocks.openPath).not.toHaveBeenCalled();
+    expect(mocks.openInstaller).not.toHaveBeenCalled();
     expect(mocks.quit).not.toHaveBeenCalled();
     expect(recover).not.toHaveBeenCalled();
   });
