@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import updater from 'electron-updater';
 import { canonicalJson } from './update-protocol.mjs';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { classifyUpdateFailure } from './update-failure';
 import { createUpdateDiagnostics } from './update-diagnostics';
 import type { UpdateState } from '../update-types';
-import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller } from './update-client';
+import { assertFeedMatches, checkUpdate, verifyDownloadedInstaller, downloadMacPackage } from './update-client';
 
 const { autoUpdater } = updater;
 
@@ -20,7 +20,9 @@ export function registerUpdater(options: {
   parent: () => BrowserWindow | undefined;
 }) {
   const current = app.getVersion();
-  const supported = app.isPackaged && process.platform === 'win32' && process.arch === 'x64';
+  const mac = process.platform === 'darwin' && (process.arch === 'x64' || process.arch === 'arm64');
+  const supported = app.isPackaged && (mac || (process.platform === 'win32' && process.arch === 'x64'));
+  const target = mac ? { os: 'macos' as const, arch: process.arch === 'arm64' ? 'arm64' as const : 'x64' as const } : undefined;
   let state: UpdateState = { current, phase: 'unavailable' };
   let screen: BrowserWindow | undefined;
   let busy = false;
@@ -115,21 +117,23 @@ export function registerUpdater(options: {
     publish({ phase: 'checking' });
     try {
       if (manual) await show();
-      const authenticated = await checkUpdate(current);
+      const authenticated = target ? await checkUpdate(current, target) : await checkUpdate(current);
       if (!authenticated) {
         record('no_update');
         report('no_update');
         publish({ phase: 'current' });
         return;
       }
+      if (!mac) {
       advance('check_feed');
       const result = await autoUpdater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
         throw new Error('The authenticated release is absent from the Electron Updater feed.');
       }
       assertFeedMatches(authenticated, result.updateInfo);
-      release = authenticated;
       feedInfo = result.updateInfo;
+      }
+      release = authenticated;
       record('update_available');
       report('update_available');
       const displayRelease = { version: authenticated.version, notes: authenticated.notes, size: authenticated.size };
@@ -155,7 +159,7 @@ export function registerUpdater(options: {
   });
   ipcMain.handle('updates:install', async event => {
     if (event.sender !== screen?.webContents || event.senderFrame !== screen.webContents.mainFrame ||
-        !supported || busy || !release || !feedInfo || state.phase !== 'available') return;
+        !supported || busy || !release || (!mac && !feedInfo) || state.phase !== 'available') return;
     busy = true;
     const selected = release;
     const displayRelease = { version: selected.version, notes: selected.notes, size: selected.size };
@@ -165,17 +169,17 @@ export function registerUpdater(options: {
       publish({ phase: 'downloading', release: displayRelease, percent: 0 });
       lastProgress = -10;
       advance('download');
-      const downloaded = await autoUpdater.downloadUpdate();
+      const downloaded = mac ? [await downloadMacPackage(current, selected, join(app.getPath('userData'), 'update-packages'), percent => publish({ phase: 'downloading', release: displayRelease, percent }))] : await autoUpdater.downloadUpdate();
       advance('locate_installer');
       publish({ phase: 'verifying', release: displayRelease });
-      const installer = downloaded.find(path => /\.exe$/i.test(path));
-      if (!installer) throw new Error('Electron Updater did not return a Windows installer.');
+      const installer = downloaded.find(path => mac ? /\.pkg$/.test(path) : /\.exe$/i.test(path));
+      if (!installer) throw new Error('The updater did not return an installer.');
       advance('reconfirm_manifest');
-      const confirmed = await checkUpdate(current);
+      const confirmed = target ? await checkUpdate(current, target) : await checkUpdate(current);
       if (!confirmed || canonicalJson(confirmed) !== canonicalJson(selected)) {
         throw new Error('The authenticated release changed during download.');
       }
-      assertFeedMatches(confirmed, feedInfo);
+      if (!mac && feedInfo) assertFeedMatches(confirmed, feedInfo);
       advance('verify_installer_hashes');
       await verifyDownloadedInstaller(installer, confirmed);
       record('installer_hashes_verified');
@@ -186,6 +190,14 @@ export function registerUpdater(options: {
       await options.beforeInstall();
       quitting = true;
       advance('installer_handoff');
+      if (mac) {
+        const error = await shell.openPath(installer);
+        if (error) throw new Error(error);
+        record('handoff_requested');
+        report('handoff_requested');
+        app.quit();
+        return;
+      }
       let handoffError: Error | undefined;
       const captureHandoffError = (error: Error) => {
         handoffError = error;
