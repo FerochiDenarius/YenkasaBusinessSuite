@@ -115,3 +115,44 @@ describe('core Windows staging updater', () => {
     })).not.toThrow();
   });
 });
+
+describe('macOS signed release discovery', () => {
+  const fetchMock = vi.fn();
+  const target = { os: 'macos', arch: 'x64' } as const;
+  const mac = { os: 'macos', arch: 'x64', filename: 'YenkasaBusinessSuite-0.1.3-x64.pkg', sha512: undefined };
+  function release(change: Partial<typeof manifest> = {}) {
+    const { sha512: _unused, ...base } = { ...manifest, ...mac, ...change };
+    return { manifest: base, signature: {
+      algorithm: 'Ed25519', keyId: 'yenkasa-staging-2026-12-r2',
+      value: sign(null, Buffer.from(canonicalJson(base)), fixtureKeys.privateKey).toString('base64'),
+    } };
+  }
+  beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['x64', 'arm64'] as const)('accepts a signed %s PKG without SHA-512', async arch => {
+    const update = release({ arch, filename: 'YenkasaBusinessSuite-0.1.3-' + arch + '.pkg' });
+    fetchMock.mockResolvedValueOnce(Response.json({ update }));
+    await expect(checkUpdate('0.1.2', { os: 'macos', arch })).resolves.toEqual(update.manifest);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get('os')).toBe('macos');
+    expect(url.searchParams.get('arch')).toBe(arch);
+  });
+
+  it.each([
+    { arch: 'arm64' }, { os: 'windows' }, { filename: 'release.exe' },
+    { filename: 'release.dmg' }, { filename: '../release.pkg' },
+    { sha256: 'invalid' }, { version: '0.1.2' }, { channel: 'stable' },
+    { size: 0 },
+  ])('rejects incompatible signed macOS metadata %j', async change => {
+    fetchMock.mockResolvedValueOnce(Response.json({ update: release(change) }));
+    await expect(checkUpdate('0.1.2', target)).rejects.toThrow('incompatible');
+  });
+
+  it('rejects a tampered macOS release', async () => {
+    const update = release();
+    update.manifest.notes = 'tampered';
+    fetchMock.mockResolvedValueOnce(Response.json({ update }));
+    await expect(checkUpdate('0.1.2', target)).rejects.toThrow('signature');
+  });
+});
