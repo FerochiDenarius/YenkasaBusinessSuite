@@ -2,7 +2,7 @@
   max-width: 90rem;
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2.5rem);
-  color: #0c172c;
+  color: var(--ys-school-subscription-color-0c172c, #0c172c);
 }
 
 .school-subscription h1,
@@ -15,7 +15,7 @@
 .school-subscription h1 { font-size: clamp(2rem, 4vw, 3.5rem); }
 .school-subscription h2 { font-size: clamp(1.5rem, 3vw, 2.5rem); }
 .school-subscription h3 { font-size: 1.65rem; }
-.school-subscription p { color: #354154; }
+.school-subscription p { color: var(--ys-school-subscription-color-354154, #354154); }
 
 .school-subscription-trial {
   display: flex;
@@ -25,7 +25,7 @@
   margin-block: 1.5rem;
   padding: 1rem 1.25rem;
   border-radius: 0.75rem;
-  background: #d8eaff;
+  background: var(--ys-school-subscription-background-d8eaff, #d8eaff);
 }
 
 .school-subscription-trial strong { font-size: clamp(1.25rem, 3vw, 1.9rem); }
@@ -39,16 +39,16 @@
 
 .school-subscription-plans article {
   padding: 1.25rem;
-  border: 1px solid #c5cfdd;
+  border: 1px solid var(--ys-school-subscription-border-c5cfdd, #c5cfdd);
   border-radius: 0.85rem;
-  background: #fff;
+  background: var(--ys-school-subscription-background-ffffff, #fff);
 }
 
 .school-subscription-plans .business-plan { border-color: #1246cc; }
 
 .school-subscription .school-subscription-price {
   margin-block: 0.5rem 0.25rem;
-  color: #1246cc;
+  color: var(--ys-school-subscription-color-1246cc, #1246cc);
   font-size: clamp(1.35rem, 2.25vw, 2.5rem);
   font-weight: 750;
 }
@@ -58,7 +58,7 @@
   gap: 0.75rem;
   margin: 1rem 0 0;
   padding: 1rem 0 0;
-  border-top: 1px solid #d2dae5;
+  border-top: 1px solid var(--ys-school-subscription-border-top-d2dae5, #d2dae5);
   list-style: none;
 }
 
@@ -70,7 +70,7 @@
 
 .school-subscription-plans svg {
   flex-shrink: 0;
-  color: #1246cc;
+  color: var(--ys-school-subscription-color-1246cc, #1246cc);
 }
 
 .school-subscription footer {
@@ -112,13 +112,13 @@
   justify-content: center;
   gap: .45rem;
   padding: .55rem .8rem;
-  border: 1px solid #bec8d8;
+  border: 1px solid var(--ys-school-subscription-border-bec8d8, #bec8d8);
   border-radius: .6rem;
-  background: #fff;
-  color: #0c172c;
+  background: var(--ys-school-subscription-background-ffffff, #fff);
+  color: var(--ys-school-subscription-color-0c172c, #0c172c);
 }
 .school-billing button:disabled { cursor: default; }
-.school-billing .school-billing-back { padding: .55rem; border: 0; background: #e9edf3; }
+.school-billing .school-billing-back { padding: .55rem; border: 0; background: var(--ys-school-subscription-background-e9edf3, #e9edf3); }
 .school-billing-summary {
   display: grid;
   grid-template-columns: 1.3fr 1fr 1.15fr;
@@ -126,29 +126,29 @@
   margin-block: 1.15rem;
   padding: 1.15rem 1.5rem;
   border-radius: .75rem;
-  background: linear-gradient(110deg, #f0f3fc, #e7eefc);
+  background: linear-gradient(110deg, var(--ys-school-subscription-background-f0f3fc, #f0f3fc), var(--ys-school-subscription-background-e7eefc, #e7eefc));
 }
 .school-billing-summary > * { min-width: 0; }
-.school-billing-summary > * + * { padding-left: clamp(.75rem, 2.5vw, 2.5rem); margin-left: 1rem; border-left: 1px solid #c2cce3; }
+.school-billing-summary > * + * { padding-left: clamp(.75rem, 2.5vw, 2.5rem); margin-left: 1rem; border-left: 1px solid var(--ys-school-subscription-border-left-c2cce3, #c2cce3); }
 .school-billing-summary span, .school-billing-summary label { font-weight: 700; }
 .school-billing-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .school-billing-plan strong { font-size: clamp(1.8rem, 3vw, 2.75rem); line-height: 1.2; }
-.school-billing-plan small, .school-billing-methods small { border-radius: 1rem; padding: .2rem .7rem; background: #d9e1f1; }
-.school-billing-plan small { color: #0343cc; background: #cadaff; }
-.school-billing-amount { display: block; margin-top: .2rem; color: #063acb; font-size: clamp(1.8rem, 3.5vw, 3.15rem); line-height: 1.2; }
+.school-billing-plan small, .school-billing-methods small { border-radius: 1rem; padding: .2rem .7rem; background: var(--ys-school-subscription-background-d9e1f1, #d9e1f1); }
+.school-billing-plan small { color: var(--ys-school-subscription-color-0343cc, #0343cc); background: var(--ys-school-subscription-background-cadaff, #cadaff); }
+.school-billing-amount { display: block; margin-top: .2rem; color: var(--ys-school-subscription-color-063acb, #063acb); font-size: clamp(1.8rem, 3.5vw, 3.15rem); line-height: 1.2; }
 .school-billing select, .school-billing input:not([type="file"]) {
   min-width: 0;
   width: 100%;
   padding: .65rem .75rem;
-  border: 1px solid #bcc8da;
+  border: 1px solid var(--ys-school-subscription-border-bcc8da, #bcc8da);
   border-radius: .6rem;
-  background: #fff;
-  color: #0c172c;
+  background: var(--ys-school-subscription-background-ffffff, #fff);
+  color: var(--ys-school-subscription-color-0c172c, #0c172c);
 }
 .school-billing select { margin-top: .55rem; }
 .school-billing-methods, .school-billing-destinations, .school-billing-details, .school-billing-actions { display: grid; gap: .8rem; }
 .school-billing-methods { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: 1rem; }
-.school-billing-methods button { min-height: 3.25rem; flex-wrap: wrap; background: #edf0f6; font-weight: 700; }
+.school-billing-methods button { min-height: 3.25rem; flex-wrap: wrap; background: var(--ys-school-subscription-background-edf0f6, #edf0f6); font-weight: 700; }
 .school-billing-methods button[aria-pressed="true"], .school-billing-actions .school-billing-button {
   border-color: transparent;
   background: linear-gradient(105deg, #0763f2, #0542dc);
@@ -157,25 +157,25 @@
 .school-billing-destinations { grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); }
 .school-billing-card {
   padding: 1rem clamp(.85rem, 2vw, 1.8rem);
-  border: 1px solid #c7d0de;
+  border: 1px solid var(--ys-school-subscription-border-c7d0de, #c7d0de);
   border-radius: .75rem;
-  background: #fff;
+  background: var(--ys-school-subscription-background-ffffff, #fff);
 }
 .school-billing-card h3 { display: flex; align-items: center; gap: .9rem; font-size: clamp(1.1rem, 1.8vw, 1.55rem); }
 .school-billing-card h3 span { display: grid; flex: 0 0 3rem; height: 3rem; place-items: center; border-radius: 50%; }
 .school-billing-card .bank-icon { color: #fff; background: #f47c0d; }
-.school-billing-card .mobile-icon { color: #168633; background: #dff6e8; }
+.school-billing-card .mobile-icon { color: var(--ys-school-subscription-color-168633, #168633); background: var(--ys-school-subscription-background-dff6e8, #dff6e8); }
 .school-billing-card dl { display: grid; gap: .65rem; margin: 1rem 0; }
 .school-billing-card dl > div { display: grid; grid-template-columns: minmax(7rem, .8fr) minmax(0, 1.5fr); align-items: center; gap: .55rem; }
 .school-billing-card dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.school-billing-reference { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .65rem .8rem; border-radius: .55rem; background: #e9f0ff; }
-.school-billing-reference strong { display: block; color: #0641ca; overflow-wrap: anywhere; }
+.school-billing-reference { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .65rem .8rem; border-radius: .55rem; background: var(--ys-school-subscription-background-e9f0ff, #e9f0ff); }
+.school-billing-reference strong { display: block; color: var(--ys-school-subscription-color-0641ca, #0641ca); overflow-wrap: anywhere; }
 .school-billing-details { grid-template-columns: 1fr 1fr; margin-top: 1.35rem; }
 .school-billing-details label { display: block; font-weight: 700; }
-.school-billing-details label > span { color: #bd2438; }
+.school-billing-details label > span { color: var(--ys-school-subscription-color-bd2438, #bd2438); }
 .school-billing-fields { display: grid; align-content: start; gap: .75rem; }
 .school-billing-input { position: relative; margin-top: .4rem; }
-.school-billing-input svg { position: absolute; top: .72rem; left: .75rem; color: #60759a; pointer-events: none; }
+.school-billing-input svg { position: absolute; top: .72rem; left: .75rem; color: var(--ys-school-subscription-color-60759a, #60759a); pointer-events: none; }
 .school-billing .school-billing-input input { padding-left: 2.25rem; }
 .school-billing-upload {
   position: relative;
@@ -188,20 +188,20 @@
   padding: .7rem;
   border: 1px dashed #8193b0;
   border-radius: .75rem;
-  background: #f6f8fc;
-  color: #33486c;
+  background: var(--ys-school-subscription-background-f6f8fc, #f6f8fc);
+  color: var(--ys-school-subscription-color-33486c, #33486c);
   font-weight: 400;
 }
 .school-billing-upload:focus-within { outline: 2px solid #0747e7; outline-offset: 2px; }
 .school-billing-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .school-billing-upload input:disabled { cursor: default; }
 .school-billing-upload small { display: block; }
-.school-billing-upload strong { color: #0747e7; }
+.school-billing-upload strong { color: var(--ys-school-subscription-color-0747e7, #0747e7); }
 .school-billing-attachment { margin-top: .5rem; overflow-wrap: anywhere; }
 .school-billing-attachment img { display: block; max-width: min(100%, 20rem); margin-top: .5rem; }
 .school-billing-actions { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); margin-top: 1.4rem; }
-.school-billing-actions p { display: flex; align-items: center; gap: .85rem; padding: .85rem 1rem; border-radius: .7rem; background: #e9effb; }
-.school-billing-actions p svg { flex-shrink: 0; color: #063ace; }
+.school-billing-actions p { display: flex; align-items: center; gap: .85rem; padding: .85rem 1rem; border-radius: .7rem; background: var(--ys-school-subscription-background-e9effb, #e9effb); }
+.school-billing-actions p svg { flex-shrink: 0; color: var(--ys-school-subscription-color-063ace, #063ace); }
 .school-billing-actions button:disabled { opacity: .62; }
 .school-billing-message { margin-top: .8rem !important; }
 .school-billing-history { margin-top: 1.2rem; }
@@ -211,7 +211,7 @@
 }
 @container (max-width: 580px) {
   .school-billing-summary, .school-billing-destinations, .school-billing-details, .school-billing-actions { grid-template-columns: 1fr; }
-  .school-billing-summary > * + * { margin: .7rem 0 0; padding: .55rem 0 0; border-left: 0; border-top: 1px solid #c2cce3; }
+  .school-billing-summary > * + * { margin: .7rem 0 0; padding: .55rem 0 0; border-left: 0; border-top: 1px solid var(--ys-school-subscription-border-top-c2cce3, #c2cce3); }
   .school-billing-methods { grid-template-columns: 1fr; }
 }
 
@@ -222,17 +222,54 @@
   gap: .9rem;
   margin-top: 1.8rem;
   padding: 1rem 1.15rem;
-  border: 1px solid #d5dfef;
+  border: 1px solid var(--ys-school-subscription-border-d5dfef, #d5dfef);
   border-radius: .8rem;
-  background: #f4f7fc;
+  background: var(--ys-school-subscription-background-f4f7fc, #f4f7fc);
 }
-.school-donation-support svg { color: #1246cc; }
+.school-donation-support svg { color: var(--ys-school-subscription-color-1246cc, #1246cc); }
 .school-donation-support div { flex: 1 1 19rem; }
 .school-subscription .school-donation-support h3 { font-size: 1.1rem; margin-bottom: .2rem; }
 .school-donation-support button {
-  border: 1px solid #becce3;
-  color: #1246cc;
-  background: #fff;
+  border: 1px solid var(--ys-school-subscription-border-becce3, #becce3);
+  color: var(--ys-school-subscription-color-1246cc, #1246cc);
+  background: var(--ys-school-subscription-background-ffffff, #fff);
   border-radius: .55rem;
   padding: .55rem .8rem;
 }
+
+@media screen { :root[data-theme='dark'] {
+--ys-school-subscription-color-0c172c:#f1f5f9;
+--ys-school-subscription-color-354154:#f1f5f9;
+--ys-school-subscription-background-d8eaff:#25344b;
+--ys-school-subscription-border-c5cfdd:#334155;
+--ys-school-subscription-background-ffffff:#1e293b;
+--ys-school-subscription-color-1246cc:#f1f5f9;
+--ys-school-subscription-border-top-d2dae5:#334155;
+--ys-school-subscription-border-bec8d8:#334155;
+--ys-school-subscription-background-e9edf3:#25344b;
+--ys-school-subscription-background-f0f3fc:#25344b;
+--ys-school-subscription-background-e7eefc:#25344b;
+--ys-school-subscription-border-left-c2cce3:#334155;
+--ys-school-subscription-background-d9e1f1:#25344b;
+--ys-school-subscription-color-0343cc:#f1f5f9;
+--ys-school-subscription-background-cadaff:#25344b;
+--ys-school-subscription-color-063acb:#f1f5f9;
+--ys-school-subscription-border-bcc8da:#334155;
+--ys-school-subscription-background-edf0f6:#25344b;
+--ys-school-subscription-border-c7d0de:#334155;
+--ys-school-subscription-color-168633:#aebdd0;
+--ys-school-subscription-background-dff6e8:#25344b;
+--ys-school-subscription-background-e9f0ff:#25344b;
+--ys-school-subscription-color-0641ca:#f1f5f9;
+--ys-school-subscription-color-bd2438:#f1f5f9;
+--ys-school-subscription-color-60759a:#aebdd0;
+--ys-school-subscription-background-f6f8fc:#1e293b;
+--ys-school-subscription-color-33486c:#f1f5f9;
+--ys-school-subscription-color-0747e7:#f1f5f9;
+--ys-school-subscription-background-e9effb:#25344b;
+--ys-school-subscription-color-063ace:#f1f5f9;
+--ys-school-subscription-border-top-c2cce3:#334155;
+--ys-school-subscription-border-d5dfef:#334155;
+--ys-school-subscription-background-f4f7fc:#25344b;
+--ys-school-subscription-border-becce3:#334155;
+} }

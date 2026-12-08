@@ -49,12 +49,12 @@
 .school-year-table-wrap::-webkit-scrollbar-track,
 .school-period-list::-webkit-scrollbar-track {
   border-radius: 9px;
-  background: #edf2f8;
+  background: var(--ys-school-setup-layout-background-edf2f8, #edf2f8);
 }
 
 .school-year-table-wrap::-webkit-scrollbar-thumb,
 .school-period-list::-webkit-scrollbar-thumb {
-  border: 2px solid #edf2f8;
+  border: 2px solid var(--ys-school-setup-layout-border-edf2f8, #edf2f8);
   border-radius: 9px;
   background: #9bb7df;
 }
@@ -105,7 +105,7 @@
   align-items: center;
   gap: 9px;
   padding: 2px 15px 8px;
-  color: #52698a;
+  color: var(--ys-school-setup-layout-color-52698a, #52698a);
   font-size: 9px;
 }
 
@@ -306,3 +306,9 @@
     padding-inline: 12px;
   }
 }
+
+@media screen { :root[data-theme='dark'] {
+--ys-school-setup-layout-background-edf2f8:#25344b;
+--ys-school-setup-layout-border-edf2f8:#334155;
+--ys-school-setup-layout-color-52698a:#aebdd0;
+} }
