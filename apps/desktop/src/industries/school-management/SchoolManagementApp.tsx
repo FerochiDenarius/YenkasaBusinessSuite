@@ -185,6 +185,9 @@ function SchoolManagementShell() {
 
   useEffect(() => {
     if (!initialized || restoring) return;
+    // Authentication and activation transitions invalidate previous navigation notices.
+    setDeniedMessage('');
+    setSetupNotice('');
     if (!setupComplete) {
       setActive(ownerRequired && !identity ? 'School Login' : 'School Setup');
       return;
@@ -676,9 +679,13 @@ function SchoolManagementShell() {
               <SchoolLoginPage
                 message={authError || setupNotice}
                 onOwnerAuthenticated={(session) => {
+                  setDeniedMessage('');
+                  setSetupNotice('');
                   void authenticateOwner(session);
                 }}
                 onStaffAuthenticated={async (session) => {
+                  setDeniedMessage('');
+                  setSetupNotice('');
                   await authenticateStaff(session);
                 }}
               />
