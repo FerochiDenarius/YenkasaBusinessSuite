@@ -72,3 +72,21 @@
 :root[data-school-brand] .school-app-shell .fee-config button.fee-primary {background:var(--school-brand-primary);color:var(--school-brand-on-primary);border-color:var(--school-brand-primary);}
 :root[data-school-brand] .school-app-shell .fee-config button[aria-pressed=true] {background:var(--school-brand-tint);color:var(--school-brand-ink);border-color:var(--school-brand-primary);}
 }
+
+/* Operational tables only: printed receipts and report documents retain their paper palette. */
+@media screen {
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) {background:#1e293b;color:#e2e8f0;}
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) th {background:#25344b;color:#cbd5e1;border-color:#475569;}
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) td {background-color:#1e293b;color:#e2e8f0;border-color:#475569;}
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) td :is(strong,b) {color:#f1f5f9;}
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) td :is(small,.sc-table-subtext) {color:#b6c5d9;}
+:root[data-theme='dark'] .school-app-shell :is(.school-resource-table,.school-year-table,.school-exam-review-table,.sp-table,.um-table,.sc-table-wrap table,.student-table-wrap table) tbody tr:hover td {background-color:#25344b;}
+:root[data-theme='dark'] .school-app-shell :is(.um-actions button,.student-actions button,.sc-outline-button,.school-outline-button) {color:#dbeafe;background:#172235;border-color:#475569;}
+:root[data-theme='dark'] .school-app-shell :is(.um-actions button,.student-actions button) svg {stroke:currentColor;}
+:root[data-theme='dark'] .school-app-shell .school-dashboard-page {--dashboard-purple:#c4b5fd;}
+:root[data-theme='dark'][data-school-brand] .school-app-shell .school-dashboard-page {--dashboard-purple:var(--school-brand-ink);}
+:root[data-theme='dark'] .school-app-shell .school-reports {--report-accent:#93c5fd;}
+:root[data-theme='dark'][data-school-brand] .school-app-shell .school-reports {--report-accent:var(--school-brand-ink);}
+:root[data-theme='dark'] .school-app-shell :is(.school-dashboard-user,.school-dashboard-user strong,.school-dashboard-refresh) {color:#e2e8f0;}
+:root[data-theme='dark'] .school-app-shell .school-dashboard-no-report {color:#b6c5d9;}
+}
