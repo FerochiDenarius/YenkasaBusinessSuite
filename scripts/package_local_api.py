@@ -38,6 +38,8 @@ def main() -> None:
     config = Path(tempfile.gettempdir()) / 'ykbuildstock-pyinstaller-config'
     config.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
+    if sys.platform == 'darwin' and not environment.get('YENKASA_TELEMETRY_API_URL', '').strip():
+        environment['YENKASA_TELEMETRY_API_URL'] = 'https://zzbdrzxyrwywrbmqietk.supabase.co/functions/v1/registration-api'
     environment.setdefault('PYINSTALLER_CONFIG_DIR', str(config))
     crypto_options = ['--hidden-import', '_hashlib', '--hidden-import', '_ssl'] if sys.platform == 'darwin' else []
     command = [
