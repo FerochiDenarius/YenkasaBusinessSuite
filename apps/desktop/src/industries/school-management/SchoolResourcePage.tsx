@@ -3,6 +3,7 @@ import { Pencil, Save, Search, Trash2 } from 'lucide-react';
 import type { AcademicYear } from '@yenkasa/contracts';
 import type { SchoolRecord } from '../../renderer/api';
 import { schoolRecordsApi } from '../../renderer/api';
+import { SchoolAttendanceRegister } from './SchoolAttendanceRegister';
 import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 
 type ModuleName =
@@ -354,7 +355,7 @@ export function SchoolResourcePage({
     }
   };
   useEffect(() => {
-    void load();
+    if (module !== 'Attendance') void load();
   }, [module, selectedModule, visibleResources.join('|')]);
   const reset = () => {
     setDraft({});
@@ -419,6 +420,7 @@ export function SchoolResourcePage({
     }
   };
 
+  if (module === 'Attendance') return <SchoolAttendanceRegister canCreate={canCreate} canEdit={canEdit} />;
   if (module === 'Dashboard')
     return (
       <section className="school-module-page">

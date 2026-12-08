@@ -2820,6 +2820,15 @@ def complete_school_admission(payload: AdmissionCompletePayload, request: Reques
         session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id or '', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_admission_completed', target_user_id=student.id, created_at=now))
         session.commit()
         return {'student': student_result, 'admission': admission_result, 'feeAssignmentsCreated': fee_count}
+@app.get('/api/school/attendance-roster')
+def get_attendance_roster(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request, 'attendance_view')
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, 'attendance')
+        rows = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource.in_(['classes', 'students']), SchoolRecord.active == True)).all()
+        return {'classes': [school_record_payload(row) for row in rows if row.resource == 'classes'],
+                'students': [{**school_record_payload(row), 'data': {key: json.loads(row.data_json or '{}').get(key, '') for key in ('firstName', 'lastName', 'className', 'stream', 'studentNumber')}} for row in rows if row.resource == 'students']}
+
 @app.get('/api/school/records/{resource}')
 def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
