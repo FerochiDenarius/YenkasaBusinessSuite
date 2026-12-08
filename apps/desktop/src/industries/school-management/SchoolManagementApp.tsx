@@ -9,6 +9,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   MessageSquare,
   RefreshCw,
   Settings,
@@ -50,7 +52,8 @@ import {
   schoolSyncApi,
   type SchoolSyncStatus,
 } from '../../renderer/api';
-import { applySchoolAppearance } from './school-appearance';
+import { applySchoolAppearance, readPersonalTheme, setPersonalTheme } from './school-appearance';
+import './school-dark-theme.css';
 import { ProductLogo } from '../../renderer/ProductLogo';
 
 const schoolNavigation = [
@@ -117,6 +120,8 @@ function SchoolManagementShell() {
   const [deniedMessage, setDeniedMessage] = useState('');
   const [appearanceError, setAppearanceError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState(readPersonalTheme);
+  useEffect(() => { setPersonalTheme(theme); }, [theme]);
 
   useEffect(() => {
     const update = () => setNetworkOnline(navigator.onLine);
@@ -511,6 +516,10 @@ function SchoolManagementShell() {
             <small>YenkasaBusinessSuite - School workspace</small>
           </div>
           <div className="school-app-top-actions">
+            <button type="button" className="school-theme-toggle" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} aria-pressed={theme === 'dark'} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            </button>
             <span>
               {networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
               {networkOnline ? 'Online' : 'Offline'}

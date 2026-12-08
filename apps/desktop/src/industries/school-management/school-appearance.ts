@@ -2,12 +2,7 @@ import type { CompanyRegistration } from '@yenkasa/contracts';
 
 export function applySchoolAppearance(company: CompanyRegistration) {
   const root = document.documentElement;
-  root.dataset.theme =
-    company.uiTheme === 'dark' ||
-    (company.uiTheme === 'system' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches)
-      ? 'dark'
-      : 'light';
+  root.dataset.theme = readPersonalTheme();
   root.style.setProperty('--ui-font-scale', String(company.uiFontScale ?? 1));
   root.style.setProperty('--ui-icon-scale', String(company.uiIconScale ?? 1));
   root.style.setProperty(
@@ -30,4 +25,12 @@ export function applySchoolAppearance(company: CompanyRegistration) {
     '--brand-accent',
     company.useBrandColours ? company.accentColor : '#d7263d',
   );
+}
+
+export function readPersonalTheme(): 'light' | 'dark' {
+  try { return localStorage.getItem('yenkasa.school.personal-theme') === 'dark' ? 'dark' : 'light'; } catch { return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
+}
+export function setPersonalTheme(theme: 'light' | 'dark') {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('yenkasa.school.personal-theme', theme); } catch { /* Theme still applies for this session. */ }
 }

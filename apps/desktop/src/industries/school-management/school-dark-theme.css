@@ -1,0 +1,14 @@
+.school-app-top-actions .school-theme-toggle { border: 1px solid #94a3b8; border-radius: 8px; padding: 7px 10px; white-space: nowrap; }
+.school-theme-toggle:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
+@media screen {
+:root[data-theme='dark'] .school-app-shell { color-scheme: dark; --school-dark-bg:#101827; --school-dark-surface:#1e293b; --school-dark-text:#e2e8f0; --school-dark-border:#475569; color:var(--school-dark-text); background:var(--school-dark-bg); }
+:root[data-theme='dark'] .school-app-shell :is(.school-app-content,.school-app-main,.school-app-topbar,[class$="-page"],.school-cashier,.school-login-wrap) { background:var(--school-dark-bg); color:var(--school-dark-text); border-color:var(--school-dark-border); }
+:root[data-theme='dark'] .school-app-shell :is([class$="-card"],[class$="-panel"],[class$="-dialog"] > section,[class$="-modal"],[class$="-nav"],table,thead,tbody,tr,td,th) { background:var(--school-dark-surface); color:var(--school-dark-text); border-color:var(--school-dark-border); }
+:root[data-theme='dark'] .school-app-shell :is(h1,h2,h3,h4,label,p,small,dt,dd) { color:var(--school-dark-text); }
+:root[data-theme='dark'] .school-app-shell :is(input:not([type="color"]),select,textarea) { background:#172234; color:#f1f5f9; border-color:#64748b; }
+:root[data-theme='dark'] .school-app-shell :is(input,textarea)::placeholder { color:#a3b2c6; }
+:root[data-theme='dark'] .school-app-top-actions button { color:#e2e8f0; }
+:root[data-theme='dark'] .school-app-topbar small { color:#b6c5d9; }
+:root[data-theme='dark'] .school-app-shell :is([class*="outline-button"],[class*="secondary-button"],[class*="refresh"],[class*="search-results"] button) { background:#25354a; color:#e2e8f0; border-color:#64748b; }
+:root[data-theme='dark'] .school-app-shell tr:hover td { background:#29394e; }
+}
