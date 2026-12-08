@@ -56,3 +56,19 @@
 :root[data-school-brand] .school-app-shell .school-reports .school-report-categories button.active {background:var(--school-brand-tint);border-bottom-color:var(--school-brand-primary);color:var(--school-brand-ink);}
 :root[data-school-brand] .school-app-shell .um-primary:hover:not(:disabled) {background:var(--school-brand-primary);filter:brightness(.94);}
 }
+
+/* Fee configuration embeds its own styles; explicitly override those in dark mode. */
+@media screen {
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table {background:#1e293b;color:#e2e8f0;}
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table th {background:#25344b;color:#cbd5e1;}
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table td,
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table td strong {color:#f1f5f9;}
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table :is(th,td),
+:root[data-theme='dark'] .school-app-shell .fee-config :is(.fee-editor,.fee-filters) {border-color:#475569;}
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-table .fee-active {color:#6ee7b7;}
+:root[data-theme='dark'] .school-app-shell .fee-config .fee-total td {background:#25344b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-app-shell .fee-config button:not(.fee-primary):not([aria-pressed=true]) {background:#172235;color:#e2e8f0;border-color:#475569;}
+:root[data-theme='dark'] .school-app-shell .fee-config button[aria-pressed=true] {background:#334155;color:#e2e8f0;border-color:#64748b;}
+:root[data-school-brand] .school-app-shell .fee-config button.fee-primary {background:var(--school-brand-primary);color:var(--school-brand-on-primary);border-color:var(--school-brand-primary);}
+:root[data-school-brand] .school-app-shell .fee-config button[aria-pressed=true] {background:var(--school-brand-tint);color:var(--school-brand-ink);border-color:var(--school-brand-primary);}
+}
