@@ -111,3 +111,17 @@
 :root[data-workspace-heading] .school-app-shell .school-dashboard-page {--dashboard-deep:var(--workspace-heading);}
 :root[data-workspace-mutedtext] .school-app-shell .school-dashboard-page {--dashboard-muted:var(--workspace-mutedtext);}
 }
+
+/* Workspace palette: operational surfaces only, excluding paper documents. */
+@media screen {
+:root[data-workspace-background] .school-app-shell :is(.school-cashier,.students-page,.admission-page,.um-page,.sp-page,.school-exam-review,.exam-review-dashboard){background:var(--workspace-background)!important;}
+:root[data-workspace-surface] .school-app-shell :is(.sc-card,.student-metrics article,.student-table-wrap,.student-grid article,.admission-card,.admission-side>section,.admission-steps,.um-card,.sp-role-card,.sp-special-card,.school-exam-review-table-wrap,.school-exam-review-queue,.exam-review-metrics>article,.exam-review-details>article,.exam-review-filters,.school-report-metrics article,.school-report-controls,.school-settings-nav){background:var(--workspace-surface)!important;}
+:root[data-workspace-surface] .school-app-shell :is(.sc-table-wrap,.student-table-wrap,.um-table,.sp-table,.school-exam-review-table,.fee-config .fee-table) td{background-color:var(--workspace-surface)!important;}
+:root[data-workspace-heading] .school-app-shell :is(.school-cashier,.students-page,.admission-page,.um-page,.sp-page,.school-exam-review,.exam-review-dashboard) :is(h1,h2,h3,h4){color:var(--workspace-heading)!important;}
+:root[data-workspace-text] .school-app-shell :is(.sc-table-wrap,.student-table-wrap,.um-table,.sp-table,.school-exam-review-table,.fee-config .fee-table) :is(td,th){color:var(--workspace-text)!important;}
+:root[data-workspace-text] .school-app-shell :is(.admission-grid label,.school-settings-field,.sc-filters label,.sc-history-filters label,.school-report-controls label,.school-report-metrics span){color:var(--workspace-text)!important;}
+:root[data-workspace-mutedtext] .school-app-shell :is(.sc-header p,.sc-muted,.sc-table-subtext,.sc-empty,.students-empty,.admission-heading p,.um-heading p,.um-user small,.um-empty,.sp-heading p,.sp-section-heading p,.sp-footer-note,.school-exam-review-heading p,.school-exam-review-queue>p,.school-exam-review-empty){color:var(--workspace-mutedtext)!important;}
+:root[data-workspace-button] .school-app-shell :is(.sp-primary,.school-exam-review-actions button:last-child,.school-exam-review-queue article>button,.student-pagination button.active,.view-toggle .active,.admission-steps button.active span,.exam-review-dashboard [role=tablist] button[aria-selected=true]){background:var(--workspace-button)!important;color:var(--workspace-button-ink)!important;border-color:var(--workspace-button)!important;}
+:root[data-workspace-menu] .school-app-shell :is(.school-settings-nav button.active,.school-report-categories button.active){background:var(--workspace-menu)!important;color:var(--workspace-menu-ink)!important;border-color:var(--workspace-menu)!important;}
+:root[data-workspace-menu] .school-app-shell .school-report-categories button.active svg{color:currentColor!important;}
+}
