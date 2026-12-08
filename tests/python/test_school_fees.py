@@ -239,6 +239,43 @@ def test_fee_template_targets_students_and_preserves_existing_obligations(fee_sy
     }]
 
 
+def test_apply_school_fees_all_frequencies_and_admission_once(fee_system):
+    system = fee_system
+    client, headers = system['client'], system['headers']
+    template_id, next_term_id = str(uuid4()), str(uuid4())
+    with DbSession(system['engine']) as session:
+        student = session.get(SchoolRecord, system['student_id'])
+        student_data = json.loads(student.data_json)
+        config = {
+            'settingsType': 'FEE_STRUCTURE', 'academicYearId': system['year_id'],
+            'termId': system['term_id'], 'className': student_data['className'],
+            'studentIds': [student.id],
+            'items': [
+                {'description': 'New Exam Fee', 'amountPesewas': 20000, 'frequency': 'TERM'},
+                {'description': 'New Admission Fee', 'amountPesewas': 30000, 'frequency': 'ADMISSION_ONCE'},
+                {'description': 'New Manual Fee', 'amountPesewas': 10000, 'frequency': 'MANUAL'},
+            ],
+        }
+        session.add(AcademicTerm(id=next_term_id, company_id=1, academic_year_id=system['year_id'],
+                                 name='Term 2', start_date='2027-01-01', end_date='2027-03-31'))
+        session.add(SchoolRecord(id=template_id, company_id=1, resource='school-settings',
+                                 record_key='MIXED-TEMPLATE', data_json=json.dumps(config), active=True))
+        session.commit()
+    route = f'/api/school/fees/templates/{template_id}/apply'
+    assert client.post(route, headers=headers).json() == {'created': 3, 'skipped': 0}
+    assert client.post(route, headers=headers).json() == {'created': 0, 'skipped': 3}
+    response = client.get(f"/api/school/fees/students/{system['student_id']}/statement",
+                          params={'academic_year_id': system['year_id'], 'term_id': system['term_id']},
+                          headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()['outstandingPesewas'] == 69000
+    with DbSession(system['engine']) as session:
+        config['termId'] = next_term_id
+        session.get(SchoolRecord, template_id).data_json = json.dumps(config)
+        session.commit()
+    assert client.post(route, headers=headers).json() == {'created': 2, 'skipped': 1}
+
+
 def test_cashier_can_read_fees_but_cannot_configure_them(fee_system, monkeypatch):
     system = fee_system
     user_id = str(uuid4())

@@ -616,29 +616,31 @@ def school_fees_router():
             if year is None or term is None:
                 raise HTTPException(422, 'Invalid academic period')
             billed_targets = set()
+            historical_targets = set()
             for fee in session.scalars(select(SchoolRecord).where(
                 SchoolRecord.company_id == company_id, SchoolRecord.resource == 'fees',
                 SchoolRecord.active.is_(True),
             )):
                 data = record_data(fee)
-                if fee_matches_period(data, year, term, dated=True):
-                    label = str(data.get('feeName') or data.get('description') or fee.record_key).strip().casefold()
-                    for field in ('studentRecordId', 'studentNumber'):
-                        if data.get(field):
-                            billed_targets.add((str(data[field]), label))
+                label = str(data.get('feeName') or data.get('description') or fee.record_key).strip().casefold()
+                for field in ('studentRecordId', 'studentNumber'):
+                    if data.get(field):
+                        target = (str(data[field]), label)
+                        historical_targets.add(target)
+                        if fee_matches_period(data, year, term, dated=True):
+                            billed_targets.add(target)
             students = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active.is_(True))).all()
             for student in students:
                 data = record_data(student)
                 if not fee_template_matches_student(config, student.id, data) or str(data.get('status', 'ACTIVE')).upper() in {'INACTIVE', 'WITHDRAWN', 'ARCHIVED'}:
                     continue
                 for item in config['items']:
-                    # Bulk term billing must never charge admission-only or manual items.
-                    if item['frequency'] != 'TERM':
-                        continue
+                    frequency = item['frequency']
                     description = item['description'].strip()
+                    targets = historical_targets if frequency == 'ADMISSION_ONCE' else billed_targets
                     key = '|'.join((year.id, term.id, student.id, description.casefold()))
-                    if ((student.id, description.casefold()) in billed_targets
-                            or (student.record_key, description.casefold()) in billed_targets
+                    if ((student.id, description.casefold()) in targets
+                            or (student.record_key, description.casefold()) in targets
                             or session.scalar(select(SchoolFeeAssignmentKey.id).where(
                                 SchoolFeeAssignmentKey.company_id == company_id,
                                 SchoolFeeAssignmentKey.assignment_key == key,
@@ -647,7 +649,7 @@ def school_fees_router():
                         continue
                     record_id = str(uuid4())
                     amount = item['amountPesewas']
-                    fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': data.get('className', ''), 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': 'TERM'}
+                    fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': data.get('className', ''), 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': frequency}
                     record = SchoolRecord(id=record_id, company_id=company_id, resource='fees', record_key=f'FEE-{record_id}', data_json=json.dumps(fee_data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
                     assignment = SchoolFeeAssignmentKey(id=str(uuid4()), company_id=company_id, fee_record_id=record_id, assignment_key=key)
                     session.add(record)
@@ -655,6 +657,8 @@ def school_fees_router():
                     session.flush()
                     enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fees', entity_id=record_id, operation='UPSERT', payload=school_record_payload(record), idempotency_key=f'school-fee-assignment:{record_id}')
                     enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fee_assignment_key', entity_id=assignment.id, operation='UPSERT', payload={'id': assignment.id, 'feeRecordId': record_id, 'assignmentKey': key}, idempotency_key=f'school-fee-assignment-key:{assignment.id}')
+                    billed_targets.update((identity, description.casefold()) for identity in (student.id, student.record_key))
+                    historical_targets.update((identity, description.casefold()) for identity in (student.id, student.record_key))
                     created += 1
             session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=actor_id, action='school_fee_template_applied', target_user_id=template.id, created_at=now))
             session.commit()

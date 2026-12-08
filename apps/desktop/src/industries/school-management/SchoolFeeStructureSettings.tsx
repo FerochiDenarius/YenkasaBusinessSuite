@@ -18,7 +18,6 @@ export function SchoolFeeStructureSettings() {
   const [ready, setReady] = useState(false);
   const [frequency, setFrequency] = useState('TERM');
   const [rows, setRows] = useState<SchoolRecord[]>([]);
-  const [assignmentRefresh, setAssignmentRefresh] = useState(0);
   const [tab, setTab] = useState('payments');
   const [editing, setEditing] = useState(false);
   const [copyClass, setCopyClass] = useState('');
@@ -39,7 +38,7 @@ export function SchoolFeeStructureSettings() {
     setRows([]);
     if (year && term) schoolFeesApi.assignments(year, term).then(r => { if (active) setRows(r.assignments); }).catch(e => { if (active) setError(String(e.message || e)); });
     return () => { active = false; };
-  }, [year, term, assignmentRefresh]);
+  }, [year, term]);
   const selectedClass = classes.find(c => c.name === className);
   const classStudents = students.filter(student => student.className === className);
   const streams = Array.from(new Set(classStudents.flatMap(student => student.stream ? [student.stream] : []))).sort();
@@ -60,23 +59,13 @@ export function SchoolFeeStructureSettings() {
       const result = template ? await schoolRecordsApi.update('school-settings', template.id, {recordKey: templateKey, data}) : await schoolRecordsApi.create('school-settings', {recordKey: templateKey, data});
       setTemplates(old => [...old.filter(r => r.id !== result.record.id), result.record]);
       setEditing(false);
-      if (frequency === 'TERM' && eligibleStudents.length) {
-        try {
-          const applied = await schoolFeesApi.applyTemplate(result.record.id);
-          setAssignmentRefresh(current => current + 1);
-          setMessage(`Fee saved. ${applied.created} new obligations are available in Cashier. ${applied.skipped} existing obligations kept.`);
-        } catch (e) {
-          setError(`Fee saved, but billing could not finish. Use Apply Term Fees to retry. ${e instanceof Error ? e.message : ''}`);
-        }
-      } else {
-        setMessage('Fee template saved.');
-      }
+      setMessage('Fee template saved. Use Apply School Fees to Class to bill eligible students.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save template.'); }
     finally { setBusy(false); }
   }
   async function applyTemplate() {
     if (busy || !template || !eligibleStudents.length) return;
-    if (!window.confirm('Apply all saved term fees to ' + eligibleStudents.length + ' eligible students in ' + className + '? Existing assignments will be skipped. Admission and manual fees are excluded.')) return;
+    if (!window.confirm('Apply all saved school fees (including manual fees) to ' + eligibleStudents.length + ' eligible students in ' + className + '? Existing obligations will be preserved. Admission-once fees already billed in any term will be skipped.')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await schoolFeesApi.applyTemplate(template.id);
@@ -183,9 +172,9 @@ export function SchoolFeeStructureSettings() {
           {name==='Custom' && <label className="school-settings-field">Custom payment type<input required value={custom} onChange={e=>setCustom(e.target.value)}/></label>}
           <label className="school-settings-field">Amount per student (GH₵)<input required type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
           <label className="school-settings-field">Frequency<select value={frequency} onChange={e=>setFrequency(e.target.value)}><option value="TERM">Every term</option><option value="ADMISSION_ONCE">Once on admission</option><option value="MANUAL">Manual assignment</option></select></label>
-          <div className="fee-actions"><button className="fee-primary" type="submit">{frequency === 'TERM' && eligibleStudents.length ? 'Save and Bill Term Fee' : 'Save Payment Type'}</button><button type="button" disabled={!!stream || !!studentId || !selectedClass?.studentCount} onClick={e=>void save(e)}>Assign Fee to Existing Students</button><button type="button" onClick={()=>setEditing(false)}>Cancel</button></div>
+          <div className="fee-actions"><button className="fee-primary" type="submit">Save Payment Type</button><button type="button" disabled={!!stream || !!studentId || !selectedClass?.studentCount} onClick={e=>void save(e)}>Assign Fee to Existing Students</button><button type="button" onClick={()=>setEditing(false)}>Cancel</button></div>
         </form>}
-        <div className="fee-actions"><button className="fee-primary" type="button" disabled={!template || !eligibleStudents.length || !items.some(i=>i.frequency==='TERM')} onClick={()=>void applyTemplate()}>Apply Term Fees</button><button type="button" disabled={!!stream || !!studentId || !items.length} onClick={()=>setCopyClass(classes.find(c=>c.name!==className)?.name || '')}>Copy Fees to Another Class</button></div>
+        <div className="fee-actions"><button className="fee-primary" type="button" disabled={!template || !eligibleStudents.length || !items.length} onClick={()=>void applyTemplate()}>Apply School Fees to Class</button><button type="button" disabled={!!stream || !!studentId || !items.length} onClick={()=>setCopyClass(classes.find(c=>c.name!==className)?.name || '')}>Copy Fees to Another Class</button></div>
         {copyClass && <div className="fee-editor"><label className="school-settings-field">Destination class<select value={copyClass} onChange={e=>setCopyClass(e.target.value)}>{classes.filter(c=>c.name!==className).map(c=><option key={c.name}>{c.name}</option>)}</select></label><div className="fee-actions"><button type="button" onClick={()=>void copyFees()}>Confirm copy</button><button type="button" onClick={()=>setCopyClass('')}>Cancel</button></div></div>}
         {!selectedClass?.studentCount && <p>No students enrolled in this class. Save payment types now and apply fees after enrolment.</p>}
       </>}
