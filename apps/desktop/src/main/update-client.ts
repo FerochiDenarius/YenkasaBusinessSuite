@@ -103,7 +103,7 @@ export async function verifyDownloadedInstaller(path: string, release: Manifest)
     sha512Hash.update(chunk);
   }
   if (sha256Hash.digest('hex') !== release.sha256 ||
-      (release.os === 'windows' && sha512Hash.digest('base64') !== release.sha512)) {
+      (release.os !== 'macos' && sha512Hash.digest('base64') !== release.sha512)) {
     throw new Error('The downloaded installer does not match the authenticated release hashes.');
   }
 }
