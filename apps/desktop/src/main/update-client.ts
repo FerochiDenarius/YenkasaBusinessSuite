@@ -114,7 +114,7 @@ export async function downloadMacPackage(current: string, release: Manifest, cac
   if (release.os !== 'macos' || (release.arch !== 'x64' && release.arch !== 'arm64') ||
       !/^[a-f0-9]{32}$/.test(release.id) ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.pkg$/.test(release.filename)) throw invalidMetadata();
-  const target = { os: 'macos' as const, arch: release.arch };
+  const target: { os: 'macos'; arch: 'x64' | 'arm64' } = { os: 'macos', arch: release.arch };
   const fresh = await checkUpdate(current, target);
   if (!fresh || canonicalJson(fresh) !== canonicalJson(release)) throw new Error('The authenticated release changed before download.');
   await mkdir(cache, { recursive: true, mode: 0o700 });
