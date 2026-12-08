@@ -354,6 +354,7 @@ function SchoolManagementShell() {
     }
     if (ownerRequired && !identity) {
       setSetupNotice('Sign in to continue.');
+      setDeniedMessage('');
       setActive('School Login');
       setSidebarOpen(false);
       return;
@@ -394,6 +395,8 @@ function SchoolManagementShell() {
       return;
     }
     if (!identity && label !== 'School Setup') {
+      setDeniedMessage('');
+      setSetupNotice('Sign in to continue.');
       setActive('School Login');
       setSidebarOpen(false);
       return;
@@ -524,6 +527,9 @@ function SchoolManagementShell() {
               {networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
               {networkOnline ? 'Online' : 'Offline'}
             </span>
+            {!identity && initialized && !restoring && (
+              <button type="button" onClick={() => navigate('School Login')}>Sign in</button>
+            )}
             {identity && (
               <span
                 className="school-app-user-identity"
@@ -604,9 +610,9 @@ function SchoolManagementShell() {
                 ? 'Validating saved school session...'
                 : 'Initializing School Management...'}
             </div>
-          ) : deniedMessage ? (
+          ) : deniedMessage && identity ? (
             <SchoolAccessDenied message={deniedMessage} />
-          ) : setupNotice && active !== 'School Setup' ? (
+          ) : setupNotice && identity && active !== 'School Setup' && active !== 'School Login' ? (
             <SchoolAccessDenied message={setupNotice} />
           ) : (active === 'Device Activation' || activationPending) && activationSession ? (
             <SchoolDeviceActivation
