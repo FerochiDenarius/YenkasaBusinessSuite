@@ -10,3 +10,33 @@
 :root[data-theme='dark'] .school-dashboard-page { --dashboard-deep:#f1f5f9; --dashboard-muted:#aebdd0; --dashboard-border:#334155; background:#0f172a; }
 :root[data-theme='dark'] .school-dashboard-page svg text { fill:#e2e8f0; }
 }
+
+/* Organization branding is opt-in and independent of personal theme. */
+@media screen {
+:root[data-school-brand] .school-app-shell {
+  --report-accent: var(--school-brand-primary);
+  --school-brand-tint: color-mix(in srgb, var(--school-brand-secondary) 24%, white);
+  --school-brand-ink: color-mix(in srgb, var(--school-brand-primary) 70%, black);
+}
+:root[data-school-brand][data-theme='dark'] .school-app-shell {
+  --school-brand-tint: color-mix(in srgb, var(--school-brand-secondary) 16%, #1e293b);
+  --school-brand-ink: color-mix(in srgb, var(--school-brand-primary) 45%, white);
+}
+:root[data-school-brand] .school-app-shell .school-app-sidebar nav button.active,
+:root[data-school-brand] .school-app-shell :is(.school-primary-button,.school-step-tabs button.active,.school-resource-tabs button.active,.school-settings-nav button.active,.school-settings-primary,.view-toggle .active,.student-pagination button.active,.school-support-filters button.active,.school-support-actions button.primary) {
+  background:var(--school-brand-primary);color:var(--school-brand-on-primary);border-color:var(--school-brand-primary);box-shadow:none;
+}
+:root[data-school-brand] .school-app-shell .students-primary {
+  background:var(--school-brand-primary)!important;color:var(--school-brand-on-primary)!important;
+}
+:root[data-school-brand] .school-app-shell :is(.students-title-icon,.school-support-category button.active,.school-report-categories button.active) {
+  background:var(--school-brand-tint);color:var(--school-brand-ink);border-color:var(--school-brand-primary);
+}
+:root[data-school-brand] .school-app-shell :is(.school-report-categories button.active,.school-prospectus-view-tabs button.active) {
+  border-bottom-color:var(--school-brand-primary);color:var(--school-brand-ink);
+}
+:root[data-school-brand] .school-app-shell :is(.school-reports-heading > svg,.school-support-auto-heading svg) {color:var(--school-brand-ink);}
+:root[data-school-brand] .school-app-shell .school-app-brand {border-bottom:2px solid var(--school-brand-accent);}
+:root[data-school-brand] .school-app-shell :is(input[type='checkbox'],input[type='radio'],input[type='range']) {accent-color:var(--school-brand-primary);}
+:root[data-school-brand] .school-app-shell :focus-visible {outline-color:var(--school-brand-accent);}
+}
