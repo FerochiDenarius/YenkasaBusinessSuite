@@ -55,7 +55,11 @@ export type DocumentTemplateStoredState = Omit<
   DocumentTemplateSettings,
   'templates'
 >;
+export type WorkspaceColourKey = 'button' | 'menu' | 'sidebar' | 'header' | 'background' | 'surface' | 'text' | 'mutedText' | 'heading' | 'card1' | 'card2' | 'card3' | 'card4' | 'card5';
+export type WorkspaceColours = Partial<Record<WorkspaceColourKey | `${'light' | 'dark'}_${WorkspaceColourKey}`, string>>;
+
 export interface CompanyRegistration {
+  workspaceColours?: WorkspaceColours;
   registeredName: string;
   tradingName: string;
   category: string;

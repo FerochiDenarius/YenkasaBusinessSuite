@@ -862,6 +862,7 @@ export type SchoolRecordDraft = {
   active?: boolean;
 };
 export const schoolRecordsApi = {
+  attendanceRoster: () => request<{classes: SchoolRecord[]; students: SchoolRecord[]}>('/api/school/attendance-roster', {headers: schoolSetupHeaders()}),
   examinationOptions: () => request<{ options: Record<string, string[]>; academicYears: AcademicYear[] }>('/api/school/examination-options', { headers: schoolSetupHeaders() }),
   list: async (
     resource: string,

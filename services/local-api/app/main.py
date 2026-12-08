@@ -272,6 +272,7 @@ class Company(Base):
     show_logo_invoices: Mapped[bool] = mapped_column(default=True)
     use_brand_colours: Mapped[bool] = mapped_column(default=True)
     ui_theme: Mapped[str] = mapped_column(String(20), default='light')
+    workspace_colours_json: Mapped[str] = mapped_column(Text, default='{}')
     ui_font_scale: Mapped[float] = mapped_column(default=1.0)
     ui_icon_scale: Mapped[float] = mapped_column(default=1.0)
     ui_control_scale: Mapped[float] = mapped_column(default=1.0)
@@ -1025,6 +1026,7 @@ class CompanyPayload(BaseModel):
     showLogoInvoices: bool = True
     useBrandColours: bool = True
     uiTheme: str = 'light'
+    workspaceColours: Optional[dict[str, str]] = None
     uiFontScale: float = 1.0
     uiIconScale: float = 1.0
     uiControlScale: float = 1.0
@@ -1534,6 +1536,7 @@ def ensure_company_columns() -> None:
     with engine.begin() as connection:
         additions = {
             'ui_theme': "VARCHAR(20) DEFAULT 'light'",
+            'workspace_colours_json': "TEXT DEFAULT '{}'",
             'ui_font_scale': 'FLOAT DEFAULT 1.0',
             'ui_icon_scale': 'FLOAT DEFAULT 1.0',
             'ui_control_scale': 'FLOAT DEFAULT 1.0',
@@ -1713,6 +1716,12 @@ def save_company(payload: CompanyPayload, request: Request) -> dict:
     if payload.logoRef:
         if len(payload.logoRef) > 3_000_000: raise HTTPException(422, 'Logo data is too large')
         if not payload.logoRef.startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,')): raise HTTPException(422, 'Logo must be PNG, JPG or WebP image data')
+    if payload.workspaceColours is not None:
+        allowed = {'button', 'menu', 'background', 'surface', 'text', 'mutedText', 'heading', 'card1', 'card2', 'card3', 'card4', 'card5'}
+        allowed.update({'sidebar', 'header'})
+        allowed.update({f'{mode}_{key}' for mode in ('light', 'dark') for key in tuple(allowed)})
+        if any(key not in allowed or not re.fullmatch(r'#[0-9a-fA-F]{6}', value) for key, value in payload.workspaceColours.items()):
+            raise HTTPException(422, 'Invalid workspace colour configuration')
     if payload.uiTheme not in {'light', 'dark', 'system'}: raise HTTPException(422, 'UI theme must be light, dark or system')
     if not 0.85 <= payload.uiFontScale <= 1.2 or not 0.85 <= payload.uiIconScale <= 1.2 or not 0.85 <= payload.uiControlScale <= 1.2:
         raise HTTPException(422, 'UI scale values must be between 0.85 and 1.2')
@@ -1723,6 +1732,8 @@ def save_company(payload: CompanyPayload, request: Request) -> dict:
             raise HTTPException(422, 'Select a supported business industry')
         company.registered_name = payload.registeredName.strip(); company.trading_name = payload.tradingName.strip(); company.category = payload.category; company.email = str(payload.email); company.phone = payload.phone; company.country = payload.country; company.address = payload.address; company.currency = payload.currency; company.timezone = payload.timezone; company.brand_color = payload.brandColor; company.industry_profile = payload.industryProfile
         company.tagline = payload.tagline; company.logo_ref = payload.logoRef; company.secondary_color = payload.secondaryColor; company.accent_color = payload.accentColor; company.show_logo_receipts = payload.showLogoReceipts; company.show_logo_invoices = payload.showLogoInvoices; company.use_brand_colours = payload.useBrandColours; company.ui_theme = payload.uiTheme; company.ui_font_scale = payload.uiFontScale; company.ui_icon_scale = payload.uiIconScale; company.ui_control_scale = payload.uiControlScale; company.document_templates_json = json.dumps(payload.documentTemplates)
+        if payload.workspaceColours is not None:
+            company.workspace_colours_json = json.dumps(payload.workspaceColours)
         installation_id = get_installation_id(session)
         session.commit(); session.refresh(company)
         try:
@@ -2809,6 +2820,15 @@ def complete_school_admission(payload: AdmissionCompletePayload, request: Reques
         session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id or '', actor_user_id=request.headers.get('x-user-id', 'HQ_OWNER'), action='school_admission_completed', target_user_id=student.id, created_at=now))
         session.commit()
         return {'student': student_result, 'admission': admission_result, 'feeAssignmentsCreated': fee_count}
+@app.get('/api/school/attendance-roster')
+def get_attendance_roster(request: Request) -> dict:
+    company_id, _ = require_school_setup_access(request, 'attendance_view')
+    with Session(engine) as session:
+        require_completed_school_setup(session, company_id, 'attendance')
+        rows = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource.in_(['classes', 'students']), SchoolRecord.active == True)).all()
+        return {'classes': [school_record_payload(row) for row in rows if row.resource == 'classes'],
+                'students': [{**school_record_payload(row), 'data': {key: json.loads(row.data_json or '{}').get(key, '') for key in ('firstName', 'lastName', 'className', 'stream', 'studentNumber')}} for row in rows if row.resource == 'students']}
+
 @app.get('/api/school/records/{resource}')
 def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
@@ -6686,7 +6706,10 @@ def protected_branch_action(action: str, request: Request) -> dict:
 def to_payload(company: Company) -> dict:
     try: document_templates = json.loads(company.document_templates_json or '{}')
     except json.JSONDecodeError: document_templates = {}
-    return {'registeredName': company.registered_name, 'tradingName': company.trading_name, 'category': company.category, 'email': company.email, 'phone': company.phone, 'country': company.country, 'address': company.address, 'currency': company.currency, 'timezone': company.timezone, 'brandColor': company.brand_color, 'tagline': company.tagline, 'logoRef': company.logo_ref, 'secondaryColor': company.secondary_color, 'accentColor': company.accent_color, 'showLogoReceipts': company.show_logo_receipts, 'showLogoInvoices': company.show_logo_invoices, 'useBrandColours': company.use_brand_colours, 'uiTheme': company.ui_theme, 'uiFontScale': company.ui_font_scale, 'uiIconScale': company.ui_icon_scale, 'uiControlScale': company.ui_control_scale, 'industryProfile': company.industry_profile or 'BLOCK_FACTORY_MANUFACTURING', 'documentTemplates': document_templates}
+    try: workspace_colours = json.loads(company.workspace_colours_json or '{}')
+    except (TypeError, ValueError): workspace_colours = {}
+    if not isinstance(workspace_colours, dict): workspace_colours = {}
+    return {'workspaceColours': workspace_colours, 'registeredName': company.registered_name, 'tradingName': company.trading_name, 'category': company.category, 'email': company.email, 'phone': company.phone, 'country': company.country, 'address': company.address, 'currency': company.currency, 'timezone': company.timezone, 'brandColor': company.brand_color, 'tagline': company.tagline, 'logoRef': company.logo_ref, 'secondaryColor': company.secondary_color, 'accentColor': company.accent_color, 'showLogoReceipts': company.show_logo_receipts, 'showLogoInvoices': company.show_logo_invoices, 'useBrandColours': company.use_brand_colours, 'uiTheme': company.ui_theme, 'uiFontScale': company.ui_font_scale, 'uiIconScale': company.ui_icon_scale, 'uiControlScale': company.ui_control_scale, 'industryProfile': company.industry_profile or 'BLOCK_FACTORY_MANUFACTURING', 'documentTemplates': document_templates}
 
 def to_owner_payload(owner: Owner) -> dict:
     return {'fullName': owner.full_name, 'role': owner.role, 'phone': owner.phone, 'email': owner.email, 'identificationType': owner.identification_type, 'idNumber': owner.id_number, 'dateOfBirth': owner.date_of_birth, 'gender': owner.gender, 'photoRef': owner.photo_ref}

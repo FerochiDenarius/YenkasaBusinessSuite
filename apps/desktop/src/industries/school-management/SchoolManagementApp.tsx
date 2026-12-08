@@ -9,6 +9,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
+  Sun,
   MessageSquare,
   RefreshCw,
   Settings,
@@ -50,7 +52,8 @@ import {
   schoolSyncApi,
   type SchoolSyncStatus,
 } from '../../renderer/api';
-import { applySchoolAppearance } from './school-appearance';
+import { applySchoolAppearance, readPersonalTheme, setPersonalTheme } from './school-appearance';
+import './school-dark-theme.css';
 import { ProductLogo } from '../../renderer/ProductLogo';
 
 const schoolNavigation = [
@@ -117,6 +120,8 @@ function SchoolManagementShell() {
   const [deniedMessage, setDeniedMessage] = useState('');
   const [appearanceError, setAppearanceError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [theme, setTheme] = useState(readPersonalTheme);
+  useEffect(() => { setPersonalTheme(theme); }, [theme]);
 
   useEffect(() => {
     const update = () => setNetworkOnline(navigator.onLine);
@@ -180,6 +185,9 @@ function SchoolManagementShell() {
 
   useEffect(() => {
     if (!initialized || restoring) return;
+    // Authentication and activation transitions invalidate previous navigation notices.
+    setDeniedMessage('');
+    setSetupNotice('');
     if (!setupComplete) {
       setActive(ownerRequired && !identity ? 'School Login' : 'School Setup');
       return;
@@ -349,6 +357,7 @@ function SchoolManagementShell() {
     }
     if (ownerRequired && !identity) {
       setSetupNotice('Sign in to continue.');
+      setDeniedMessage('');
       setActive('School Login');
       setSidebarOpen(false);
       return;
@@ -389,6 +398,8 @@ function SchoolManagementShell() {
       return;
     }
     if (!identity && label !== 'School Setup') {
+      setDeniedMessage('');
+      setSetupNotice('Sign in to continue.');
       setActive('School Login');
       setSidebarOpen(false);
       return;
@@ -511,10 +522,17 @@ function SchoolManagementShell() {
             <small>YenkasaBusinessSuite - School workspace</small>
           </div>
           <div className="school-app-top-actions">
+            <button type="button" className="school-theme-toggle" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} aria-pressed={theme === 'dark'} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}>
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            </button>
             <span>
               {networkOnline ? <Wifi size={16} /> : <WifiOff size={16} />}
               {networkOnline ? 'Online' : 'Offline'}
             </span>
+            {!identity && initialized && !restoring && (
+              <button type="button" onClick={() => navigate('School Login')}>Sign in</button>
+            )}
             {identity && (
               <span
                 className="school-app-user-identity"
@@ -595,9 +613,9 @@ function SchoolManagementShell() {
                 ? 'Validating saved school session...'
                 : 'Initializing School Management...'}
             </div>
-          ) : deniedMessage ? (
+          ) : deniedMessage && identity ? (
             <SchoolAccessDenied message={deniedMessage} />
-          ) : setupNotice && active !== 'School Setup' ? (
+          ) : setupNotice && identity && active !== 'School Setup' && active !== 'School Login' ? (
             <SchoolAccessDenied message={setupNotice} />
           ) : (active === 'Device Activation' || activationPending) && activationSession ? (
             <SchoolDeviceActivation
@@ -661,9 +679,13 @@ function SchoolManagementShell() {
               <SchoolLoginPage
                 message={authError || setupNotice}
                 onOwnerAuthenticated={(session) => {
+                  setDeniedMessage('');
+                  setSetupNotice('');
                   void authenticateOwner(session);
                 }}
                 onStaffAuthenticated={async (session) => {
+                  setDeniedMessage('');
+                  setSetupNotice('');
                   await authenticateStaff(session);
                 }}
               />

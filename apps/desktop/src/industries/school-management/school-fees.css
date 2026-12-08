@@ -1,8 +1,8 @@
 
 .school-cashier {
   padding: 24px;
-  background: #f5f7fb;
-  color: #17243a;
+  background: var(--ys-school-fees-background-f5f7fb, #f5f7fb);
+  color: var(--ys-school-fees-color-17243a, #17243a);
   min-height: 100%;
   font-size: 14px;
 }
@@ -27,7 +27,7 @@
 
 .sc-header p,
 .sc-muted {
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
   margin: 5px 0 14px;
 }
 
@@ -35,8 +35,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #2458ba;
-  background: #eaf1ff;
+  color: var(--ys-school-fees-color-2458ba, #2458ba);
+  background: var(--ys-school-fees-background-eaf1ff, #eaf1ff);
   padding: 10px 16px;
   border-radius: 8px;
 }
@@ -52,9 +52,9 @@
 
 .sc-outline-button,
 .sc-danger-button {
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #334155;
+  border: 1px solid var(--ys-school-fees-border-cbd5e1, #cbd5e1);
+  background: var(--ys-school-fees-background-ffffff, #fff);
+  color: var(--ys-school-fees-color-334155, #334155);
   border-radius: 7px;
   padding: 9px 12px;
   font: inherit;
@@ -63,21 +63,21 @@
 }
 
 .sc-outline-button:hover {
-  background: #f1f5f9;
+  background: var(--ys-school-fees-background-f1f5f9, #f1f5f9);
 }
 
 .sc-danger-button {
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: var(--ys-school-fees-border-color-fecaca, #fecaca);
+  color: var(--ys-school-fees-color-b91c1c, #b91c1c);
 }
 
 .sc-danger-button:hover {
-  background: #fef2f2;
+  background: var(--ys-school-fees-background-fef2f2, #fef2f2);
 }
 
 .sc-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--ys-school-fees-background-ffffff, #ffffff);
+  border: 1px solid var(--ys-school-fees-border-e2e8f0, #e2e8f0);
   border-radius: 10px;
   padding: 22px;
   min-width: 0;
@@ -93,10 +93,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  border: 1px solid #d5deea;
+  border: 1px solid var(--ys-school-fees-border-d5deea, #d5deea);
   border-radius: 7px;
   padding: 0 14px;
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
 }
 
 .sc-search input {
@@ -105,11 +105,11 @@
   width: 100%;
   height: 44px;
   background: transparent;
-  color: #17243a;
+  color: var(--ys-school-fees-color-17243a, #17243a);
 }
 
 .sc-search-results {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ys-school-fees-border-e2e8f0, #e2e8f0);
   margin-top: 6px;
   border-radius: 7px;
   overflow: hidden;
@@ -122,13 +122,13 @@
   justify-content: space-between;
   background: white;
   border: none;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ys-school-fees-border-bottom-e2e8f0, #e2e8f0);
   cursor: pointer;
   text-align: left;
 }
 
 .sc-search-results button:hover {
-  background: #eff6ff;
+  background: var(--ys-school-fees-background-eff6ff, #eff6ff);
 }
 
 .sc-search-results p {
@@ -149,7 +149,7 @@
   display: grid;
   gap: 6px;
   min-width: 190px;
-  color: #475569;
+  color: var(--ys-school-fees-color-475569, #475569);
   font-weight: 600;
 }
 
@@ -157,10 +157,10 @@
 .sc-history-filters input {
   min-height: 40px;
   padding: 8px 10px;
-  border: 1px solid #d5deea;
+  border: 1px solid var(--ys-school-fees-border-d5deea, #d5deea);
   border-radius: 7px;
-  background: #fff;
-  color: #17243a;
+  background: var(--ys-school-fees-background-ffffff, #fff);
+  color: var(--ys-school-fees-color-17243a, #17243a);
   font: inherit;
 }
 
@@ -169,8 +169,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 28px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--ys-school-fees-background-f8fafc, #f8fafc);
+  border: 1px solid var(--ys-school-fees-border-e2e8f0, #e2e8f0);
   border-radius: 8px;
   padding: 16px;
   margin-top: 18px;
@@ -184,7 +184,7 @@
 
 .sc-student span,
 .sc-student small {
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
   margin: 4px 0;
 }
 
@@ -192,8 +192,8 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: #e4edff;
-  color: #2458ba;
+  background: var(--ys-school-fees-background-e4edff, #e4edff);
+  color: var(--ys-school-fees-color-2458ba, #2458ba);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -214,7 +214,7 @@
 }
 
 .sc-summary small {
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
 }
 
 .sc-summary h2 {
@@ -223,11 +223,11 @@
 }
 
 .sc-active {
-  color: #16803c;
+  color: var(--ys-school-fees-color-16803c, #16803c);
 }
 
 .sc-outstanding {
-  color: #dc2626;
+  color: var(--ys-school-fees-color-dc2626, #dc2626);
 }
 
 .sc-payment-grid {
@@ -248,8 +248,8 @@
 }
 
 .sc-table-wrap th {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--ys-school-fees-background-f1f5f9, #f1f5f9);
+  color: var(--ys-school-fees-color-475569, #475569);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -258,13 +258,13 @@
 .sc-table-wrap td,
 .sc-table-wrap th {
   padding: 13px 9px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ys-school-fees-border-bottom-e2e8f0, #e2e8f0);
 }
 
 .sc-table-subtext {
   display: block;
   margin-top: 4px;
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
   font-size: 11px;
 }
 
@@ -291,7 +291,7 @@
 
 .sc-empty {
   text-align: center;
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
   padding: 35px !important;
 }
 
@@ -323,10 +323,10 @@
 .sc-field select {
   width: 100%;
   padding: 12px;
-  border: 1px solid #d5deea;
+  border: 1px solid var(--ys-school-fees-border-d5deea, #d5deea);
   border-radius: 7px;
-  background: #ffffff;
-  color: #17243a;
+  background: var(--ys-school-fees-background-ffffff, #ffffff);
+  color: var(--ys-school-fees-color-17243a, #17243a);
   font: inherit;
 }
 
@@ -344,34 +344,34 @@
 
 .sc-methods button {
   padding: 12px 6px;
-  border: 1px solid #d5deea;
-  background: #ffffff;
+  border: 1px solid var(--ys-school-fees-border-d5deea, #d5deea);
+  background: var(--ys-school-fees-background-ffffff, #ffffff);
   border-radius: 7px;
-  color: #475569;
+  color: var(--ys-school-fees-color-475569, #475569);
   cursor: pointer;
   font-size: 12px;
 }
 
 .sc-methods button.selected {
   border-color: #2563eb;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--ys-school-fees-background-eff6ff, #eff6ff);
+  color: var(--ys-school-fees-color-1d4ed8, #1d4ed8);
   font-weight: 600;
 }
 
 .sc-full-payment {
   background: none;
   border: none;
-  color: #2563eb;
+  color: var(--ys-school-fees-color-2563eb, #2563eb);
   cursor: pointer;
   padding: 8px 0 0;
 }
 
 .sc-warning,
 .sc-pending-payment {
-  background: #fff7ed;
-  color: #9a3412;
-  border: 1px solid #fed7aa;
+  background: var(--ys-school-fees-background-fff7ed, #fff7ed);
+  color: var(--ys-school-fees-color-9a3412, #9a3412);
+  border: 1px solid var(--ys-school-fees-border-fed7aa, #fed7aa);
   border-radius: 7px;
   padding: 12px;
   margin: 12px 0;
@@ -385,8 +385,8 @@
   margin: 12px 0;
   padding: 12px;
   border-radius: 7px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--ys-school-fees-background-f8fafc, #f8fafc);
+  border: 1px solid var(--ys-school-fees-border-e2e8f0, #e2e8f0);
 }
 
 .sc-allocation-preview > strong {
@@ -405,9 +405,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
+  background: var(--ys-school-fees-background-f0fdf4, #f0fdf4);
+  border: 1px solid var(--ys-school-fees-border-bbf7d0, #bbf7d0);
+  color: var(--ys-school-fees-color-166534, #166534);
   border-radius: 7px;
   padding: 16px;
   margin: 18px 0;
@@ -432,8 +432,8 @@
 
 .sc-clear {
   background: white;
-  border: 1px solid #d5deea;
-  color: #475569;
+  border: 1px solid var(--ys-school-fees-border-d5deea, #d5deea);
+  color: var(--ys-school-fees-color-475569, #475569);
 }
 
 .sc-submit {
@@ -454,9 +454,9 @@
   margin-bottom: 16px;
   padding: 12px;
   border-radius: 7px;
-  color: #166534;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
+  color: var(--ys-school-fees-color-166534, #166534);
+  background: var(--ys-school-fees-background-f0fdf4, #f0fdf4);
+  border: 1px solid var(--ys-school-fees-border-bbf7d0, #bbf7d0);
 }
 
 .sc-payment-status {
@@ -466,13 +466,13 @@
   text-transform: capitalize;
   font-size: 12px;
   font-weight: 700;
-  background: #dcfce7;
-  color: #166534;
+  background: var(--ys-school-fees-background-dcfce7, #dcfce7);
+  color: var(--ys-school-fees-color-166534, #166534);
 }
 
 .sc-payment-status.reversed {
-  color: #991b1b;
-  background: #fee2e2;
+  color: var(--ys-school-fees-color-991b1b, #991b1b);
+  background: var(--ys-school-fees-background-fee2e2, #fee2e2);
 }
 
 .sc-history-card {
@@ -499,7 +499,7 @@
   align-items: flex-start;
   gap: 9px;
   margin: 4px 0 18px;
-  color: #475569;
+  color: var(--ys-school-fees-color-475569, #475569);
   line-height: 1.45;
 }
 
@@ -543,9 +543,9 @@
 }
 
 .sc-receipt-print {
-  color: #17243a;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  color: var(--ys-school-fees-color-17243a, #17243a);
+  background: var(--ys-school-fees-background-ffffff, #fff);
+  border: 1px solid var(--ys-school-fees-border-e2e8f0, #e2e8f0);
   padding: 28px;
 }
 
@@ -574,8 +574,8 @@
   gap: 12px;
   margin: 22px 0 12px;
   padding: 12px 0;
-  border-top: 1px solid #cbd5e1;
-  border-bottom: 1px solid #cbd5e1;
+  border-top: 1px solid var(--ys-school-fees-border-top-cbd5e1, #cbd5e1);
+  border-bottom: 1px solid var(--ys-school-fees-border-bottom-cbd5e1, #cbd5e1);
 }
 
 .sc-receipt-student {
@@ -592,7 +592,7 @@
 
 .sc-receipt-student small,
 .sc-receipt-meta {
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
 }
 
 .sc-receipt-print table {
@@ -604,7 +604,7 @@
 .sc-receipt-print td {
   text-align: left;
   padding: 9px 6px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ys-school-fees-border-bottom-e2e8f0, #e2e8f0);
 }
 
 .sc-receipt-total {
@@ -632,14 +632,14 @@
   margin: 36px 0 0 auto;
   padding-top: 5px;
   border-top: 1px solid #94a3b8;
-  color: #64748b;
+  color: var(--ys-school-fees-color-64748b, #64748b);
   font-size: 11px;
   text-align: center;
 }
 
 .sc-receipt-reversed {
   border: 2px solid #b91c1c;
-  color: #b91c1c;
+  color: var(--ys-school-fees-color-b91c1c, #b91c1c);
   text-align: center;
   font-weight: 800;
   padding: 8px;
@@ -650,7 +650,7 @@
 }
 
 .sc-reversal-modal > p {
-  color: #475569;
+  color: var(--ys-school-fees-color-475569, #475569);
   line-height: 1.5;
 }
 
@@ -660,8 +660,8 @@
 }
 
 .sc-error {
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--ys-school-fees-background-fef2f2, #fef2f2);
+  color: var(--ys-school-fees-color-b91c1c, #b91c1c);
   padding: 12px;
   border-radius: 7px;
   margin-bottom: 16px;
@@ -752,6 +752,61 @@
 
 .sc-student-filters { display:grid; grid-template-columns:minmax(150px, 220px) minmax(0,1fr); gap:12px; align-items:end; }
 .sc-student-filters label { display:grid; gap:6px; }
-.sc-student-filters select { width:100%; min-height:40px; border:1px solid #cbd5e1; border-radius:6px; padding:8px; background:transparent; color:inherit; }
+.sc-student-filters select { width:100%; min-height:40px; border:1px solid var(--ys-school-fees-border-cbd5e1, #cbd5e1); border-radius:6px; padding:8px; background:transparent; color:inherit; }
 .sc-search-results { max-height:300px; overflow-y:auto; }
 @media(max-width:700px){ .sc-student-filters { grid-template-columns:1fr; } }
+
+@media screen { :root[data-theme='dark'] {
+--ys-school-fees-background-f5f7fb:#25344b;
+--ys-school-fees-color-17243a:#f1f5f9;
+--ys-school-fees-color-64748b:#aebdd0;
+--ys-school-fees-color-2458ba:#aebdd0;
+--ys-school-fees-background-eaf1ff:#25344b;
+--ys-school-fees-border-cbd5e1:#334155;
+--ys-school-fees-background-ffffff:#1e293b;
+--ys-school-fees-color-334155:#f1f5f9;
+--ys-school-fees-background-f1f5f9:#25344b;
+--ys-school-fees-border-color-fecaca:#334155;
+--ys-school-fees-color-b91c1c:#fca5a5;
+--ys-school-fees-background-fef2f2:#25344b;
+--ys-school-fees-border-e2e8f0:#334155;
+--ys-school-fees-border-d5deea:#334155;
+--ys-school-fees-border-bottom-e2e8f0:#334155;
+--ys-school-fees-background-eff6ff:#25344b;
+--ys-school-fees-color-475569:#aebdd0;
+--ys-school-fees-background-f8fafc:#1e293b;
+--ys-school-fees-background-e4edff:#25344b;
+--ys-school-fees-color-16803c:#6ee7b7;
+--ys-school-fees-color-dc2626:#fca5a5;
+--ys-school-fees-color-1d4ed8:#f1f5f9;
+--ys-school-fees-color-2563eb:#aebdd0;
+--ys-school-fees-background-fff7ed:#1e293b;
+--ys-school-fees-color-9a3412:#fca5a5;
+--ys-school-fees-border-fed7aa:#334155;
+--ys-school-fees-background-f0fdf4:#1e293b;
+--ys-school-fees-border-bbf7d0:#334155;
+--ys-school-fees-color-166534:#6ee7b7;
+--ys-school-fees-background-dcfce7:#25344b;
+--ys-school-fees-color-991b1b:#fca5a5;
+--ys-school-fees-background-fee2e2:#25344b;
+--ys-school-fees-border-top-cbd5e1:#334155;
+--ys-school-fees-border-bottom-cbd5e1:#334155;
+} }
+
+@media screen {
+:root[data-theme='dark'] .school-cashier .sc-history-card {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap table {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap th {background:#25344b;color:#cbd5e1;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap td {background:#1e293b;color:#f1f5f9;border-color:#475569;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap td :is(strong,b,a) {color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap :is(small,.sc-empty,.sc-table-subtext) {color:#b6c5d9;}
+:root[data-theme='dark'] .school-cashier .sc-history-filters label {color:#cbd5e1;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-row-actions button {background:#172235;color:#dbeafe;border-color:#64748b;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-row-actions .sc-danger-button {color:#fca5a5;border-color:#a65b65;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-payment-status {background:#164e3d;color:#a7f3d0;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-payment-status.reversed {background:#572b36;color:#fecaca;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap tbody tr:hover td {background:#25344b;}
+:root[data-theme='dark'] .school-cashier :is(.sc-search-results button,.sc-clear,.sc-reversal-modal,.sc-receipt-modal) {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-search-results button:hover {background:#334155;}
+:root[data-theme='dark'] .school-cashier .sc-receipt-print {background:white;color:#17243a;--ys-school-fees-color-64748b:#475569;--ys-school-fees-border-bottom-e2e8f0:#e2e8f0;--ys-school-fees-border-top-cbd5e1:#cbd5e1;}
+}
