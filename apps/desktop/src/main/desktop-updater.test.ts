@@ -159,6 +159,9 @@ describe('desktop updater installer handoff', () => {
     expect(mocks.quit).toHaveBeenCalledTimes(1);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
     expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.listenerCount('error')).toBe(0);
+    expect(updater.listenerCount('download-progress')).toBe(0);
     expect(recover).not.toHaveBeenCalled();
     expect(mocks.record.mock.calls.some(c => c[0] === 'handoff_requested')).toBe(true);
   });
