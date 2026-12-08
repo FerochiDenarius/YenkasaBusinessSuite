@@ -27,3 +27,21 @@
 --ys-students-page-color-777777:#aebdd0;
 --ys-students-page-border-dcd4e9:#334155;
 } }
+
+@media screen {
+:root[data-theme='dark'] .students-page {background:#0f172a;color:#e2e8f0;}
+:root[data-theme='dark'] .students-page .student-table-wrap {background:#1e293b;border-color:#334155;}
+:root[data-theme='dark'] .students-page .student-table-wrap table {color:#e2e8f0;}
+:root[data-theme='dark'] .students-page .student-table-wrap th {background:#25344b;color:#cbd5e1;border-color:#334155;}
+:root[data-theme='dark'] .students-page .student-table-wrap td {color:#e2e8f0;border-color:#334155;}
+:root[data-theme='dark'] .students-page .student-table-wrap td :is(strong,b,a) {color:#f1f5f9;}
+:root[data-theme='dark'] .students-page .student-table-wrap td small {color:#aebdd0;}
+:root[data-theme='dark'] .students-page .student-table-wrap tr:hover td {background:#25344b;}
+:root[data-theme='dark'] .students-page .student-actions button {color:#93c5fd;background:#172235;border-color:#475569;}
+:root[data-theme='dark'] .students-page .student-actions button:hover {background:#334155;color:#fff;}
+:root[data-theme='dark'] .students-page .student-actions button svg {stroke:currentColor;}
+:root[data-theme='dark'] .students-page .student-grid article {background:#1e293b;color:#e2e8f0;border-color:#334155;}
+:root[data-theme='dark'] .students-page .student-grid article :is(h2,h3,strong) {color:#f1f5f9;}
+:root[data-theme='dark'] .students-page .student-modal {background:#1e293b;color:#e2e8f0;border-color:#334155;}
+:root[data-theme='dark'] .students-page .student-modal :is(h2,h3,label,dt,dd,strong) {color:#e2e8f0;}
+}
