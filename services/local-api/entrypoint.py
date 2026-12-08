@@ -3,6 +3,16 @@ import sys
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--crypto-self-test']:
+        import hashlib
+        import ssl
+        import _hashlib
+        expected = '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b'
+        if hashlib.pbkdf2_hmac('sha256', b'password', b'salt', 1).hex() != expected:
+            raise RuntimeError('PBKDF2 self-test failed')
+        ssl.create_default_context()
+        print('Cryptographic self-test passed')
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--inspect-workspace':
         import json
         from workspace_storage import inspect_workspace

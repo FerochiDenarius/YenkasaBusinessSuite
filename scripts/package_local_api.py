@@ -39,6 +39,7 @@ def main() -> None:
     config.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
     environment.setdefault('PYINSTALLER_CONFIG_DIR', str(config))
+    crypto_options = ['--hidden-import', '_hashlib', '--hidden-import', '_ssl'] if sys.platform == 'darwin' else []
     command = [
         str(pyinstaller), '--noconfirm', '--clean', '--onefile', '--name', 'local-api',
         '--distpath', str(output), '--workpath', str(work), '--specpath', str(work),
@@ -46,9 +47,13 @@ def main() -> None:
         '--collect-submodules', 'sqlalchemy', '--collect-submodules', 'pydantic',
         '--collect-submodules', 'yenkasa_telemetry', '--collect-submodules', 'psycopg',
         '--add-data', f'{SCHOOL_CLOUD_MIGRATIONS}{os.pathsep}cloud-api/industry_migrations/school_management',
+        *crypto_options,
         str(SERVICE / 'entrypoint.py'),
     ]
     subprocess.run(command, cwd=SERVICE, check=True, env=environment)
+    if sys.platform == 'darwin':
+        subprocess.run([str(output / 'local-api'), '--crypto-self-test'],
+                       cwd=SERVICE, check=True, timeout=60, env=environment)
     if custom_output:
         print(output / "local-api")
         return
