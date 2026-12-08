@@ -1,0 +1,32 @@
+appId: com.yenkasa.businesssuite
+productName: YenkasaBusinessSuite
+electronVersion: 33.4.11
+forceCodeSigning: false
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: src/assets/branding/yenkasa-africa-emblem.png
+    to: branding/yenkasa-africa-emblem.png
+  - from: src/assets/branding/yenkasa-africa-emblem.ico
+    to: branding/yenkasa-africa-emblem.ico
+  - from: packaging/local-api
+    to: local-api
+    filter:
+      - local-api*
+  - from: packaging/telemetry-client.json
+    to: telemetry-client.json
+mac:
+  artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
+  target:
+    - pkg
+  identity: null
+  notarize: false
+  category: public.app-category.business
+pkg:
+  installLocation: /Applications
+  allowAnywhere: false
+  allowCurrentUserHome: false
+  allowRootDirectory: true
