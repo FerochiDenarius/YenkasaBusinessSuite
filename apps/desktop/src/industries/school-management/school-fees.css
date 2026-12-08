@@ -792,3 +792,21 @@
 --ys-school-fees-border-top-cbd5e1:#334155;
 --ys-school-fees-border-bottom-cbd5e1:#334155;
 } }
+
+@media screen {
+:root[data-theme='dark'] .school-cashier .sc-history-card {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap table {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap th {background:#25344b;color:#cbd5e1;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap td {background:#1e293b;color:#f1f5f9;border-color:#475569;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap td :is(strong,b,a) {color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap :is(small,.sc-empty,.sc-table-subtext) {color:#b6c5d9;}
+:root[data-theme='dark'] .school-cashier .sc-history-filters label {color:#cbd5e1;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-row-actions button {background:#172235;color:#dbeafe;border-color:#64748b;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-row-actions .sc-danger-button {color:#fca5a5;border-color:#a65b65;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-payment-status {background:#164e3d;color:#a7f3d0;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-payment-status.reversed {background:#572b36;color:#fecaca;}
+:root[data-theme='dark'] .school-cashier .sc-history-card .sc-table-wrap tbody tr:hover td {background:#25344b;}
+:root[data-theme='dark'] .school-cashier :is(.sc-search-results button,.sc-clear,.sc-reversal-modal,.sc-receipt-modal) {background:#1e293b;color:#f1f5f9;}
+:root[data-theme='dark'] .school-cashier .sc-search-results button:hover {background:#334155;}
+:root[data-theme='dark'] .school-cashier .sc-receipt-print {background:white;color:#17243a;--ys-school-fees-color-64748b:#475569;--ys-school-fees-border-bottom-e2e8f0:#e2e8f0;--ys-school-fees-border-top-cbd5e1:#cbd5e1;}
+}
