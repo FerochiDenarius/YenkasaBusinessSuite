@@ -40,3 +40,19 @@
 :root[data-school-brand] .school-app-shell :is(input[type='checkbox'],input[type='radio'],input[type='range']) {accent-color:var(--school-brand-primary);}
 :root[data-school-brand] .school-app-shell :focus-visible {outline-color:var(--school-brand-accent);}
 }
+
+@media screen {
+:root[data-school-brand] .school-app-shell :is(.sc-submit,.school-subscription .school-billing-button,.school-billing-actions .school-billing-button,.school-billing-methods button[aria-pressed="true"],.admission-actions .primary,.admission-steps button.active span,.um-primary,.school-login-wrap .owner-login-submit) {
+ background:var(--school-brand-primary);color:var(--school-brand-on-primary);border-color:var(--school-brand-primary);
+}
+:root[data-school-brand] .school-app-shell :is(.sc-methods button.selected,.school-dashboard-action-icon) {
+ background:var(--school-brand-tint);color:var(--school-brand-ink);border-color:var(--school-brand-primary);
+}
+:root[data-school-brand] .school-app-shell :is(.admission-steps button.active,.um-tabs button.active) {
+ border-bottom-color:var(--school-brand-primary);color:var(--school-brand-ink);
+}
+:root[data-school-brand] .school-app-shell .school-dashboard-page {--dashboard-purple:var(--school-brand-ink);}
+:root[data-school-brand] .school-app-shell .school-reports {--report-accent:var(--school-brand-ink);}
+:root[data-school-brand] .school-app-shell .school-reports .school-report-categories button.active {background:var(--school-brand-tint);border-bottom-color:var(--school-brand-primary);color:var(--school-brand-ink);}
+:root[data-school-brand] .school-app-shell .um-primary:hover:not(:disabled) {background:var(--school-brand-primary);filter:brightness(.94);}
+}
