@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import type { CompanyRegistration } from '@yenkasa/contracts';
+import type { CompanyRegistration, WorkspaceColours, WorkspaceColourKey } from '@yenkasa/contracts';
 import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import {
   academicYearsApi,
@@ -64,6 +64,7 @@ type AllocationDraft = {
 };
 
 type ThemeDraft = {
+  workspaceColours: WorkspaceColours;
   brandColor: string;
   secondaryColor: string;
   accentColor: string;
@@ -129,6 +130,7 @@ const emptyAllocation: AllocationDraft = {
 };
 
 const defaultTheme: ThemeDraft = {
+  workspaceColours: {},
   brandColor: '#7146d9',
   secondaryColor: '#f0eafa',
   accentColor: '#247a58',
@@ -270,6 +272,7 @@ export function SchoolSettingsPage({
       if (companyDetails) {
         applySchoolAppearance(companyDetails);
         setTheme({
+          workspaceColours: companyDetails.workspaceColours ?? {},
           brandColor: companyDetails.brandColor || defaultTheme.brandColor,
           secondaryColor:
             companyDetails.secondaryColor || defaultTheme.secondaryColor,
@@ -1317,6 +1320,7 @@ export function SchoolSettingsPage({
               />
             </label>
           </div>
+          <WorkspacePalette theme={theme} onChange={(workspaceColours) => setTheme((previous) => ({ ...previous, workspaceColours }))} />
           <label className="school-settings-field">
             Text size <span>{Math.round(theme.uiFontScale * 100)}%</span>
             <input
@@ -1452,4 +1456,46 @@ function ReceiptPreview({ template }: { template: SchoolReceiptTemplate }) {
       </article>
     </section>
   );
+}
+
+const paletteGroups: { title: string; fields: [WorkspaceColourKey, string, string, string][] }[] = [
+  { title: 'Navigation & controls', fields: [
+    ['button','Application buttons','#2563eb','#2563eb'],
+    ['menu','Active menu','#2563eb','#2563eb'],
+  ] },
+  { title: 'Surfaces & typography', fields: [
+    ['background','Workspace background','#f1f5f9','#0f172a'],
+    ['surface','Card and panel background','#ffffff','#1e293b'],
+    ['heading','Headings','#0f172a','#f8fafc'],
+    ['text','Normal text','#1e293b','#e2e8f0'],
+    ['mutedText','Secondary text','#475569','#94a3b8'],
+  ] },
+  { title: 'Dashboard accents', fields: [
+    ['card1','Students','#8b5cf6','#8b5cf6'],
+    ['card2','Teachers and staff','#3b82f6','#3b82f6'],
+    ['card3','Classes and subjects','#d97706','#f59e0b'],
+    ['card4','Attendance','#059669','#10b981'],
+    ['card5','School fees','#db2777','#ec4899'],
+  ] },
+];
+
+function WorkspacePalette({theme,onChange}: {theme: ThemeDraft; onChange: (value: WorkspaceColours) => void}) {
+  const dark = theme.uiTheme === 'dark' || (theme.uiTheme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const colours = Object.fromEntries(paletteGroups.flatMap(group => group.fields.map(([key,,light,night]) => [key, theme.workspaceColours[key] ?? (key === 'button' || key === 'menu' ? theme.brandColor : dark ? night : light)]))) as Record<WorkspaceColourKey,string>;
+  const foreground = (hex: string) => {
+    const rgb = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+    return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2] > .179 ? '#000000' : '#ffffff';
+  };
+  return <section className="workspace-palette">
+    <h3>Advanced workspace colours</h3>
+    <p>Choose individual colours or leave them at their theme defaults. Preview changes before saving.</p>
+    {paletteGroups.map(group => <fieldset key={group.title}><legend>{group.title}</legend><div className="workspace-palette-grid">
+      {group.fields.map(([key,label]) => <label key={key} className="school-settings-field">{label}<span className="workspace-palette-picker"><input type="color" value={colours[key]} onChange={event => onChange({...theme.workspaceColours,[key]:event.target.value})}/><code>{colours[key].toUpperCase()}</code></span></label>)}
+    </div></fieldset>)}
+    <div className="workspace-palette-preview" style={{background:colours.background,color:colours.text}}>
+      <aside style={{background:colours.surface}}><strong style={{color:colours.heading}}>YKB</strong><span style={{background:colours.menu,color:foreground(colours.menu)}}>Dashboard</span><span>Students</span><span>School fees</span></aside>
+      <div><h4 style={{color:colours.heading}}>School overview</h4><small style={{color:colours.mutedText}}>Workspace preview · Sample data</small><span className="workspace-palette-demo-button" style={{background:colours.button,color:foreground(colours.button)}}>Add student</span><div className="workspace-palette-cards">{(['card1','card2','card3','card4','card5'] as const).map((key,i)=><article key={key} style={{background:colours.surface,borderLeftColor:colours[key],color:colours.text}}><small>{['Students','Staff','Classes','Attendance','Fees'][i]}</small><strong style={{color:colours.heading}}>{['120','12','8','96%','GH₵ 2,500'][i]}</strong></article>)}</div></div>
+    </div>
+    <button type="button" className="school-settings-secondary" onClick={()=>onChange({})}>Reset advanced colours</button>
+  </section>;
 }
