@@ -1,0 +1,13 @@
+@media screen {
+:root[data-theme='dark'] :is(.suite-welcome,.industry-database-stage){background:#0f172a;color:#f1f5f9;color-scheme:dark}
+:root[data-theme='dark'] :is(.suite-welcome-panel,.suite-welcome-intro,.suite-welcome-select,.industry-db-card,.industry-welcome-card){background:#1e293b;color:#f1f5f9;border-color:#334155}
+:root[data-theme='dark'] :is(.suite-welcome-option,.industry-db-cloud,.industry-welcome-readiness,.industry-db-local){background:#172235;color:#e2e8f0;border-color:#475569}
+:root[data-theme='dark'] :is(.suite-welcome,.industry-database-stage) :is(h1,h2,h3,strong){color:#f1f5f9}
+:root[data-theme='dark'] :is(.suite-welcome,.industry-database-stage) :is(p,small){color:#b6c5d9}
+:root[data-theme='dark'] .suite-welcome-option:hover{background:#25344b}
+:root[data-theme='dark'] .suite-welcome-option.selected{border-color:#60a5fa;background:#203957}
+:root[data-theme='dark'] :is(.suite-welcome-steps,.industry-welcome-footer,.industry-db-heading){border-color:#334155;color:#cbd5e1}
+:root[data-theme='dark'] .industry-secondary-action{background:#25344b;color:#dbeafe;border-color:#475569}
+:root[data-theme='dark'] .industry-db-local{background:#15352e}
+:root[data-theme='dark'] :is(.suite-welcome-product-logo,.industry-stage-product-logo){background:white;border-radius:8px}
+}

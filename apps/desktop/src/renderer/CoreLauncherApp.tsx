@@ -1,3 +1,4 @@
+import './suite-dark-welcome.css';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import { IndustryLauncherPage } from './IndustryLauncherPage';
@@ -20,6 +21,9 @@ const BlockFactoryApplication = lazy(() =>
 );
 
 export function CoreLauncherApp() {
+  useEffect(() => {
+    try { document.documentElement.dataset.theme = localStorage.getItem('yenkasa.school.personal-theme') === 'dark' ? 'dark' : 'light'; } catch { /* Keep current appearance. */ }
+  }, []);
   const [selectedIndustry, setSelectedIndustry] = useState<
     IndustryProfile | ''
   >('');
