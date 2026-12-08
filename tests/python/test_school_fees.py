@@ -25,6 +25,7 @@ from app.main import (  # noqa: E402
     SchoolProfile,
     SchoolRecord,
     SyncOutboxModel,
+    UserAccount,
     app,
     owner_sessions,
     sync_school_outbox_entries,
@@ -179,6 +180,160 @@ def payment_payload(system, *, key='payment-request-0001', amount=3500):
         'method': 'cash',
         'idempotency_key': key,
     }
+
+
+def test_fee_template_targets_students_and_preserves_existing_obligations(fee_system):
+    system = fee_system
+    client, headers = system['client'], system['headers']
+    selected_id, other_id, template_id, next_term_id = (str(uuid4()) for _ in range(4))
+    with DbSession(system['engine']) as session:
+        for student_id, class_name, stream in (
+            (selected_id, 'Primary 2', 'A'),
+            (other_id, 'Primary 2', 'B'),
+        ):
+            session.add(SchoolRecord(
+                id=student_id, company_id=1, resource='students', record_key=student_id,
+                data_json=json.dumps({'fullName': student_id, 'className': class_name, 'stream': stream}),
+                active=True,
+            ))
+        session.add(AcademicTerm(
+            id=next_term_id, company_id=1, academic_year_id=system['year_id'],
+            name='Term 2', start_date='2027-01-01', end_date='2027-03-31',
+        ))
+        config = {
+            'settingsType': 'FEE_STRUCTURE', 'academicYearId': system['year_id'],
+            'termId': system['term_id'], 'className': 'Primary 2', 'stream': 'A',
+            'studentIds': [selected_id],
+            'items': [{'description': 'Exam Fee', 'amountPesewas': 6000, 'frequency': 'TERM'}],
+        }
+        session.add(SchoolRecord(
+            id=template_id, company_id=1, resource='school-settings',
+            record_key='FIXTURE-TEMPLATE', data_json=json.dumps(config), active=True,
+        ))
+        session.commit()
+
+    def get_statement(student_id, term_id):
+        response = client.get(
+            f'/api/school/fees/students/{student_id}/statement',
+            params={'academic_year_id': system['year_id'], 'term_id': term_id}, headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    route = f'/api/school/fees/templates/{template_id}/apply'
+    assert client.post(route, headers=headers).json() == {'created': 1, 'skipped': 0}
+    with DbSession(system['engine']) as session:
+        config['items'][0]['amountPesewas'] = 7000
+        session.get(SchoolRecord, template_id).data_json = json.dumps(config)
+        session.commit()
+    assert client.post(route, headers=headers).json() == {'created': 0, 'skipped': 1}
+    term_id = system['term_id']
+    assert get_statement(selected_id, term_id)['outstandingPesewas'] == 6000
+    assert get_statement(other_id, term_id)['fees'] == []
+    assert get_statement(system['student_id'], term_id)['outstandingPesewas'] == 9000
+    next_statement = get_statement(selected_id, next_term_id)
+    assert next_statement['outstandingPesewas'] == 0
+    assert next_statement['arrears'] == [{
+        'academicYearId': system['year_id'], 'academicYear': '2026/2027',
+        'termId': term_id, 'term': 'Term 1', 'outstandingPesewas': 6000,
+    }]
+
+
+def test_apply_school_fees_all_frequencies_and_admission_once(fee_system):
+    system = fee_system
+    client, headers = system['client'], system['headers']
+    template_id, next_term_id = str(uuid4()), str(uuid4())
+    with DbSession(system['engine']) as session:
+        student = session.get(SchoolRecord, system['student_id'])
+        student_data = json.loads(student.data_json)
+        config = {
+            'settingsType': 'FEE_STRUCTURE', 'academicYearId': system['year_id'],
+            'termId': system['term_id'], 'className': student_data['className'],
+            'studentIds': [student.id],
+            'items': [
+                {'description': 'New Exam Fee', 'amountPesewas': 20000, 'frequency': 'TERM'},
+                {'description': 'New Admission Fee', 'amountPesewas': 30000, 'frequency': 'ADMISSION_ONCE'},
+                {'description': 'New Manual Fee', 'amountPesewas': 10000, 'frequency': 'MANUAL'},
+            ],
+        }
+        session.add(AcademicTerm(id=next_term_id, company_id=1, academic_year_id=system['year_id'],
+                                 name='Term 2', start_date='2027-01-01', end_date='2027-03-31'))
+        session.add(SchoolRecord(id=template_id, company_id=1, resource='school-settings',
+                                 record_key='MIXED-TEMPLATE', data_json=json.dumps(config), active=True))
+        session.commit()
+    route = f'/api/school/fees/templates/{template_id}/apply'
+    assert client.post(route, headers=headers).json() == {'created': 3, 'skipped': 0}
+    assert client.post(route, headers=headers).json() == {'created': 0, 'skipped': 3}
+    response = client.get(f"/api/school/fees/students/{system['student_id']}/statement",
+                          params={'academic_year_id': system['year_id'], 'term_id': system['term_id']},
+                          headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()['outstandingPesewas'] == 69000
+    with DbSession(system['engine']) as session:
+        config['termId'] = next_term_id
+        session.get(SchoolRecord, template_id).data_json = json.dumps(config)
+        session.commit()
+    assert client.post(route, headers=headers).json() == {'created': 2, 'skipped': 1}
+
+
+def test_cashier_can_read_fees_but_cannot_configure_them(fee_system, monkeypatch):
+    system = fee_system
+    user_id = str(uuid4())
+    token = f'fee-cashier-{uuid4()}'
+    with DbSession(system['engine']) as session:
+        session.add(UserAccount(
+            id=user_id, company_id=1, branch_id='', username='fee-cashier', email='fees@example.invalid',
+            full_name='Test Cashier', role='CASHIER', password_hash='test-hash', active=True,
+            permissions_json=json.dumps(['school_fees_view', 'school_payments_create']),
+        ))
+        session.commit()
+    monkeypatch.setitem(main_module.school_user_sessions, token, user_id)
+    monkeypatch.setattr(main_module, 'device_activation_enforced', lambda: False)
+    headers = {'X-School-User-Session': token}
+    client = system['client']
+    assert client.get('/api/school/fees/students', headers=headers).status_code == 200
+    assert client.post(
+        '/api/school/fees/templates/fixture/apply', headers=headers,
+    ).status_code == 403
+    assert client.put(f"/api/school/fees/assignments/{system['fee_id']}", headers=headers, json={
+        'academic_year_id': system['year_id'], 'term_id': system['term_id'],
+        'description': 'Unauthorized price', 'amount_pesewas': 1,
+    }).status_code == 403
+    for amount in (-1, 0, 1.5):
+        assert client.post('/api/school/fees/payments', headers=headers, json={
+            **payment_payload(system), 'amount_pesewas': amount,
+        }).status_code == 422
+
+
+def test_failed_payment_rolls_back_ledger_and_can_retry_same_key(fee_system, monkeypatch):
+    system = fee_system
+    with DbSession(system['engine']) as session:
+        session.add(SchoolFeeCollectionAuthority(
+            company_id=1, fee_record_id=system['fee_id'], installation_id='install-a',
+            claimed_at='2026-09-01T00:00:00Z',
+        ))
+        session.commit()
+
+    def fail_outbox(*args, **kwargs):
+        raise RuntimeError('simulated outbox failure')
+
+    draft = payment_payload(system, amount=9000)
+    with monkeypatch.context() as patch:
+        patch.setattr(school_fees, 'enqueue_outbox', fail_outbox)
+        client = TestClient(app, raise_server_exceptions=False)
+        assert client.post('/api/school/fees/payments', headers=system['headers'], json=draft).status_code == 500
+    with DbSession(system['engine']) as session:
+        assert session.scalars(select(SchoolFeePayment)).all() == []
+
+    response = system['client'].post('/api/school/fees/payments', headers=system['headers'], json=draft)
+    assert response.status_code == 200, response.text
+    assert response.json()['statement']['outstandingPesewas'] == 0
+    assert response.json()['payment']['receiptNumber'].endswith('-000001')
+    assignments = system['client'].get('/api/school/fees/assignments', headers=system['headers'], params={
+        'academic_year_id': system['year_id'], 'term_id': system['term_id'],
+    }).json()['assignments']
+    fee = next(row['data'] for row in assignments if row['id'] == system['fee_id'])
+    assert (fee['billedPesewas'], fee['ledgerPaidPesewas'], fee['ledgerOutstandingPesewas']) == (10000, 10000, 0)
 
 
 def test_cashier_flow_persists_receipt_history_and_reversal(fee_system, monkeypatch):

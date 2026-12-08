@@ -2226,6 +2226,14 @@ def validate_school_record(resource: str, data: dict) -> None:
         if data.get('settingsType') == 'FEE_STRUCTURE':
             if not all(isinstance(data.get(k), str) and data[k].strip() for k in ('academicYearId', 'termId', 'className')):
                 raise HTTPException(422, 'Choose academic year, term and class')
+            stream = data.get('stream', '')
+            if not isinstance(stream, str) or len(stream) > 120:
+                raise HTTPException(422, 'Invalid fee template stream')
+            student_ids = data.get('studentIds', [])
+            if (not isinstance(student_ids, list) or len(student_ids) > 1000
+                    or any(not isinstance(value, str) or not 1 <= len(value) <= 36 for value in student_ids)
+                    or len(set(student_ids)) != len(student_ids)):
+                raise HTTPException(422, 'Choose valid students for the fee template')
             items = data.get('items')
             if not isinstance(items, list) or not 1 <= len(items) <= 50:
                 raise HTTPException(422, 'Configure between 1 and 50 payment types')
@@ -2710,6 +2718,16 @@ def next_school_student_number(request: Request) -> dict:
         while sequence in used: sequence += 1
         return {'studentNumber': f'{prefix}{sequence:04d}'}
 
+def fee_template_matches_student(config: dict, student_id: str, data: dict) -> bool:
+    stream = str(config.get('stream') or '').strip().casefold()
+    student_ids = config.get('studentIds') or []
+    return (
+        str(config.get('className') or '').strip().casefold() == str(data.get('className') or '').strip().casefold()
+        and (not stream or stream == str(data.get('stream') or '').strip().casefold())
+        and (not student_ids or student_id in student_ids)
+    )
+
+
 def assign_admission_template_fees(session: Session, company_id: int, student: SchoolRecord, data: dict, now: str) -> int:
     year = session.scalar(select(AcademicYear).where(AcademicYear.company_id == company_id, AcademicYear.active.is_(True)))
     if year is None:
@@ -2722,33 +2740,32 @@ def assign_admission_template_fees(session: Session, company_id: int, student: S
     matches = []
     for template in templates:
         config = json.loads(template.data_json or '{}')
-        if config.get('settingsType') == 'FEE_STRUCTURE' and config.get('academicYearId') == year.id and config.get('termId') == term.id and str(config.get('className', '')).strip().casefold() == class_name.casefold():
+        if (config.get('settingsType') == 'FEE_STRUCTURE' and config.get('academicYearId') == year.id
+                and config.get('termId') == term.id and fee_template_matches_student(config, student.id, data)):
             matches.append((template, config))
-    if len(matches) > 1:
-        raise HTTPException(409, 'Multiple fee templates match this class and period; ask the administrator to resolve them')
-    if not matches:
-        return 0
-    template, config = matches[0]
-    validate_school_record('school-settings', config)
     count = 0
-    for item in config['items']:
-        if item['frequency'] not in {'TERM', 'ADMISSION_ONCE'}:
-            continue
-        description = item['description'].strip()
-        key = '|'.join((year.id, term.id, student.id, description.casefold()))
-        if session.scalar(select(SchoolFeeAssignmentKey.id).where(SchoolFeeAssignmentKey.company_id == company_id, SchoolFeeAssignmentKey.assignment_key == key)):
-            continue
-        record_id = str(uuid4())
-        amount = item['amountPesewas']
-        fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': class_name, 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': item['frequency']}
-        record = SchoolRecord(id=record_id, company_id=company_id, resource='fees', record_key=f'FEE-{record_id}', data_json=json.dumps(fee_data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
-        assignment = SchoolFeeAssignmentKey(id=str(uuid4()), company_id=company_id, fee_record_id=record_id, assignment_key=key)
-        session.add(record)
-        session.add(assignment)
-        session.flush()
-        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fees', entity_id=record_id, operation='UPSERT', payload=school_record_payload(record), idempotency_key=f'school-fee-assignment:{record_id}')
-        enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fee_assignment_key', entity_id=assignment.id, operation='UPSERT', payload={'id': assignment.id, 'feeRecordId': record_id, 'assignmentKey': key}, idempotency_key=f'school-fee-assignment-key:{assignment.id}')
-        count += 1
+    # Apply targeted categories first when templates overlap. Existing obligations stay fixed.
+    matches.sort(key=lambda match: (bool(match[1].get('studentIds')), bool(match[1].get('stream'))), reverse=True)
+    for template, config in matches:
+        validate_school_record('school-settings', config)
+        for item in config['items']:
+            if item['frequency'] not in {'TERM', 'ADMISSION_ONCE'}:
+                continue
+            description = item['description'].strip()
+            key = '|'.join((year.id, term.id, student.id, description.casefold()))
+            if session.scalar(select(SchoolFeeAssignmentKey.id).where(SchoolFeeAssignmentKey.company_id == company_id, SchoolFeeAssignmentKey.assignment_key == key)):
+                continue
+            record_id = str(uuid4())
+            amount = item['amountPesewas']
+            fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': class_name, 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': item['frequency']}
+            record = SchoolRecord(id=record_id, company_id=company_id, resource='fees', record_key=f'FEE-{record_id}', data_json=json.dumps(fee_data, ensure_ascii=False), active=True, created_at=now, updated_at=now)
+            assignment = SchoolFeeAssignmentKey(id=str(uuid4()), company_id=company_id, fee_record_id=record_id, assignment_key=key)
+            session.add(record)
+            session.add(assignment)
+            session.flush()
+            enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fees', entity_id=record_id, operation='UPSERT', payload=school_record_payload(record), idempotency_key=f'school-fee-assignment:{record_id}')
+            enqueue_outbox(session, company_id=company_id, branch_id='', entity_type='school_fee_assignment_key', entity_id=assignment.id, operation='UPSERT', payload={'id': assignment.id, 'feeRecordId': record_id, 'assignmentKey': key}, idempotency_key=f'school-fee-assignment-key:{assignment.id}')
+            count += 1
     return count
 
 @app.post('/api/school/admissions/complete')
