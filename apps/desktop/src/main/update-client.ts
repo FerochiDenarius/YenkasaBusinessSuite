@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, rm, rename } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { UpdateInfo } from 'electron-updater';
 import { canonicalJson, compare, sha256, version } from './update-protocol.mjs';
 
@@ -104,5 +105,56 @@ export async function verifyDownloadedInstaller(path: string, release: Manifest)
   if (sha256Hash.digest('hex') !== release.sha256 ||
       (release.os === 'windows' && sha512Hash.digest('base64') !== release.sha512)) {
     throw new Error('The downloaded installer does not match the authenticated release hashes.');
+  }
+}
+
+/** Download only an authenticated macOS package into a fresh private directory. */
+export async function downloadMacPackage(current: string, release: Manifest, cache: string,
+  progress: (percent: number) => void): Promise<string> {
+  if (release.os !== 'macos' || (release.arch !== 'x64' && release.arch !== 'arm64') ||
+      !/^[a-f0-9]{32}$/.test(release.id) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,135}\.pkg$/.test(release.filename)) throw invalidMetadata();
+  const target = { os: 'macos' as const, arch: release.arch };
+  const fresh = await checkUpdate(current, target);
+  if (!fresh || canonicalJson(fresh) !== canonicalJson(release)) throw new Error('The authenticated release changed before download.');
+  await mkdir(cache, { recursive: true, mode: 0o700 });
+  const directory = await mkdtemp(join(cache, 'pkg-'));
+  const partial = join(directory, 'download.partial');
+  const destination = join(directory, release.filename);
+  try {
+    const response = await fetch(new URL('/v1/packages/' + release.id, apiBase), {
+      redirect: 'error', signal: AbortSignal.timeout(15 * 60 * 1000),
+    });
+    if (!response.ok || !response.body) throw new Error('Could not download the authenticated package.');
+    const reader = response.body.getReader();
+    const file = await open(partial, 'wx', 0o600);
+    let received = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > release.size) throw new Error('The package exceeds its authenticated size.');
+        let offset = 0;
+        while (offset < value.byteLength) {
+          const { bytesWritten } = await file.write(value, offset, value.byteLength - offset);
+          if (!bytesWritten) throw new Error('Could not write the package.');
+          offset += bytesWritten;
+        }
+        progress(Math.min(99, received / release.size * 100));
+      }
+      await file.sync();
+    } finally {
+      try { await reader.cancel(); } finally { await file.close(); }
+    }
+    await verifyDownloadedInstaller(partial, release);
+    const confirmed = await checkUpdate(current, target);
+    if (!confirmed || canonicalJson(confirmed) !== canonicalJson(release)) throw new Error('The authenticated release changed during download.');
+    await rename(partial, destination);
+    progress(100);
+    return destination;
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+    throw error;
   }
 }
