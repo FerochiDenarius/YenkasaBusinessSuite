@@ -11,6 +11,11 @@ if __name__ == '__main__':
         if hashlib.pbkdf2_hmac('sha256', b'password', b'salt', 1).hex() != expected:
             raise RuntimeError('PBKDF2 self-test failed')
         ssl.create_default_context()
+        import psycopg
+        from psycopg import pq
+        if pq.__impl__ != 'binary' or pq.version() <= 0:
+            raise RuntimeError('PostgreSQL binary driver self-test failed')
+        print('PostgreSQL binary driver self-test passed')
         print('Cryptographic self-test passed')
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[1] == '--inspect-workspace':

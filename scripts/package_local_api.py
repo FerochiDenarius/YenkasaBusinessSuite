@@ -50,7 +50,30 @@ def main() -> None:
         *crypto_options,
         str(SERVICE / 'entrypoint.py'),
     ]
-    subprocess.run(command, cwd=SERVICE, check=True, env=environment)
+    if sys.platform == 'darwin':
+        # Isolate the driver wheel from the development environment. Both
+        # consumers must use the same compatible OpenSSL 3 library pair.
+        import importlib.util
+        spec = importlib.util.find_spec('psycopg_binary')
+        if spec is None or not spec.origin:
+            raise SystemExit('macOS packaging requires psycopg_binary.')
+        source = Path(spec.origin).parent
+        with tempfile.TemporaryDirectory(prefix='yenkasa-mac-driver-') as staging:
+            driver = Path(staging) / 'psycopg_binary'
+            shutil.copytree(source, driver)
+            openssl = Path('/usr/local/opt/openssl@3/lib' if os.uname().machine == 'x86_64'
+                           else '/opt/homebrew/opt/openssl@3/lib')
+            for name in ('libcrypto.3.dylib', 'libssl.3.dylib'):
+                target = driver / '.dylibs' / name
+                if not target.is_file() or not (openssl / name).is_file():
+                    raise SystemExit(f'Missing required OpenSSL library: {name}')
+                shutil.copy2(openssl / name, target)
+            # PyInstaller resolves imports using its analysis search paths.
+            command[1:1] = ['--paths', staging]
+            environment['PYTHONPATH'] = staging + os.pathsep + environment.get('PYTHONPATH', '')
+            subprocess.run(command, cwd=SERVICE, check=True, env=environment)
+    else:
+        subprocess.run(command, cwd=SERVICE, check=True, env=environment)
     if sys.platform == 'darwin':
         subprocess.run([str(output / 'local-api'), '--crypto-self-test'],
                        cwd=SERVICE, check=True, timeout=60, env=environment)
