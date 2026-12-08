@@ -6,7 +6,8 @@ import { canonicalJson } from './update-protocol.mjs';
 import { randomUUID } from 'node:crypto';
 import { createUpdateAttemptTracker } from './update-attempt';
 import { createUpdateReportQueue } from './update-report-queue';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { classifyUpdateFailure } from './update-failure';
 import { createUpdateDiagnostics } from './update-diagnostics';
 import type { UpdateState } from '../update-types';
@@ -58,6 +59,7 @@ export function registerUpdater(options: {
   const advance = (next: string) => { stage = next; record('stage_started'); report('stage_started'); };
   record('updater_initialized');
   report('updater_initialized');
+  if (!mac) {
   autoUpdater.logger = {
     info: (message: unknown) => record('library_info', message),
     warn: (message: unknown) => record('library_warning', message),
@@ -67,6 +69,7 @@ export function registerUpdater(options: {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.channel = 'beta';
+  }
 
   const publish = (next: Omit<UpdateState, 'current'>) => {
     state = { current, ...next };
@@ -88,6 +91,7 @@ export function registerUpdater(options: {
     await options.loadScreen(screen);
   }
 
+  if (!mac) {
   autoUpdater.on('checking-for-update', () => publish({ phase: 'checking' }));
   autoUpdater.on('download-progress', progress => {
     if (progress.percent >= lastProgress + 10 || progress.percent === 100) {
@@ -106,6 +110,8 @@ export function registerUpdater(options: {
     console.error('[updater] Electron Updater error', error);
     publish({ phase: 'error', message: 'The update could not be completed. Business Suite remains available.' });
   });
+
+  }
 
   async function check(manual: boolean) {
     if (busy) { if (manual) await show(); return; }
@@ -166,12 +172,15 @@ export function registerUpdater(options: {
     const selected = release;
     const displayRelease = { version: selected.version, notes: selected.notes, size: selected.size };
     let backendPreparationStarted = false;
+    let macPackage: string | undefined;
+    let macHandoff = false;
     track(() => attemptTracker?.save({ id: attemptId, target: selected.version }));
     try {
       publish({ phase: 'downloading', release: displayRelease, percent: 0 });
       lastProgress = -10;
       advance('download');
       const downloaded = mac ? [await downloadMacPackage(current, selected, join(app.getPath('userData'), 'update-packages'), percent => publish({ phase: 'downloading', release: displayRelease, percent }))] : await autoUpdater.downloadUpdate();
+      if (mac) macPackage = downloaded[0];
       advance('locate_installer');
       publish({ phase: 'verifying', release: displayRelease });
       const installer = downloaded.find(path => mac ? /\.pkg$/.test(path) : /\.exe$/i.test(path));
@@ -194,6 +203,7 @@ export function registerUpdater(options: {
       advance('installer_handoff');
       if (mac) {
         await promisify(execFile)('/usr/bin/open', ['-a', '/System/Library/CoreServices/Installer.app', installer], { timeout: 15000 });
+        macHandoff = true;
         record('handoff_requested');
         report('handoff_requested');
         app.quit();
@@ -214,6 +224,14 @@ export function registerUpdater(options: {
       record('handoff_requested');
       report('handoff_requested');
     } catch (error) {
+      if (macPackage && !macHandoff) {
+        const directory = dirname(macPackage);
+        const cache = join(app.getPath('userData'), 'update-packages');
+        if (dirname(directory) === cache && /^pkg-[A-Za-z0-9]+$/.test(directory.slice(cache.length + 1))) {
+          try { await rm(directory, { recursive: true, force: true }); }
+          catch { console.warn('[updater] package cleanup failed'); }
+        }
+      }
       track(() => attemptTracker?.clear());
       const failure = classifyUpdateFailure(error, stage);
       record('installation_failed', error);
