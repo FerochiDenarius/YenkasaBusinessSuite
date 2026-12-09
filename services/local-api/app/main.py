@@ -3597,8 +3597,14 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
 def installation_status() -> dict:
     """Return the non-secret lifecycle state used by the installation gate."""
     cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
+    # Local registration is authoritative for an existing offline workspace.
+    with Session(engine) as session:
+        local_company = session.scalar(select(Company).order_by(Company.id))
+        local_registration = None
+        if local_company is not None and not is_pending_industry_placeholder(local_company):
+            local_registration = {'companyFound': True, 'companyId': local_company.id, 'registeredName': local_company.registered_name, 'tradingName': local_company.trading_name}
     if not cloud_url:
-        return {'state': 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False}
+        return {'state': 'COMPANY_REGISTERED' if local_registration else 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False, **(local_registration or {})}
     try:
         ensure_school_cloud_schema(cloud_url)
         import psycopg
@@ -3610,11 +3616,11 @@ def installation_status() -> dict:
                 cursor.execute('SELECT id, registered_name, trading_name FROM companies ORDER BY created_at LIMIT 1')
                 company = cursor.fetchone()
         if company is None:
-            return {'state': 'COMPANY_NOT_REGISTERED', 'databaseConfigured': True, 'cloudConnected': True, 'companyFound': False, 'schemaReady': True}
+            return {'state': 'COMPANY_REGISTERED' if local_registration else 'COMPANY_NOT_REGISTERED', 'databaseConfigured': True, 'cloudConnected': True, 'companyFound': False, 'schemaReady': True, **(local_registration or {})}
         return {'state': 'COMPANY_REGISTERED', 'databaseConfigured': True, 'cloudConnected': True, 'companyFound': True, 'schemaReady': True, 'companyId': company[0], 'registeredName': company[1], 'tradingName': company[2]}
     except Exception as exc:
         print(f'[installation-status] cloud check failed: {type(exc).__name__}')
-        return {'state': 'CLOUD_UNAVAILABLE', 'databaseConfigured': True, 'cloudConnected': False, 'companyFound': False, 'schemaReady': False}
+        return {'state': 'CLOUD_UNAVAILABLE', 'databaseConfigured': True, 'cloudConnected': False, 'companyFound': False, 'schemaReady': False, **(local_registration or {})}
 
 @app.get('/api/sync/status')
 def get_sync_status(request: Request, branchId: str = '') -> dict:
