@@ -19,6 +19,7 @@ extraResources:
   - from: packaging/telemetry-client.json
     to: telemetry-client.json
 mac:
+  icon: src/assets/branding/yenkasa-africa-emblem.png
   artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
   target:
     - pkg
