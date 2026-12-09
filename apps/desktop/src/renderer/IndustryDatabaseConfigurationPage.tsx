@@ -5,6 +5,7 @@ import { ProductLogo } from './ProductLogo';
 import type { IndustryProfile, InstallationStatus } from './api';
 
 const labels: Record<IndustryProfile, { name: string; organization: string; login: string; staff: string }> = {
+  BUILDERS_STOCK_MANAGEMENT: { name: 'Builders Stock Management', organization: 'business', login: 'Owner Login', staff: 'Branch / Staff Login' },
   SCHOOL_MANAGEMENT: { name: 'School Management', organization: 'school', login: 'School Login', staff: 'Staff Login' },
   BLOCK_FACTORY_MANUFACTURING: { name: 'Block Factory Manufacturing', organization: 'factory', login: 'Owner Login', staff: 'Branch / Staff Login' },
 };
@@ -56,8 +57,8 @@ export function IndustryDatabaseConfigurationPage({
         <div className="industry-welcome-actions">
           {organizationExists ? <>
             <button type="button" className="industry-continue" onClick={onContinue}><LogIn size={17} />{info.login}<ChevronRight size={18} /></button>
-            {industry === 'BLOCK_FACTORY_MANUFACTURING' && <button type="button" className="industry-secondary-action" onClick={onContinue}><Users size={17} />{info.staff}</button>}
-          </> : cloudConfigured && <button type="button" className="industry-continue" onClick={onContinue}><ShieldCheck size={17} />Set Up {industry === 'SCHOOL_MANAGEMENT' ? 'School' : 'Factory'}<ChevronRight size={18} /></button>}
+            {industry !== 'SCHOOL_MANAGEMENT' && <button type="button" className="industry-secondary-action" onClick={onContinue}><Users size={17} />{info.staff}</button>}
+          </> : cloudConfigured && <button type="button" className="industry-continue" onClick={onContinue}><ShieldCheck size={17} />Set Up {industry === 'SCHOOL_MANAGEMENT' ? 'School' : industry === 'BUILDERS_STOCK_MANAGEMENT' ? 'Business' : 'Factory'}<ChevronRight size={18} /></button>}
         </div>
       </>}
       <footer className="industry-welcome-footer"><button type="button" onClick={() => setConfigureCloud(true)}><Database size={16} />Database Configuration</button><button type="button" onClick={onBack}><ArrowLeft size={16} />Back to BusinessSuite Welcome</button></footer>

@@ -238,9 +238,9 @@ const initialInstallationStatus: InstallationStatus = {
   companyFound: false,
 };
 
-export function Dashboard() {
+export function Dashboard({ buildersStock = false }: { buildersStock?: boolean } = {}) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [active, setActive] = useState('Installation Welcome');
+  const [active, setActive] = useState(buildersStock ? 'Business Information' : 'Installation Welcome');
   const [setupExpanded, setSetupExpanded] = useState(true);
   const [branchSession, setBranchSession] = useState<AuthSession | null>(() => {
     try {
@@ -258,9 +258,9 @@ export function Dashboard() {
     }
   });
   const [installationStatus, setInstallationStatus] = useState<InstallationStatus>(initialInstallationStatus);
-  const [initialSetupMode, setInitialSetupMode] = useState(false);
+  const [initialSetupMode, setInitialSetupMode] = useState(buildersStock);
   const [companyLogo, setCompanyLogo] = useState('');
-  const [industryProfile, setIndustryProfile] = useState('');
+  const [industryProfile, setIndustryProfile] = useState(buildersStock ? 'BUILDERS_STOCK_MANAGEMENT' : '');
   const [launcherOnline, setLauncherOnline] = useState(navigator.onLine);
   const [databaseStage, setDatabaseStage] = useState(false);
   const [cloudConfigured, setCloudConfigured] = useState(false);
@@ -272,7 +272,10 @@ export function Dashboard() {
         const status = await installationApi.status();
         if (cancelled) return;
         setInstallationStatus(status);
-        setActive('Installation Welcome');
+        if (buildersStock) {
+          setInitialSetupMode(!status.companyFound);
+          setActive(status.companyFound ? 'Owner Login' : 'Business Information');
+        } else setActive('Installation Welcome');
       } catch {
         if (cancelled) return;
         setInstallationStatus((current) => current.databaseConfigured ? { ...current, state: 'CLOUD_UNAVAILABLE', cloudConnected: false, companyFound: false } : initialInstallationStatus);
@@ -281,7 +284,7 @@ export function Dashboard() {
     };
     void loadInstallationState();
     return () => { cancelled = true; };
-  }, [branchSession, ownerSession]);
+  }, [branchSession, ownerSession, buildersStock]);
   useEffect(() => {
     void window.desktopBridge?.cloud.getConfig().then((config) => setCloudConfigured(Boolean(config.passwordConfigured))).catch(() => setCloudConfigured(false));
   }, []);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, Settings } from 'lucide-react';
 import type { CompanyRegistration, IndustryProfile } from '@yenkasa/contracts';
-import { companyApi, defaultDocumentTemplates } from './api';
+import { companyApi, industryApi, defaultDocumentTemplates } from './api';
 import { ProductLogo } from './ProductLogo';
 
 const initial: CompanyRegistration = {
@@ -45,6 +45,7 @@ const timezones = [
   'UTC (GMT+00:00)',
 ];
 const industries: Array<{ value: IndustryProfile; label: string; available: boolean }> = [
+  { value: 'BUILDERS_STOCK_MANAGEMENT', label: 'Builders Stock Management', available: true },
   { value: 'BLOCK_FACTORY_MANUFACTURING', label: 'Block Factory Manufacturing', available: true },
   { value: 'AGRICULTURE_FARMING_STOCK', label: 'Agricultural and Farming Stock Management', available: false },
   { value: 'WELDING_METAL_FABRICATION', label: 'Welding and Metal Fabrication', available: false },
@@ -76,12 +77,15 @@ export function BusinessInfoPage() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   useEffect(() => {
-    companyApi
-      .get()
-      .then((data) => {
+    Promise.all([companyApi.get(), industryApi.selection()])
+      .then(([data, selection]) => {
         if (data) {
           setValue({ ...initial, ...data });
           setSavedValue({ ...initial, ...data });
+        } else if (selection.industryProfile) {
+          const selected = { ...initial, industryProfile: selection.industryProfile };
+          setValue(selected);
+          setSavedValue(selected);
         }
       })
       .catch((reason) =>
@@ -452,7 +456,7 @@ function IndustryField({ value, onChange, error }: { value: IndustryProfile; onC
           </option>
         ))}
       </select>
-      <small className="field-hint">Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases.</small>
+      <small className="field-hint">Builders Stock, Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases.</small>
       {error && <small id={describedBy} className="field-error">{error}</small>}
     </label>
   );
