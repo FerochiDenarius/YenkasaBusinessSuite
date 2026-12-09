@@ -1,5 +1,5 @@
 import './suite-dark-welcome.css';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import { IndustryLauncherPage } from './IndustryLauncherPage';
 import {
@@ -37,6 +37,9 @@ export function CoreLauncherApp() {
   const [online, setOnline] = useState(navigator.onLine);
   const [error, setError] = useState('');
   const [industryLaunched, setIndustryLaunched] = useState(false);
+  const selectionInProgress = useRef(false);
+  const initialProbeGeneration = useRef(0);
+  const [initializing, setInitializing] = useState(() => new URLSearchParams(window.location.search).has('configureIndustry'));
   useEffect(() => {
     const syncNetwork = () => setOnline(navigator.onLine);
     window.addEventListener('online', syncNetwork);
@@ -44,12 +47,14 @@ export function CoreLauncherApp() {
     const requestedIndustry = new URLSearchParams(window.location.search).get(
       'configureIndustry',
     ) as IndustryProfile | null;
+    const generation = ++initialProbeGeneration.current;
     void Promise.all([
       window.desktopBridge?.cloud.getConfig(),
       industryApi.selection(),
       installationApi.status(),
     ])
       .then(([config, selection, status]) => {
+        if (generation !== initialProbeGeneration.current) return;
         setCloudConfigured(Boolean(config?.passwordConfigured));
         setInstallationStatus(status);
         setOrganizationConfigured(selection.organizationConfigured);
@@ -62,15 +67,21 @@ export function CoreLauncherApp() {
         setDatabaseStage(true);
       })
       .catch((reason: unknown) => {
-      if (requestedIndustry) setError(reason instanceof Error ? reason.message : String(reason));
+      if (generation === initialProbeGeneration.current && requestedIndustry) setError(reason instanceof Error ? reason.message : String(reason));
+    }).finally(() => {
+      if (generation === initialProbeGeneration.current) setInitializing(false);
     });
     return () => {
+      ++initialProbeGeneration.current;
       window.removeEventListener('online', syncNetwork);
       window.removeEventListener('offline', syncNetwork);
     };
   }, []);
 
   const selectIndustry = async (industry: IndustryProfile) => {
+    if (selectionInProgress.current) return;
+    selectionInProgress.current = true;
+    ++initialProbeGeneration.current;
     setError('');
 
     try {
@@ -104,6 +115,8 @@ export function CoreLauncherApp() {
           ? reason.message
           : 'Unable to select this industry.',
       );
+    } finally {
+      selectionInProgress.current = false;
     }
   };
 
@@ -130,6 +143,8 @@ export function CoreLauncherApp() {
     setSelectedIndustry('');
     setError('');
   };
+
+  if (initializing) return <div className="industry-loading" role="status">Preparing your workspace…</div>;
 
   if (industryLaunched && selectedIndustry === 'BUILDERS_STOCK_MANAGEMENT')
     return <Suspense fallback={<div className="industry-loading">Opening Builders Stock…</div>}><BuildersStockApp /></Suspense>;
