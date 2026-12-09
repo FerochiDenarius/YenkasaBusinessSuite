@@ -166,21 +166,16 @@ export function CoreLauncherApp() {
           installationStatus={installationStatus}
           onContinue={() => void finishDatabaseSetup()}
           onCloudSaved={() => {
-            // Saving re-tests the credentials and waits for the workspace API to restart.
-            // Preserve that verified result instead of restoring the stale pre-save probe.
             setCloudConfigured(true);
-            setInstallationStatus((current) => ({
-              state: current?.companyFound
-                ? 'COMPANY_REGISTERED'
-                : 'COMPANY_NOT_REGISTERED',
-              databaseConfigured: true,
-              cloudConnected: true,
-              companyFound: current?.companyFound ?? false,
-              schemaReady: current?.schemaReady,
-              companyId: current?.companyId,
-              registeredName: current?.registeredName,
-              tradingName: current?.tradingName,
-            }));
+            setInstallationStatus(null);
+            void Promise.all([industryApi.selection(), installationApi.status()])
+              .then(([selection, status]) => {
+                setOrganizationConfigured(selection.organizationConfigured);
+                setInstallationStatus(status);
+              })
+              .catch((reason: unknown) => {
+                setError(reason instanceof Error ? reason.message : String(reason));
+              });
           }}
           onBack={returnToBusinessSuiteWelcome}
         />
