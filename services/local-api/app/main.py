@@ -212,6 +212,7 @@ ROLE_LABELS = {
 }
 INDUSTRY_PROFILES = {
     'BLOCK_FACTORY_MANUFACTURING': 'Block Factory Manufacturing',
+    'BUILDERS_STOCK_MANAGEMENT': 'Builders Stock Management',
     'AGRICULTURE_FARMING_STOCK': 'Agricultural and Farming Stock Management',
     'WELDING_METAL_FABRICATION': 'Welding and Metal Fabrication',
     'BEVERAGE_WATER_MANUFACTURING': 'Beverage and Water Manufacturing',
@@ -1687,7 +1688,7 @@ def save_industry_selection(payload: IndustrySelectionPayload, request: Request)
     profile = payload.industryProfile.strip().upper()
     if workspace_industry and profile != workspace_industry:
         raise HTTPException(409, 'Industry does not match the active workspace')
-    selectable = {'BLOCK_FACTORY_MANUFACTURING', 'SCHOOL_MANAGEMENT'}
+    selectable = {'BLOCK_FACTORY_MANUFACTURING', 'SCHOOL_MANAGEMENT', 'BUILDERS_STOCK_MANAGEMENT'}
     if profile not in selectable:
         raise HTTPException(422, 'Choose an available industry package')
     with Session(engine) as session:

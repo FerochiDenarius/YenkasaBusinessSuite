@@ -37,7 +37,7 @@ export type IndustryReleaseAsset = {
  */
 export type IndustryReleaseManifest = {
   schemaVersion: 1;
-  industryId: 'SCHOOL_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING';
+  industryId: 'SCHOOL_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING' | 'BUILDERS_STOCK_MANAGEMENT';
   industryName: string;
   description: string;
   packageName: string;
@@ -74,7 +74,7 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'], databaseMigrationVersion: '',
     frontendEntryPoint: 'apps/desktop/src/industries/builders-stock/index.ts', backendEntryPoint: 'services/local-api/app/main.py',
-    localDevelopmentSource: 'apps/desktop/src/industries/builders-stock', releaseStatus: 'COMING_SOON',
+    localDevelopmentSource: 'apps/desktop/src/industries/builders-stock', releaseStatus: 'LOCAL_SOURCE',
   },
   {
     industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.1',

@@ -100,7 +100,7 @@ export class IndustryPackageManager {
   private async validInstalledPackage(industryId: IndustryId, installedVersion: string, entryPoint: string) {
     try {
       const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-        : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : null;
+        : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
       if (!packageName || !isSemver(installedVersion)) return false;
       const directory = join(this.packageRoot, packageName, installedVersion);
       if (resolve(entryPoint) !== join(directory, 'index.html') ||
@@ -142,7 +142,8 @@ export class IndustryPackageManager {
     const installed = await this.installedPackages();
     const current = installed.find((item) => item.industryId === industryId);
     if (!current) throw new Error(`No installed package is registered for ${industryId}.`);
-    const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management' : 'block-factory';
+    const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management' : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
+    if (!packageName) throw new Error('Unsupported industry package');
     const packageDirectory = join(this.packageRoot, packageName);
     const previousVersions: Array<{ version: string; entryPoint: string }> = [];
     for (const version of await readdir(packageDirectory).catch(() => [])) {
@@ -343,7 +344,7 @@ export class IndustryPackageManager {
   private verifyManifest(manifest: IndustryReleaseManifest) {
     if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || !manifest.signature?.value) return false;
     const expectedPackage = manifest.industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : null;
+      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
     if (!expectedPackage || manifest.packageName !== expectedPackage || !isSemver(manifest.version)
       || !isSemver(manifest.minimumCoreVersion) || manifest.entryPoint !== 'index.html'
       || typeof manifest.backendEntryPoint !== 'string' || manifest.backendEntryPoint.length > 200) return false;

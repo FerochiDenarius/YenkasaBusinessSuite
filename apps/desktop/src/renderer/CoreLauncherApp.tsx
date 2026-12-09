@@ -20,6 +20,8 @@ const BlockFactoryApplication = lazy(() =>
   })),
 );
 
+const BuildersStockApp = lazy(() => import('../industries/builders-stock').then(module => ({ default: module.BuildersStockApp })));
+
 export function CoreLauncherApp() {
   useEffect(() => {
     try { document.documentElement.dataset.theme = localStorage.getItem('yenkasa.school.personal-theme') === 'dark' ? 'dark' : 'light'; } catch { /* Keep current appearance. */ }
@@ -127,6 +129,8 @@ export function CoreLauncherApp() {
     setError('');
   };
 
+  if (industryLaunched && selectedIndustry === 'BUILDERS_STOCK_MANAGEMENT')
+    return <Suspense fallback={<div className="industry-loading">Opening Builders Stock…</div>}><BuildersStockApp /></Suspense>;
   if (industryLaunched && selectedIndustry === 'SCHOOL_MANAGEMENT')
     return (
       <Suspense

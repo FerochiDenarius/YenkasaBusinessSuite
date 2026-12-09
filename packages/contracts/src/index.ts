@@ -85,6 +85,7 @@ export interface CompanyRegistration {
   documentTemplates: DocumentTemplateSettings;
 }
 export type IndustryProfile =
+  | 'BUILDERS_STOCK_MANAGEMENT'
   | 'BLOCK_FACTORY_MANUFACTURING'
   | 'AGRICULTURE_FARMING_STOCK'
   | 'WELDING_METAL_FABRICATION'
