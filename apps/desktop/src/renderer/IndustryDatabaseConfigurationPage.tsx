@@ -52,13 +52,13 @@ export function IndustryDatabaseConfigurationPage({
       {(cloudConfigured || organizationExists) && <>
         <div className="industry-welcome-readiness" role="status">
           <ShieldCheck size={19} />
-          <span><strong>{organizationExists ? 'Organization found' : connected ? 'Ready for organization setup' : 'Database configuration required'}</strong><small>{organizationExists ? `Open ${info.name} authentication to continue.` : connected ? `The database connection is verified for this ${info.organization}.` : 'Test and save a customer-owned PostgreSQL connection before setting up a new organization.'}</small></span>
+          <span><strong>{organizationExists ? 'Organization found' : connected ? 'Ready for organization setup' : cloudConfigured ? 'Saved database connection' : 'Database configuration required'}</strong><small>{organizationExists ? `Open ${info.name} authentication to continue.` : connected ? `The database connection is verified for this ${info.organization}.` : cloudConfigured ? 'Your saved connection is retained. Check connectivity before setting up a new organization.' : 'Test and save a customer-owned PostgreSQL connection before setting up a new organization.'}</small></span>
         </div>
         <div className="industry-welcome-actions">
           {organizationExists ? <>
             <button type="button" className="industry-continue" onClick={onContinue}><LogIn size={17} />{info.login}<ChevronRight size={18} /></button>
             {industry !== 'SCHOOL_MANAGEMENT' && <button type="button" className="industry-secondary-action" onClick={onContinue}><Users size={17} />{info.staff}</button>}
-          </> : cloudConfigured && <button type="button" className="industry-continue" onClick={onContinue}><ShieldCheck size={17} />Set Up {industry === 'SCHOOL_MANAGEMENT' ? 'School' : industry === 'BUILDERS_STOCK_MANAGEMENT' ? 'Business' : 'Factory'}<ChevronRight size={18} /></button>}
+          </> : cloudConfigured && connected && <button type="button" className="industry-continue" onClick={onContinue}><ShieldCheck size={17} />Set Up {industry === 'SCHOOL_MANAGEMENT' ? 'School' : industry === 'BUILDERS_STOCK_MANAGEMENT' ? 'Business' : 'Factory'}<ChevronRight size={18} /></button>}
         </div>
       </>}
       <footer className="industry-welcome-footer"><button type="button" onClick={() => setConfigureCloud(true)}><Database size={16} />Database Configuration</button><button type="button" onClick={onBack}><ArrowLeft size={16} />Back to BusinessSuite Welcome</button></footer>

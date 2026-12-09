@@ -94,7 +94,9 @@ export function CoreLauncherApp() {
 
       setSelectedIndustry(selected.industryProfile);
       setOrganizationConfigured(selected.organizationConfigured);
-      setInstallationStatus(await installationApi.status());
+      const [config, status] = await Promise.all([bridge.cloud.getConfig(), installationApi.status()]);
+      setCloudConfigured(Boolean(config.passwordConfigured));
+      setInstallationStatus(status);
       setDatabaseStage(true);
     } catch (reason) {
       setError(

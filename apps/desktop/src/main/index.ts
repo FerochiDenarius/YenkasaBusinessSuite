@@ -58,9 +58,9 @@ function cloudConfigPath(): string {
   return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, 'launcher'), 'cloud-database-config.json');
 }
 
-async function readStoredCloudConfig(): Promise<StoredCloudConfig | null> {
+function readStoredCloudConfig(): StoredCloudConfig | null {
   try {
-    const raw = JSON.parse(await readFile(cloudConfigPath(), 'utf8')) as LegacyStoredCloudConfig;
+    const raw = JSON.parse(readFileSync(cloudConfigPath(), 'utf8')) as LegacyStoredCloudConfig;
     if (raw.databaseHost && raw.databaseUser && raw.databaseName && raw.encryptedPassword) {
       return {
         projectUrl: raw.projectUrl ?? '',
@@ -126,7 +126,7 @@ ipcMain.handle('cloud:get-config', async () => {
     databasePort: config?.databasePort ?? 5432,
     databaseName: config?.databaseName ?? '',
     databaseUser: config?.databaseUser ?? '',
-    passwordConfigured: Boolean(config?.encryptedPassword),
+    passwordConfigured: Boolean(await decryptCloudPassword(config)),
   };
 });
 
@@ -373,7 +373,7 @@ function cloudEnvironment(): Record<string, string> {
   // The resulting value is passed to the loopback backend, never to React.
   // Startup is synchronous here so the child receives the value before spawn.
   try {
-    const config = JSON.parse(readFileSync(cloudConfigPath(), 'utf8')) as StoredCloudConfig;
+    const config = readStoredCloudConfig();
     if (!config) return {};
     const password = decryptCloudPasswordSync(config);
     if (!password) return {};
@@ -656,7 +656,11 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('The application window is unavailable.');
     if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
-    else await window.webContents.reload();
+    else if (process.env.ELECTRON_RENDERER_URL) {
+      const url = new URL(process.env.ELECTRON_RENDERER_URL);
+      url.searchParams.set('configureIndustry', industryId);
+      await window.loadURL(url.toString());
+    } else await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     return true;
   } catch (error) {
     await stopLocalApi();
