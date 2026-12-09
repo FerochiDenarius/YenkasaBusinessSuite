@@ -63,6 +63,24 @@ export function SchoolFeeStructureSettings() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save template.'); }
     finally { setBusy(false); }
   }
+  async function deleteFeeItem(description: string) {
+    if (busy || !ready || !template || !validScope || items.length <= 1) return;
+    const remaining = items.filter(item => item.description !== description);
+    if (remaining.length !== items.length - 1) return;
+    if (!window.confirm('Remove ' + description + ' from the selected fee template for ' + className +
+      (stream ? ' / ' + stream : '') + (studentId ? ' (selected student)' : '') +
+      '? Future applications of this template will omit this fee. Existing billed obligations, payments and receipts will remain unchanged.')) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await schoolRecordsApi.update('school-settings', template.id, {
+        recordKey: template.recordKey, data: {...template.data, items: remaining},
+      });
+      setTemplates(old => [...old.filter(r => r.id !== result.record.id), result.record]);
+      setEditing(false);
+      setMessage(description + ' removed from this fee template. Existing student obligations are unchanged.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to remove fee item.'); }
+    finally { setBusy(false); }
+  }
   async function applyTemplate() {
     if (busy || !template || !eligibleStudents.length) return;
     if (!window.confirm('Apply all saved school fees (including manual fees) to ' + eligibleStudents.length + ' eligible students in ' + className + '? Existing obligations will be preserved. Admission-once fees already billed in any term will be skipped.')) return;
@@ -132,6 +150,7 @@ export function SchoolFeeStructureSettings() {
       .fee-config button {cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;background:transparent;color:inherit;font:inherit}
       .fee-config button.fee-primary {background:#0f766e;color:white;border-color:#0f766e}
       .fee-config button[aria-pressed=true] {background:#ede9fe;color:#6d28d9;border-color:#ede9fe}
+      .fee-config button.fee-delete {margin-inline-start:8px;border-style:dashed}
       .fee-config button:disabled {opacity:.45;cursor:not-allowed}
       .fee-config .fee-editor {padding:16px;border:1px solid #dce1ea;border-radius:10px;margin:16px 0}
       .fee-config .fee-scroll {overflow-x:auto}
@@ -164,7 +183,7 @@ export function SchoolFeeStructureSettings() {
       <div className="fee-heading"><div><h3>{classTitle} {tab==='assignments'?'STUDENT ASSIGNMENTS':'SCHOOL FEES'}</h3><p>{periods?.academicYears.find(y=>y.id===year)?.name} · {periods?.academicYears.find(y=>y.id===year)?.periods.find(t=>t.id===term)?.name}</p></div>{tab!=='assignments' && <button className="fee-primary" type="button" onClick={()=>{setName(paymentTypes[0]);setCustom('');setAmount('');setFrequency('TERM');setEditing(true);}}>+ Add Payment Type</button>}</div>
       {tab!=='assignments' && <>
         <div className="fee-scroll"><table className="fee-table"><thead><tr><th>Payment type</th><th>Amount (GH₵)</th><th>Frequency</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-        {items.map(item=><tr key={item.description}><td><strong>{item.description}</strong></td><td>{(item.amountPesewas/100).toFixed(2)}</td><td>{({TERM:'Termly',ADMISSION_ONCE:'Once on admission',MANUAL:'Manual'} as Record<string,string>)[item.frequency] || item.frequency}</td><td className="fee-active">Active</td><td><button type="button" onClick={()=>{setName(paymentTypes.includes(item.description)?item.description:'Custom');setCustom(item.description);setAmount((item.amountPesewas/100).toFixed(2));setFrequency(item.frequency);setEditing(true);}}>Edit</button></td></tr>)}
+        {items.map(item=><tr key={item.description}><td><strong>{item.description}</strong></td><td>{(item.amountPesewas/100).toFixed(2)}</td><td>{({TERM:'Termly',ADMISSION_ONCE:'Once on admission',MANUAL:'Manual'} as Record<string,string>)[item.frequency] || item.frequency}</td><td className="fee-active">Active</td><td><button type="button" onClick={()=>{setName(paymentTypes.includes(item.description)?item.description:'Custom');setCustom(item.description);setAmount((item.amountPesewas/100).toFixed(2));setFrequency(item.frequency);setEditing(true);}}>Edit</button><button className="fee-delete" type="button" disabled={busy || items.length <= 1} title={items.length <= 1 ? 'Keep at least one payment type in the template' : 'Remove this payment type from the selected template'} aria-label={'Delete ' + item.description} onClick={()=>void deleteFeeItem(item.description)}>Delete</button></td></tr>)}
         {!items.length && <tr><td colSpan={5}>No payment types configured for this class and period.</td></tr>}</tbody><tfoot><tr className="fee-total"><td>Total configured fees</td><td colSpan={4}>GH₵{(totalPesewas/100).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr></tfoot></table></div>
         {editing && <form className="fee-editor" onSubmit={e=>{e.preventDefault();void saveTemplate();}}>
           <h3>Configure payment type</h3>
