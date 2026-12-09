@@ -630,8 +630,11 @@ app.setPath('sessionData', runtimePath);
 let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId: IndustryId): Promise<boolean> {
   if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
-  if (workspaces.active()?.industryId === industryId) return false;
   if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
+  if (workspaces.active()?.industryId === industryId) {
+    await waitForLocalApiReady();
+    return false;
+  }
   switchingWorkspace = true;
   if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
     switchingWorkspace = false;
