@@ -1,4 +1,5 @@
 export type IndustryId =
+  | 'BUILDERS_STOCK_MANAGEMENT'
   | 'SCHOOL_MANAGEMENT'
   | 'BLOCK_FACTORY_MANUFACTURING'
   | 'AGRICULTURE_FARMING_STOCK'
@@ -67,6 +68,14 @@ export const trustedIndustrySigningKeys: Record<string, string> = {
  * the development loader resolves supported packages from this repository.
  */
 export const industryPackageCatalog: IndustryPackageManifest[] = [
+  {
+    industryId: 'BUILDERS_STOCK_MANAGEMENT', packageName: 'builders-stock', packageVersion: '0.1.14',
+    minimumCoreVersion: '0.1.14', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
+    requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'], databaseMigrationVersion: '',
+    frontendEntryPoint: 'apps/desktop/src/industries/builders-stock/index.ts', backendEntryPoint: 'services/local-api/app/main.py',
+    localDevelopmentSource: 'apps/desktop/src/industries/builders-stock', releaseStatus: 'COMING_SOON',
+  },
   {
     industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.1',
     minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,

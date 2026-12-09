@@ -14,6 +14,7 @@ const options: IndustryOption[] = [
   { id: 'BLOCK_FACTORY_MANUFACTURING', name: 'Block Factory Manufacturing', description: 'Manage block production, raw materials, stock, sales and accounts.', icon: Factory },
 ];
 const comingSoon = [
+  { name: 'Builders Stock Management', description: 'Manage building materials, purchasing, inventory, sales, cashier payments and material releases.', icon: Blocks },
   { name: 'Farm Management', description: 'Manage farm operations, crop production and sales.', icon: Sprout },
   { name: 'Drinks Manufacturing', description: 'Manage beverage production, packaging and distribution.', icon: Wine },
 ];
