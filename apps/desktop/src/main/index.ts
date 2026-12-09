@@ -508,13 +508,18 @@ async function waitForLocalApiReady(timeoutMs = 60_000): Promise<void> {
     : new Error('The local API did not restart after saving the database configuration.');
 }
 
-async function createWindow(): Promise<void> {
-  const iconPath = join(
+function productIconPath(): string {
+  const filename = process.platform === 'win32' ? 'yenkasa-africa-emblem.ico' : 'yenkasa-africa-emblem.png';
+  return join(
     app.isPackaged ? process.resourcesPath : app.getAppPath(),
     app.isPackaged
-      ? 'branding/yenkasa-africa-emblem.ico'
-      : 'src/assets/branding/yenkasa-africa-emblem.ico',
+      ? `branding/${filename}`
+      : `src/assets/branding/${filename}`,
   );
+}
+
+async function createWindow(): Promise<void> {
+  const iconPath = productIconPath();
   const window = new BrowserWindow({
     width: 1586,
     height: 992,
@@ -663,6 +668,7 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'darwin') app.dock?.setIcon(productIconPath());
   const updater = registerUpdater({
     parent: () => BrowserWindow.getAllWindows()[0],
     loadScreen: window => {
