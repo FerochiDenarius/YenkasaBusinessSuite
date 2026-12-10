@@ -8567,9 +8567,10 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
                 DeviceActivation.company_id == company.id, DeviceActivation.installation_id == installation,
                 DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
                 DeviceActivation.validity == 'Permanent', DeviceActivation.branch_id.in_(branches)))
-            # Owner permissions remain empty until the shared Beverage role policy is defined.
+            beverage_roles = ('BRANCH_MANAGER', 'SALES_OFFICER', 'CASHIER', 'STOCK_MANAGER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER')
+            owner_permissions = tuple(sorted({permission for role in beverage_roles for permission in ROLE_DEFAULTS[role] if not permission.startswith('school_') and permission != 'block_release'}))
             return AccountSnapshot(account_id, str(company.id), workspace, installation, workspace_industry,
-                                   owner.password_version, 1, True, device is not None, branches, ())
+                                   owner.password_version, 1, True, device is not None, branches, owner_permissions)
         user = session.get(UserAccount, account_id)
         if (company is None or company.industry_profile != workspace_industry
                 or identity is None or identity.installation_id != installation
