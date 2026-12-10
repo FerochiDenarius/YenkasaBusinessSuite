@@ -65,10 +65,10 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     throw new Error('Runtime readiness timeout');
   }
 
-  async auth(operation: 'login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
+  async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
     const connection = this.connection;
     if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
-    if (!['login', 'logout', 'introspect'].includes(operation)) throw new Error('Invalid authentication operation');
+    if (!['login', 'owner-login', 'logout', 'introspect'].includes(operation)) throw new Error('Invalid authentication operation');
     const response = await fetch(`http://127.0.0.1:${connection.port}/internal/auth/${operation}`, {
       method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(10000),
