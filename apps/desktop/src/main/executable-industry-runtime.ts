@@ -7,6 +7,7 @@ import { assertRuntimeEndpoint, type IndustryRuntime, type RuntimeEndpoint, type
 /** Runtime protocol: first stdout line is JSON {port}; authenticated /health returns RuntimeEndpoint. */
 export class ExecutableIndustryRuntime implements IndustryRuntime {
   private child?: ChildProcess;
+  private connection?: { port: number; token: string };
   constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }) {}
 
   async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
@@ -55,6 +56,7 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
           const endpoint = await response.json() as RuntimeEndpoint;
           assertRuntimeEndpoint(endpoint, workspace);
           if (endpoint.port !== port) throw new Error('Runtime port mismatch');
+          this.connection = { port, token };
           return endpoint;
         }
       } catch { /* Retry until bounded readiness deadline. */ }
@@ -63,7 +65,20 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     throw new Error('Runtime readiness timeout');
   }
 
+  async auth(operation: 'login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
+    const connection = this.connection;
+    if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
+    if (!['login', 'logout', 'introspect'].includes(operation)) throw new Error('Invalid authentication operation');
+    const response = await fetch(`http://127.0.0.1:${connection.port}/internal/auth/${operation}`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`Authentication request failed (${response.status})`);
+    return response.json();
+  }
+
   async stop(): Promise<void> {
+    this.connection = undefined;
     const child = this.child;
     if (!child) return;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) { this.child = undefined; return; }
