@@ -7,7 +7,7 @@ import { assertRuntimeEndpoint, type IndustryRuntime, type RuntimeEndpoint, type
 /** Runtime protocol: first stdout line is JSON {port}; authenticated /health returns RuntimeEndpoint. */
 export class ExecutableIndustryRuntime implements IndustryRuntime {
   private child?: ChildProcess;
-  constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000) {}
+  constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }) {}
 
   async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
     if (this.child) throw new Error('Runtime already owned');
@@ -20,6 +20,12 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     }
     Object.assign(env, { YENKASA_WORKSPACE_ID: workspace.id, YENKASA_WORKSPACE_INDUSTRY: workspace.industryId,
       YENKASA_DATA_DIR: workspace.dataDirectory, YENKASA_INTERNAL_TOKEN: token });
+    if (this.authorityEnvironment) {
+      const { YENKASA_IDENTITY_AUTHORITY_TOKEN: credential, YENKASA_IDENTITY_AUTHORITY_PORT: port } = this.authorityEnvironment;
+      if (!/^[a-f0-9]{64}$/.test(credential) || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) throw new Error('Invalid authority environment');
+      env.YENKASA_IDENTITY_AUTHORITY_TOKEN = credential;
+      env.YENKASA_IDENTITY_AUTHORITY_PORT = port;
+    }
     const child = spawn(executable, [], { cwd: workspace.dataDirectory, env, shell: false, windowsHide: true, stdio: ['pipe','pipe','ignore'] });
     this.child = child;
     const lines = createInterface({ input: child.stdout! });
