@@ -36,6 +36,7 @@ export type IndustryReleaseAsset = {
  * signature covers every field except `signature`, including all asset hashes.
  */
 export type IndustryReleaseManifest = {
+  serverEnvelope?: { manifest: Record<string, unknown>; signature: { algorithm: 'Ed25519'; keyId: string; value: string } };
   schemaVersion: 1;
   industryId: 'SCHOOL_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING' | 'BUILDERS_STOCK_MANAGEMENT';
   industryName: string;

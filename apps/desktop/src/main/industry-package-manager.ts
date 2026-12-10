@@ -18,6 +18,40 @@ const MAX_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_EXTRACTED_BYTES = 3 * 1024 * 1024 * 1024;
 const ALLOWED_DOWNLOAD_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 
+const SERVER_ORIGIN = 'https://yenkasa-update-server-staging.enkasa-ontrol-enter.workers.dev';
+const SERVER_KEY_ID = 'yenkasa-staging-2026-12-r2';
+const SERVER_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAN3+I57MGlCEHv5rcfTItu8cBy/DqhepyVg/+m/qfMSQ=\n-----END PUBLIC KEY-----\n';
+const SERVER_INDUSTRIES = {
+  BUILDERS_STOCK_MANAGEMENT: ['builders-stock', 'Builders Stock Management', '0006_inventory_restructuring'],
+  SCHOOL_MANAGEMENT: ['school-management', 'School Management', '0008_school_management_setup'],
+  BLOCK_FACTORY_MANUFACTURING: ['block-factory', 'Block Factory Manufacturing', '0007_manufacturing_engine'],
+} as const;
+
+function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnvelope']>, industryId: keyof typeof SERVER_INDUSTRIES): IndustryReleaseManifest | null {
+  try {
+    const m = envelope.manifest;
+    const sig = envelope.signature;
+    const [packageName, industryName, migrationVersion] = SERVER_INDUSTRIES[industryId];
+    if (sig.algorithm !== 'Ed25519' || sig.keyId !== SERVER_KEY_ID ||
+        !verifySignature(null, Buffer.from(canonicalIndustryJson(m)), SERVER_KEY, Buffer.from(sig.value, 'base64')) ||
+        m.schemaVersion !== 1 || m.environment !== 'staging' || m.application !== 'business-suite' ||
+        m.industry !== packageName || !/^[a-f0-9]{32}$/.test(String(m.id)) ||
+        typeof m.version !== 'string' || !isSemver(m.version) ||
+        typeof m.minimumCoreVersion !== 'string' || !isSemver(m.minimumCoreVersion) ||
+        (m.os !== 'windows' && m.os !== 'macos') || (m.arch !== 'x64' && m.arch !== 'arm64') ||
+        (m.channel !== 'beta' && m.channel !== 'stable') ||
+        typeof m.filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\\.tar\\.gz$/.test(m.filename) ||
+        typeof m.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256) ||
+        typeof m.size !== 'number' || !Number.isSafeInteger(m.size) || m.size < 1 || m.size > MAX_PACKAGE_BYTES) return null;
+    return { schemaVersion: 1, industryId, industryName, description: typeof m.notes === 'string' ? m.notes : '', packageName,
+      version: m.version, minimumCoreVersion: m.minimumCoreVersion, releaseDate: '',
+      releaseChannel: m.channel === 'beta' ? 'preview' : 'stable', availability: 'available', migrationVersion,
+      entryPoint: 'index.html', backendEntryPoint: 'migrations/README.md',
+      assets: [{ operatingSystem: m.os, architecture: m.arch, downloadUrl: SERVER_ORIGIN + '/v1/packages/' + m.id,
+        packageSizeBytes: m.size, sha256: m.sha256, archiveFormat: 'tar.gz' }], signature: sig, serverEnvelope: envelope };
+  } catch { return null; }
+}
+
 export type PackageTransferSnapshot = {
   industryId: IndustryId;
   state: 'downloading' | 'paused' | 'complete' | 'failed' | 'cancelled';
@@ -65,6 +99,26 @@ export class IndustryPackageManager {
   }
 
   async availablePackages(): Promise<IndustryReleaseManifest[]> {
+    if (this.options.releaseApiUrl) return this.legacyPackages();
+    const results = await Promise.allSettled((Object.keys(SERVER_INDUSTRIES) as Array<keyof typeof SERVER_INDUSTRIES>).map(async industryId => {
+      const url = new URL('/v1/check', SERVER_ORIGIN);
+      url.search = new URLSearchParams({ application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0', coreVersion: this.options.coreVersion, channel: 'beta', os: this.osName(), arch: this.archName() }).toString();
+      const response = await fetchWithRetry(this.options.fetchImpl ?? fetch, url.toString(), { redirect: 'error' });
+      if (!response.ok) throw new Error('Industry update service request failed.');
+      const body = JSON.parse((await readBoundedResponse(response, MAX_MANIFEST_BYTES)).toString('utf8'));
+      if (body.update === null) return null;
+      const manifest = serverManifest(body.update, industryId);
+      if (!manifest || !manifest.assets.some(asset => this.isCompatible(manifest, asset))) throw new Error('Invalid signed industry release.');
+      return manifest;
+    }));
+    const packages = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+    const legacy = await this.legacyPackages().catch(() => []);
+    for (const item of legacy) if (item.industryId !== 'BUILDERS_STOCK_MANAGEMENT' && !packages.some(p => p.industryId === item.industryId)) packages.push(item);
+    if (!packages.length && results.some(result => result.status === 'rejected')) throw new Error('Could not verify industry releases from the update service.');
+    return packages.filter(m => m.industryId !== 'SCHOOL_MANAGEMENT' || !this.options.schoolBaseline || compareVersions(m.version, this.options.schoolBaseline) > 0);
+  }
+
+  private async legacyPackages(): Promise<IndustryReleaseManifest[]> {
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const releasesResponse = await fetchWithRetry(fetchImpl, this.options.releaseApiUrl ?? industryRegistryReleaseApi, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'YenkasaBusinessSuite-PackageManager/1.0' },
@@ -176,7 +230,7 @@ export class IndustryPackageManager {
     if (!asset) throw new Error(`This release does not support ${this.osName()} ${this.archName()}.`);
     if (asset.packageSizeBytes <= 0 || asset.packageSizeBytes > MAX_PACKAGE_BYTES || !/^[a-f0-9]{64}$/i.test(asset.sha256)) throw new Error('Release package size or checksum is invalid.');
     const url = new URL(asset.downloadUrl);
-    const allowedHosts = this.options.allowedDownloadHosts ?? ALLOWED_DOWNLOAD_HOSTS;
+    const allowedHosts = this.options.allowedDownloadHosts ?? new Set([...ALLOWED_DOWNLOAD_HOSTS, new URL(SERVER_ORIGIN).hostname]);
     if ((url.protocol !== 'https:' && !(this.options.allowedDownloadHosts && url.protocol === 'http:')) || !allowedHosts.has(url.hostname)) throw new Error('Package download URL is not an approved HTTPS GitHub release URL.');
     await mkdir(this.downloadRoot, { recursive: true });
     await assertFreeDiskSpace(this.downloadRoot, asset.packageSizeBytes + 64 * 1024 * 1024);
@@ -290,10 +344,10 @@ export class IndustryPackageManager {
       if (offset >= job.asset.packageSizeBytes) { offset = 0; await rm(job.filePath, { force: true }); }
       const response = await (this.options.fetchImpl ?? fetch)(job.asset.downloadUrl, {
         headers: { ...(offset ? { Range: `bytes=${offset}-` } : {}), 'User-Agent': 'YenkasaBusinessSuite-PackageManager/1.0' },
-        redirect: 'follow', signal: job.controller.signal,
+        redirect: job.manifest.serverEnvelope ? 'error' : 'follow', signal: job.controller.signal,
       });
       const finalUrl = new URL(response.url || job.asset.downloadUrl);
-      const allowedHosts = this.options.allowedDownloadHosts ?? ALLOWED_DOWNLOAD_HOSTS;
+      const allowedHosts = this.options.allowedDownloadHosts ?? new Set([...ALLOWED_DOWNLOAD_HOSTS, new URL(SERVER_ORIGIN).hostname]);
       if ((finalUrl.protocol !== 'https:' && !(this.options.allowedDownloadHosts && finalUrl.protocol === 'http:')) || !allowedHosts.has(finalUrl.hostname)) throw new Error('Package download redirected to an untrusted host.');
       if (offset && response.status === 200) { offset = 0; await rm(job.filePath, { force: true }); }
       else if (offset && response.status !== 206) throw new Error(`The release server rejected download resume (${response.status}).`);
@@ -342,6 +396,10 @@ export class IndustryPackageManager {
   }
 
   private verifyManifest(manifest: IndustryReleaseManifest) {
+    if (manifest?.serverEnvelope) {
+      const expected = serverManifest(manifest.serverEnvelope, manifest.industryId);
+      return expected !== null && canonicalIndustryJson(expected) === canonicalIndustryJson(manifest);
+    }
     if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || !manifest.signature?.value) return false;
     const expectedPackage = manifest.industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
       : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
