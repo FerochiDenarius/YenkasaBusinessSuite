@@ -89,6 +89,18 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     return response.json();
   }
 
+  async subscription(operation: string, payload: unknown, session: string): Promise<unknown> {
+    const connection = this.connection;
+    if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
+    if (!['plans','history','entitlement','quote','evidence'].includes(operation)) throw new Error('Invalid subscription operation');
+    const response = await fetch(`http://127.0.0.1:${connection.port}/internal/subscription/${operation}`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Industry-Session': session },
+      body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(35000),
+    });
+    if (!response.ok) throw new Error(`Subscription request failed (${response.status})`);
+    return response.json();
+  }
+
   async stop(): Promise<void> {
     this.connection = undefined;
     const child = this.child;
