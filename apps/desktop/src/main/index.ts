@@ -492,6 +492,31 @@ function createIndependentRuntime(): PairedIndustryRuntime {
   );
 }
 
+// Independent routing is deliberately gated until signed packages and setup APIs exist.
+const independentRuntimeEnabled = false;
+let pairedRuntime: PairedIndustryRuntime | undefined;
+
+async function startWorkspaceBackend(): Promise<void> {
+  const workspace = workspaces.active();
+  if (workspace?.industryId === independentIndustry) {
+    if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
+    if (pairedRuntime) throw new Error('Independent runtime already owned.');
+    pairedRuntime = createIndependentRuntime();
+    await pairedRuntime.start({ id: workspace.id, industryId: workspace.industryId,
+      dataDirectory: join(workspaces.path(workspace), 'data') });
+    return;
+  }
+  await startLocalApi();
+  await waitForLocalApiReady();
+}
+
+async function stopWorkspaceBackend(): Promise<void> {
+  if (pairedRuntime) {
+    await pairedRuntime.stop();
+    pairedRuntime = undefined;
+  } else await stopLocalApi();
+}
+
 async function restartLocalApi(): Promise<void> {
   await stopLocalApi();
   await startLocalApi(true);
@@ -681,11 +706,10 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
   }
   const previous = workspaces.active();
   try {
-    await stopLocalApi();
+    await stopWorkspaceBackend();
     const workspace = workspaces.ensure(industryId);
     workspaces.activate(workspace);
-    await startLocalApi();
-    await waitForLocalApiReady();
+    await startWorkspaceBackend();
     const selectionResponse = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`);
     if (!selectionResponse.ok) throw new Error('The selected workspace could not be read.');
     const selection = await selectionResponse.json() as { industryProfile?: string };
@@ -705,9 +729,9 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     } else await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     return true;
   } catch (error) {
-    await stopLocalApi();
+    await stopWorkspaceBackend();
     workspaces.setActive(previous);
-    try { await startLocalApi(); await waitForLocalApiReady(); } catch (recoveryError) { console.error('[workspace] failed to recover previous backend', recoveryError); }
+    try { await startWorkspaceBackend(); } catch (recoveryError) { console.error('[workspace] failed to recover previous backend', recoveryError); }
     switchingWorkspace = false;
     throw error;
   } finally { switchingWorkspace = false; }
@@ -728,7 +752,7 @@ app.whenReady().then(async () => {
     beforeInstall: async () => {
       if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('Wait for the workspace backend to finish.');
       updaterInstalling = true;
-      await stopLocalApi();
+      await stopWorkspaceBackend();
       backendStoppedForQuit = true;
     },
     ownsBackend: () => updaterInstalling,
@@ -762,8 +786,7 @@ app.whenReady().then(async () => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
     },
   });
-  await startLocalApi();
-  await waitForLocalApiReady();
+  await startWorkspaceBackend();
   if (activeWorkspace) {
     const selection = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`).then(response => response.json()) as { industryProfile?: string };
     if (selection.industryProfile && selection.industryProfile !== activeWorkspace.industryId) throw new Error('Workspace database industry does not match its registry.');
@@ -784,7 +807,7 @@ app.on('before-quit', event => {
   event.preventDefault();
   if (shuttingDown) return;
   shuttingDown = true;
-  void stopLocalApi().then(() => {
+  void stopWorkspaceBackend().then(() => {
     backendStoppedForQuit = true;
     app.quit();
   }).catch(error => {
