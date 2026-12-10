@@ -4,6 +4,7 @@ import { mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, wri
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import * as tar from 'tar';
+import { resolveVerifiedBackend, type BackendDescriptor } from './industry-backend-package';
 import { compare, version } from './update-protocol.mjs';
 import {
   industryRegistryReleaseApi,
@@ -254,6 +255,26 @@ export class IndustryPackageManager {
     } catch { return false; }
   }
 
+  /** Only signed server metadata can authorize an executable backend. */
+  private async verifiedBackend(directory: string, manifest: IndustryReleaseManifest): Promise<string | undefined> {
+    const descriptor = manifest.serverEnvelope?.manifest.backendRuntime;
+    if (descriptor === undefined) return undefined;
+    if (!this.verifyManifest(manifest)) throw new Error('Backend release signature verification failed.');
+    return resolveVerifiedBackend(directory, descriptor as BackendDescriptor, this.options.platform, this.options.architecture);
+  }
+
+  async resolveInstalledBackend(industryId: IndustryId): Promise<string | undefined> {
+    const installed = (await this.installedPackages()).find(item => item.industryId === industryId);
+    if (!installed) throw new Error('Industry package is not installed.');
+    const directory = dirname(installed.entryPoint);
+    const manifest = JSON.parse(await readFile(join(directory, '.verified-release.json'), 'utf8')) as IndustryReleaseManifest;
+    if (!this.verifyManifest(manifest) || manifest.industryId !== industryId ||
+        manifest.version !== installed.version || !manifest.assets.some(asset => this.isCompatible(manifest, asset))) {
+      throw new Error('Installed backend release is not verified.');
+    }
+    return this.verifiedBackend(directory, manifest);
+  }
+
   private isCompatible(manifest: IndustryReleaseManifest, asset: IndustryReleaseAsset): boolean {
     return (asset.operatingSystem === 'all' || asset.operatingSystem === this.osName()) &&
       (asset.architecture === 'all' || asset.architecture === this.archName()) &&
@@ -393,6 +414,7 @@ export class IndustryPackageManager {
       if (!actualEntry?.isFile()) throw new Error('Installed package is missing its declared application entry point.');
       const packageInfo = JSON.parse(await readFile(join(staging, 'industry-package.json'), 'utf8')) as { industryId?: string; version?: string; entryPoint?: string };
       if (packageInfo.industryId !== industryId || packageInfo.version !== manifest.version || packageInfo.entryPoint !== manifest.entryPoint) throw new Error('Extracted package identity does not match the signed manifest.');
+      await this.verifiedBackend(staging, manifest);
       await writeFile(join(staging, '.verified-release.json'), JSON.stringify(manifest), { mode: 0o600 });
       await mkdir(dirname(versionRoot), { recursive: true });
       await rm(previous, { recursive: true, force: true });
