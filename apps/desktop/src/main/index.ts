@@ -501,6 +501,13 @@ ipcMain.handle('beverage:setup', async (event, operation: string, payload: unkno
   if (typeof ownerSession !== 'string' || ownerSession.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid setup request');
   return pairedRuntime.setup(operation, payload, ownerSession);
 });
+ipcMain.handle('beverage:subscription', async (event, operation: string, payload: unknown, session: string) => {
+  if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (typeof session !== 'string' || !session.length || session.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid subscription request');
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 8 * 1024 * 1024) throw new Error('Subscription payload too large');
+  return pairedRuntime.subscription(operation, payload, session);
+});
 ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
   if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
