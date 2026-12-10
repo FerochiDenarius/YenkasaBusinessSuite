@@ -8575,3 +8575,59 @@ def introspect_industry_session(payload: IndustryIntrospectionPayload, request: 
         lambda account_id: _industry_account_snapshot(account_id, workspace, installation),
         workspace, installation, workspace_industry)
     return authority.introspect(payload.token)
+
+
+class IndustryLoginPayload(BaseModel):
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+    branchId: str = Field(min_length=1, max_length=36)
+
+@app.post('/internal/industry/identity/login')
+def login_industry_session(payload: IndustryLoginPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        company = session.get(Company, 1)
+        if identity is None or company is None or company.industry_profile != workspace_industry:
+            raise HTTPException(403, 'Organisation and installation setup required')
+        username = payload.username.strip().lower()
+        if not username:
+            raise HTTPException(401, 'Incorrect credentials')
+        users = session.scalars(select(UserAccount).where(
+            UserAccount.company_id == company.id, UserAccount.branch_id == payload.branchId,
+            UserAccount.active == True,
+            or_(UserAccount.username == username, UserAccount.email == username))).all()
+        if len(users) != 1 or not verify_password(payload.password, users[0].password_hash):
+            raise HTTPException(401, 'Incorrect credentials')
+        user = users[0]
+        installation = identity.installation_id
+        snapshot = _industry_account_snapshot(user.id, workspace, installation)
+        if (snapshot is None or not snapshot.device_activated or
+                snapshot.password_version != user.password_version or
+                snapshot.active_version != user.active_version):
+            raise HTTPException(403, 'Account or device authorization required')
+        try:
+            token = industry_sessions.issue(user.id, workspace, installation,
+                                            snapshot.password_version, snapshot.active_version)
+        except RuntimeError:
+            raise HTTPException(503, 'Session capacity reached') from None
+        try:
+            user.last_login = now_iso()
+            session.add(AuditLog(id=str(uuid4()), company_id=company.id, branch_id=user.branch_id,
+                                 actor_user_id=user.id, action='login_success',
+                                 target_user_id=user.id, created_at=now_iso()))
+            session.commit()
+        except Exception:
+            industry_sessions.revoke(token)
+            raise
+        return {'token': token, 'userId': user.id, 'companyId': company.id,
+                'branchId': user.branch_id, 'permissions': list(snapshot.permissions)}
+
+@app.post('/internal/industry/identity/logout')
+def logout_industry_session(payload: IndustryIntrospectionPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        if identity is not None and industry_sessions.resolve(payload.token, workspace, identity.installation_id):
+            industry_sessions.revoke(payload.token)
+    return {'ok': True}
