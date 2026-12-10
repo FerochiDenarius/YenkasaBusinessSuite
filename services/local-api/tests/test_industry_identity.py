@@ -25,3 +25,17 @@ def test_invalidated_session(authority, change):
     assert identity.introspect(token) is None
     current[0] = original
     assert identity.introspect(token) is None
+
+@pytest.mark.parametrize("change", [{"company_id": ""}, {"branch_ids": ()}])
+def test_removed_scope_revokes_session(authority, change):
+    identity, current, token = authority
+    original = current[0]
+    current[0] = replace(original, **change)
+    assert identity.introspect(token) is None
+    current[0] = original
+    assert identity.introspect(token) is None
+
+def test_branch_scope_is_live(authority):
+    identity, current, token = authority
+    current[0] = replace(current[0], branch_ids=("new",))
+    assert identity.introspect(token)["branch_ids"] == ["new"]
