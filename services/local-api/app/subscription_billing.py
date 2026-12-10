@@ -160,6 +160,12 @@ def school_billing_router(require_owner):
     return router
 
 
+class BeverageQuotePayload(BillingPayload):
+    plan: str = Field(min_length=1, max_length=80)
+    months: Literal[1, 3, 6, 12]
+    method: Literal['bank_transfer', 'mobile_money']
+
+
 def beverage_billing_router(require_owner):
     router = APIRouter(prefix='/internal/industry/subscription')
 
@@ -167,5 +173,28 @@ def beverage_billing_router(require_owner):
     async def history(request: Request):
         require_owner(request)
         return await forward_billing('history', industry='beverage-water-manufacturing')
+
+    @router.get('/plans')
+    async def plans(request: Request):
+        require_owner(request)
+        return await forward_billing('plans', industry='beverage-water-manufacturing')
+
+    @router.get('/entitlement')
+    async def entitlement(request: Request):
+        require_owner(request)
+        return await forward_billing('entitlement', industry='beverage-water-manufacturing')
+
+    @router.post('/quote')
+    async def quote(request: Request):
+        require_owner(request)
+        payload = await read_payload(request, BeverageQuotePayload, 4096)
+        return await forward_billing('quote', payload, industry='beverage-water-manufacturing')
+
+    @router.post('/evidence')
+    async def evidence(request: Request):
+        require_owner(request)
+        payload = await read_payload(request, EvidencePayload, 4 * ((MAX_EVIDENCE_BYTES + 2) // 3) + 4096)
+        validate_evidence(payload.evidence)
+        return await forward_billing('evidence', payload, industry='beverage-water-manufacturing')
 
     return router
