@@ -1,6 +1,6 @@
 {
   "name": "@yenkasa/desktop",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "description": "Offline-first modular business management for YenkasaBusinessSuite",
   "author": "YenkasaBusinessSuite",
