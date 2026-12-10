@@ -511,6 +511,8 @@ ipcMain.handle('beverage:subscription', async (event, operation: string, payload
 ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
   if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (!['login', 'owner-login', 'logout', 'introspect'].includes(operation) || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid authentication request');
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 16384) throw new Error('Authentication payload too large');
   return pairedRuntime.auth(operation, payload);
 });
 
@@ -519,9 +521,10 @@ async function startWorkspaceBackend(): Promise<void> {
   if (workspace?.industryId === independentIndustry) {
     if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
     if (pairedRuntime) throw new Error('Independent runtime already owned.');
-    pairedRuntime = createIndependentRuntime();
-    await pairedRuntime.start({ id: workspace.id, industryId: workspace.industryId,
+    const runtime = createIndependentRuntime();
+    await runtime.start({ id: workspace.id, industryId: workspace.industryId,
       dataDirectory: join(workspaces.path(workspace), 'data') });
+    pairedRuntime = runtime;
     return;
   }
   await startLocalApi();
@@ -536,6 +539,11 @@ async function stopWorkspaceBackend(): Promise<void> {
 }
 
 async function restartLocalApi(): Promise<void> {
+  if (workspaces.active()?.industryId === independentIndustry) {
+    await stopWorkspaceBackend();
+    await startWorkspaceBackend();
+    return;
+  }
   await stopLocalApi();
   await startLocalApi(true);
   await waitForLocalApiReady();
