@@ -9,6 +9,7 @@ import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-regis
 import { compare, version } from './update-protocol.mjs';
 import { registerUpdater } from './desktop-updater';
 import { WorkspaceManager } from './workspace-manager';
+import { independentIndustry } from './industry-runtime-selection';
 
 let localApi: ChildProcess | undefined;
 let localApiStopping: Promise<void> | undefined;
@@ -301,6 +302,11 @@ async function findAvailableLocalApiPort(): Promise<number> {
 }
 
 async function startLocalApi(reusePort = false): Promise<void> {
+  // Never open an independent industry's workspace with the legacy business API.
+  // Paired runtime activation remains disabled until its shared setup contract is ready.
+  if (workspaces.active()?.industryId === independentIndustry) {
+    throw new Error('Independent industry runtime is not enabled.');
+  }
   if (shuttingDown) throw new Error('The application is closing.');
   if (localApi && localApi.exitCode === null && localApi.signalCode === null) throw new Error('The local backend is already running.');
   if (!reusePort) {
@@ -629,6 +635,7 @@ app.setPath('userData', runtimePath);
 app.setPath('sessionData', runtimePath);
 let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId: IndustryId): Promise<boolean> {
+  if (industryId === independentIndustry) throw new Error('Independent industry runtime is not enabled.');
   if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
   if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
   if (workspaces.active()?.industryId === industryId) {
