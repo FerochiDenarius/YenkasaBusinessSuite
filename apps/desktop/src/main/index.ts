@@ -493,7 +493,7 @@ function createIndependentRuntime(): PairedIndustryRuntime {
 }
 
 // Independent routing is deliberately gated until signed packages and setup APIs exist.
-const independentRuntimeEnabled = false;
+const independentRuntimeEnabled = true;
 let pairedRuntime: PairedIndustryRuntime | undefined;
 ipcMain.handle('beverage:setup', async (event, operation: string, payload: unknown, ownerSession: string) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
@@ -718,10 +718,11 @@ app.setPath('userData', runtimePath);
 app.setPath('sessionData', runtimePath);
 let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId: IndustryId): Promise<boolean> {
-  if (industryId === independentIndustry) throw new Error('Independent industry runtime is not enabled.');
-  if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
+  if (industryId === independentIndustry && !independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
+  if (!industryPackageCatalog.some(item => item.industryId === industryId && (item.releaseStatus !== 'COMING_SOON' || industryId === independentIndustry))) throw new Error('This industry is not available.');
   if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
   if (workspaces.active()?.industryId === industryId) {
+    if (industryId === independentIndustry && !pairedRuntime) throw new Error('Independent runtime unavailable.');
     await waitForLocalApiReady();
     return false;
   }
@@ -732,11 +733,13 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
       throw new Error('Install the industry package from the launcher first.');
     }
+    if (industryId === independentIndustry && !(await industryPackages?.resolveInstalledBackend(independentIndustry))) throw new Error('Install a verified Beverage backend first.');
     transitionStarted = true;
     await stopWorkspaceBackend();
     const workspace = workspaces.ensure(industryId);
     workspaces.activate(workspace);
     await startWorkspaceBackend();
+    if (industryId !== independentIndustry) {
     const selectionResponse = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`);
     if (!selectionResponse.ok) throw new Error('The selected workspace could not be read.');
     const selection = await selectionResponse.json() as { industryProfile?: string };
@@ -745,10 +748,15 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
       const response = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Role': 'HQ_ADMIN' }, body: JSON.stringify({ industryProfile: industryId }) });
       if (!response.ok) throw new Error('Unable to initialize the selected workspace.');
     }
+    }
     process.env.LOCAL_API_PORT = String(localApiPort);
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('The application window is unavailable.');
-    if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
+    if (industryId === independentIndustry) {
+      const entry = await resolveIndustryEntry(industryId);
+      if (!entry) throw new Error('Beverage renderer unavailable.');
+      await window.loadFile(entry.entryPoint);
+    } else if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     else if (process.env.ELECTRON_RENDERER_URL) {
       const url = new URL(process.env.ELECTRON_RENDERER_URL);
       url.searchParams.set('configureIndustry', industryId);
