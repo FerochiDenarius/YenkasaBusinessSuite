@@ -26,6 +26,7 @@ const SERVER_INDUSTRIES = {
   BUILDERS_STOCK_MANAGEMENT: ['builders-stock', 'Builders Stock Management', '0006_inventory_restructuring'],
   SCHOOL_MANAGEMENT: ['school-management', 'School Management', '0008_school_management_setup'],
   BLOCK_FACTORY_MANUFACTURING: ['block-factory', 'Block Factory Manufacturing', '0007_manufacturing_engine'],
+  BEVERAGE_WATER_MANUFACTURING: ['drinks-manufacturing', 'Beverage and Water Manufacturing', '0002_delivery'],
 } as const;
 
 function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnvelope']>, industryId: keyof typeof SERVER_INDUSTRIES): IndustryReleaseManifest | null {
@@ -235,7 +236,7 @@ export class IndustryPackageManager {
   private async validInstalledPackage(industryId: IndustryId, installedVersion: string, entryPoint: string) {
     try {
       const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-        : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
+        : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
       if (!packageName || !isSemver(installedVersion)) return false;
       const directory = join(this.packageRoot, packageName, installedVersion);
       if (resolve(entryPoint) !== join(directory, 'index.html') ||
@@ -247,8 +248,8 @@ export class IndustryPackageManager {
       if (descriptor.minimumCoreVersion !== undefined &&
           (!isSemver(descriptor.minimumCoreVersion) || compareVersions(descriptor.minimumCoreVersion, this.options.coreVersion) > 0)) return false;
       const baseline = industryId === 'SCHOOL_MANAGEMENT' && this.options.schoolBaseline;
-      if (!baseline) return true;
-      if (compareVersions(installedVersion, baseline) <= 0) return false;
+      if (!baseline && industryId !== 'BEVERAGE_WATER_MANUFACTURING') return true;
+      if (baseline && compareVersions(installedVersion, baseline) <= 0) return false;
       const manifest = JSON.parse(await readFile(join(directory, '.verified-release.json'), 'utf8')) as IndustryReleaseManifest;
       return this.verifyManifest(manifest) && manifest.industryId === industryId && manifest.version === installedVersion &&
         manifest.assets.some(asset => this.isCompatible(manifest, asset));
@@ -297,7 +298,7 @@ export class IndustryPackageManager {
     const installed = await this.installedPackages();
     const current = installed.find((item) => item.industryId === industryId);
     if (!current) throw new Error(`No installed package is registered for ${industryId}.`);
-    const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management' : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
+    const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management' : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
     if (!packageName) throw new Error('Unsupported industry package');
     const packageDirectory = join(this.packageRoot, packageName);
     const previousVersions: Array<{ version: string; entryPoint: string }> = [];
@@ -414,7 +415,8 @@ export class IndustryPackageManager {
       if (!actualEntry?.isFile()) throw new Error('Installed package is missing its declared application entry point.');
       const packageInfo = JSON.parse(await readFile(join(staging, 'industry-package.json'), 'utf8')) as { industryId?: string; version?: string; entryPoint?: string };
       if (packageInfo.industryId !== industryId || packageInfo.version !== manifest.version || packageInfo.entryPoint !== manifest.entryPoint) throw new Error('Extracted package identity does not match the signed manifest.');
-      await this.verifiedBackend(staging, manifest);
+      const backend = await this.verifiedBackend(staging, manifest);
+      if (manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING' && !backend) throw new Error('Signed Beverage backend is required.');
       await writeFile(join(staging, '.verified-release.json'), JSON.stringify(manifest), { mode: 0o600 });
       await mkdir(dirname(versionRoot), { recursive: true });
       await rm(previous, { recursive: true, force: true });
@@ -504,7 +506,7 @@ export class IndustryPackageManager {
     }
     if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || !manifest.signature?.value) return false;
     const expectedPackage = manifest.industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
+      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
     if (!expectedPackage || manifest.packageName !== expectedPackage || !isSemver(manifest.version)
       || !isSemver(manifest.minimumCoreVersion) || manifest.entryPoint !== 'index.html'
       || typeof manifest.backendEntryPoint !== 'string' || manifest.backendEntryPoint.length > 200) return false;
