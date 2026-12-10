@@ -43,6 +43,12 @@ export class PairedIndustryRuntime implements IndustryRuntime {
     return runtime.setup(operation, payload, ownerSession);
   }
 
+  async subscription(operation: string, payload: unknown, session: string): Promise<unknown> {
+    const runtime = this.runtime as (IndustryRuntime & { subscription?: (operation: string, payload: unknown, session: string) => Promise<unknown> }) | undefined;
+    if (!runtime?.subscription) throw new Error('Subscription runtime unavailable');
+    return runtime.subscription(operation, payload, session);
+  }
+
   async stop(): Promise<void> {
     if (this.runtime) {
       await this.runtime.stop();
