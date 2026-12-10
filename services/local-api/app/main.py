@@ -8841,3 +8841,10 @@ def beverage_diagnostic(payload: BeverageDiagnosticPayload, request: Request):
     if client.event_status(event_id) is None:
         raise HTTPException(503, 'Diagnostic not retained')
     return {'event_id': event_id, 'queued': True}
+
+@app.get('/internal/industry/setup/roles')
+def beverage_setup_roles(request: Request):
+    _require_industry_authority(request)
+    require_hq(request)
+    roles = ('BRANCH_MANAGER', 'SALES_OFFICER', 'CASHIER', 'STOCK_MANAGER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER')
+    return [{'role': role, 'permissions': [p for p in ROLE_DEFAULTS[role] if not p.startswith('school_') and p != 'block_release']} for role in roles]
