@@ -20,6 +20,7 @@ export type IndustryInstallSnapshot = {
 };
 
 const labels: Record<IndustryProfile, string> = {
+  BUILDERS_STOCK_MANAGEMENT: 'Builders Stock Management',
   SCHOOL_MANAGEMENT: 'School Management',
   BLOCK_FACTORY_MANUFACTURING: 'Block Factory Manufacturing',
 };
