@@ -3579,6 +3579,10 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
         else:
             safe_message = 'Supabase connection failed. Check the project URI, password, network and SSL settings.'
         raise HTTPException(503, safe_message) from None
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        _require_industry_authority(request)
+        return {'ok': True, 'projectRef': project_ref, 'databaseName': row[0],
+                'databaseUser': row[1], 'selectOne': row[2], 'schemaAction': 'PENDING_INDUSTRY_MIGRATIONS'}
     try:
         schema_action = ensure_school_cloud_schema(dsn)
     except Exception as exc:
@@ -3605,6 +3609,9 @@ def installation_status() -> dict:
             local_registration = {'companyFound': True, 'companyId': local_company.id, 'registeredName': local_company.registered_name, 'tradingName': local_company.trading_name}
     if not cloud_url:
         return {'state': 'COMPANY_REGISTERED' if local_registration else 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False, **(local_registration or {})}
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        return {'state': 'CLOUD_SCHEMA_PENDING', 'databaseConfigured': True, 'cloudConnected': False,
+                'companyFound': False, 'schemaReady': False, **(local_registration or {})}
     try:
         ensure_school_cloud_schema(cloud_url)
         import psycopg
