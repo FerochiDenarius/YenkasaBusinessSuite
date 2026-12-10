@@ -10,6 +10,12 @@ const corePackage = JSON.parse(await readFile(join(root, 'apps/desktop/package.j
 const requestedIndustry = process.argv[2];
 const outputArgument = process.argv[3];
 const packages = {
+  BUILDERS_STOCK_MANAGEMENT: {
+    name: 'builders-stock', title: 'Builders Stock Management', description: 'Building materials inventory and sales management application.',
+    source: 'apps/desktop/src/industries/builders-stock', migrationVersion: '0006_inventory_restructuring',
+    localMigration: 'services/local-api/alembic/versions/0006_inventory_restructuring.py',
+    cloudMigration: 'services/cloud-api/alembic/versions/0004_inventory_restructuring.py',
+  },
   SCHOOL_MANAGEMENT: {
     name: 'school-management', title: 'School Management', description: 'School setup and education management application.',
     source: 'apps/desktop/src/industries/school-management', migrationVersion: '0008_school_management_setup',
@@ -23,7 +29,7 @@ const packages = {
     cloudMigration: 'services/cloud-api/alembic/versions/0005_manufacturing_engine.py',
   },
 };
-if (!packages[requestedIndustry]) throw new Error('Usage: node scripts/build_industry_package.mjs <SCHOOL_MANAGEMENT|BLOCK_FACTORY_MANUFACTURING> [output-directory]');
+if (!packages[requestedIndustry]) throw new Error('Usage: node scripts/build_industry_package.mjs <BUILDERS_STOCK_MANAGEMENT|SCHOOL_MANAGEMENT|BLOCK_FACTORY_MANUFACTURING> [output-directory]');
 
 const definition = packages[requestedIndustry];
 const outputDirectory = resolve(root, outputArgument ?? 'apps/desktop/release/industry');

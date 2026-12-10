@@ -72,7 +72,7 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     industryId: 'BUILDERS_STOCK_MANAGEMENT', packageName: 'builders-stock', packageVersion: '0.1.14',
     minimumCoreVersion: '0.1.14', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
-    requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'], databaseMigrationVersion: '',
+    requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'], databaseMigrationVersion: '0006_inventory_restructuring',
     frontendEntryPoint: 'apps/desktop/src/industries/builders-stock/index.ts', backendEntryPoint: 'services/local-api/app/main.py',
     localDevelopmentSource: 'apps/desktop/src/industries/builders-stock', releaseStatus: 'LOCAL_SOURCE',
   },
