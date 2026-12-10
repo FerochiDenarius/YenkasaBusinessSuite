@@ -37,6 +37,12 @@ export class PairedIndustryRuntime implements IndustryRuntime {
     return runtime.auth(operation, payload);
   }
 
+  async setup(operation: string, payload: unknown, ownerSession: string): Promise<unknown> {
+    const runtime = this.runtime as (IndustryRuntime & { setup?: (operation: string, payload: unknown, ownerSession: string) => Promise<unknown> }) | undefined;
+    if (!runtime?.setup) throw new Error('Setup runtime unavailable');
+    return runtime.setup(operation, payload, ownerSession);
+  }
+
   async stop(): Promise<void> {
     if (this.runtime) {
       await this.runtime.stop();
