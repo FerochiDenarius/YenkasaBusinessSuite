@@ -109,7 +109,7 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: [], databaseMigrationVersion: '', frontendEntryPoint: '', backendEntryPoint: '',
-    localDevelopmentSource: null, releaseStatus: 'COMING_SOON',
+    localDevelopmentSource: null, releaseStatus: 'NOT_PUBLISHED',
   },
 ];
 

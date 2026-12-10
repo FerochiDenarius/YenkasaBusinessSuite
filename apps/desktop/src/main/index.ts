@@ -465,7 +465,6 @@ async function stopLocalApi(): Promise<void> {
   localApi = undefined;
 }
 
-// Internal factory only. Do not enable customer routing until setup and gateway APIs are complete.
 function createIndependentRuntime(): PairedIndustryRuntime {
   return new PairedIndustryRuntime(
     environment => new SuiteAuthorityRuntime({
@@ -492,7 +491,6 @@ function createIndependentRuntime(): PairedIndustryRuntime {
   );
 }
 
-// Independent routing is deliberately gated until signed packages and setup APIs exist.
 const independentRuntimeEnabled = true;
 let pairedRuntime: PairedIndustryRuntime | undefined;
 ipcMain.handle('beverage:setup', async (event, operation: string, payload: unknown, ownerSession: string) => {
@@ -646,7 +644,9 @@ window.webContents.on('console-message', (...args) => {
 });
 
 
-  const activePackage = app.isPackaged ? await getActiveIndustryEntry() : null;
+  const activePackage = workspaces.active()?.industryId === independentIndustry && pairedRuntime
+    ? await resolveIndustryEntry(independentIndustry)
+    : app.isPackaged ? await getActiveIndustryEntry() : null;
   if (activePackage) {
     await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: '1' } } : undefined);
   } else if (process.env.ELECTRON_RENDERER_URL) {
@@ -719,10 +719,9 @@ app.setPath('sessionData', runtimePath);
 let switchingWorkspace = false;
 async function switchOrganizationWorkspace(industryId: IndustryId): Promise<boolean> {
   if (industryId === independentIndustry && !independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
-  if (!industryPackageCatalog.some(item => item.industryId === industryId && (item.releaseStatus !== 'COMING_SOON' || industryId === independentIndustry))) throw new Error('This industry is not available.');
+  if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
   if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
-  if (workspaces.active()?.industryId === industryId) {
-    if (industryId === independentIndustry && !pairedRuntime) throw new Error('Independent runtime unavailable.');
+  if (workspaces.active()?.industryId === industryId && industryId !== independentIndustry) {
     await waitForLocalApiReady();
     return false;
   }
@@ -730,7 +729,8 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
   const previous = workspaces.active();
   let transitionStarted = false;
   try {
-    if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
+    const entry = app.isPackaged || industryId === independentIndustry ? await resolveIndustryEntry(industryId) : null;
+    if ((app.isPackaged || industryId === independentIndustry) && !entry) {
       throw new Error('Install the industry package from the launcher first.');
     }
     if (industryId === independentIndustry && !(await industryPackages?.resolveInstalledBackend(independentIndustry))) throw new Error('Install a verified Beverage backend first.');
@@ -740,20 +740,19 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     workspaces.activate(workspace);
     await startWorkspaceBackend();
     if (industryId !== independentIndustry) {
-    const selectionResponse = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`);
-    if (!selectionResponse.ok) throw new Error('The selected workspace could not be read.');
-    const selection = await selectionResponse.json() as { industryProfile?: string };
-    if (selection.industryProfile && selection.industryProfile !== industryId) throw new Error(`Workspace database belongs to ${selection.industryProfile}, not ${industryId}.`);
-    if (!selection.industryProfile) {
-      const response = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Role': 'HQ_ADMIN' }, body: JSON.stringify({ industryProfile: industryId }) });
-      if (!response.ok) throw new Error('Unable to initialize the selected workspace.');
-    }
+      const selectionResponse = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`);
+      if (!selectionResponse.ok) throw new Error('The selected workspace could not be read.');
+      const selection = await selectionResponse.json() as { industryProfile?: string };
+      if (selection.industryProfile && selection.industryProfile !== industryId) throw new Error(`Workspace database belongs to ${selection.industryProfile}, not ${industryId}.`);
+      if (!selection.industryProfile) {
+        const response = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Role': 'HQ_ADMIN' }, body: JSON.stringify({ industryProfile: industryId }) });
+        if (!response.ok) throw new Error('Unable to initialize the selected workspace.');
+      }
     }
     process.env.LOCAL_API_PORT = String(localApiPort);
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('The application window is unavailable.');
     if (industryId === independentIndustry) {
-      const entry = await resolveIndustryEntry(industryId);
       if (!entry) throw new Error('Beverage renderer unavailable.');
       await window.loadFile(entry.entryPoint);
     } else if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
@@ -828,7 +827,7 @@ app.whenReady().then(async () => {
     },
   });
   await startWorkspaceBackend();
-  if (activeWorkspace) {
+  if (activeWorkspace && activeWorkspace.industryId !== independentIndustry) {
     const selection = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`).then(response => response.json()) as { industryProfile?: string };
     if (selection.industryProfile && selection.industryProfile !== activeWorkspace.industryId) throw new Error('Workspace database industry does not match its registry.');
     if (!selection.industryProfile) {

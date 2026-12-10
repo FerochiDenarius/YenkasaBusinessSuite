@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Blocks, Check, ChevronRight, Cloud, Factory, GraduationCap, Layers3, LoaderCircle, Sprout, Wine } from 'lucide-react';
-import type { IndustryPackageManifest, IndustryReleaseManifest } from '@yenkasa/industry-registry';
+import type { IndustryId, IndustryPackageManifest, IndustryReleaseManifest } from '@yenkasa/industry-registry';
 import { industryPackageCatalog, resolveIndustryPackage } from '@yenkasa/industry-registry';
 import type { IndustryProfile } from './api';
 import { IndustryDownloadProgressPage, type IndustryDownloadSnapshot } from './IndustryDownloadProgressPage';
@@ -9,15 +9,16 @@ import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 import type { IndustryDiscoveryStatus } from '../main/industry-package-manager';
 import { ProductLogo } from './ProductLogo';
 
-type IndustryOption = { id: IndustryProfile; name: string; description: string; icon: typeof Factory };
+type LauncherIndustry = IndustryProfile | Extract<IndustryId, 'BEVERAGE_WATER_MANUFACTURING'>;
+type IndustryOption = { id: LauncherIndustry; name: string; description: string; icon: typeof Factory };
 const options: IndustryOption[] = [
   { id: 'SCHOOL_MANAGEMENT', name: 'School Management', description: 'Manage students, teachers, fees, attendance, examinations and more.', icon: GraduationCap },
   { id: 'BLOCK_FACTORY_MANUFACTURING', name: 'Block Factory Manufacturing', description: 'Manage block production, raw materials, stock, sales and accounts.', icon: Factory },
   { id: 'BUILDERS_STOCK_MANAGEMENT', name: 'Builders Stock Management', description: 'Manage building materials, purchasing, inventory, sales, cashier payments and material releases.', icon: Blocks },
+  { id: 'BEVERAGE_WATER_MANUFACTURING', name: 'Drinks Manufacturing', description: 'Manage beverage production, packaging and distribution.', icon: Wine },
 ];
 const comingSoon = [
   { name: 'Farm Management', description: 'Manage farm operations, crop production and sales.', icon: Sprout },
-  { name: 'Drinks Manufacturing', description: 'Manage beverage production, packaging and distribution.', icon: Wine },
 ];
 
 export function IndustryLauncherPage({
@@ -26,17 +27,17 @@ export function IndustryLauncherPage({
   onContinue,
   onHelp,
 }: {
-  selectedIndustry: IndustryProfile | '';
+  selectedIndustry: LauncherIndustry | '';
   online: boolean;
-  onContinue: (industry: IndustryProfile) => Promise<void>;
+  onContinue: (industry: LauncherIndustry) => Promise<void>;
   onHelp: () => void;
 }) {
-  const [selected, setSelected] = useState<IndustryProfile | ''>(selectedIndustry);
+  const [selected, setSelected] = useState<LauncherIndustry | ''>(selectedIndustry);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<'welcome' | 'download' | 'install'>('welcome');
   const [releases, setReleases] = useState<IndustryReleaseManifest[]>([]);
-  const [discoveryStatuses, setDiscoveryStatuses] = useState<Partial<Record<IndustryProfile, IndustryDiscoveryStatus>>>({});
-  const [installed, setInstalled] = useState<Array<{ industryId: IndustryProfile; version: string; entryPoint: string }>>([]);
+  const [discoveryStatuses, setDiscoveryStatuses] = useState<Partial<Record<IndustryId, IndustryDiscoveryStatus>>>({});
+  const [installed, setInstalled] = useState<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>([]);
   const [releaseError, setReleaseError] = useState('');
   const [registryRetry, setRegistryRetry] = useState(0);
   const [registryBusy, setRegistryBusy] = useState(false);
@@ -61,7 +62,7 @@ export function IndustryLauncherPage({
     let alive = true;
     setRegistryBusy(true);
     void window.desktopBridge.industry.installed().then(existing => {
-      if (alive) setInstalled(existing as typeof installed);
+      if (alive) setInstalled(existing);
     }).catch(reason => { if (alive) setReleaseError(String(reason)); });
     void window.desktopBridge.industry.available().then((result) => {
       if (!alive) return;
@@ -128,7 +129,7 @@ export function IndustryLauncherPage({
       setInstallSnapshot((current) => current ? { ...current, error: reason instanceof Error ? reason.message : 'Package installation failed.' } : current);
     } finally { unsubscribe(); }
   };
-  const packageStatus = (id: IndustryProfile) => {
+  const packageStatus = (id: LauncherIndustry) => {
     const item = industryPackageCatalog.find((entry) => entry.industryId === id);
     return item ? resolveIndustryPackage(item, localDevelopment ? 'development' : 'production').status : 'NOT_PUBLISHED';
   };
@@ -162,7 +163,7 @@ export function IndustryLauncherPage({
                   : discovery?.status === 'unpublished' ? 'Not Published'
                     : discovery?.status === 'available' ? 'Available for Download'
                       : registryBusy ? 'Checking…' : 'Not Published';
-            const statusLabel = localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : bundledOption ? 'Included with Business Suite' : discoveryLabel;
+            const statusLabel = localDevelopment ? available ? 'Available Locally' : 'Requires Signed Package' : installedExists ? 'Installed Locally' : bundledOption ? 'Included with Business Suite' : discoveryLabel;
             return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} disabled={busy} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{statusLabel}</i><b>{selected === id && <Check size={14} />}</b></button>;
           })}
           {comingSoon.map(({ name, description, icon: Icon }) => <div key={name} className="suite-welcome-option coming-soon" aria-disabled="true"><Icon size={43} /><span><strong>{name}</strong><small>{description}</small></span><i>Coming Soon</i><b /></div>)}

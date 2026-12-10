@@ -13,10 +13,13 @@ export type IndustryDownloadSnapshot = {
   error?: string;
 };
 
-const names: Record<IndustryProfile, string> = {
+type DownloadableIndustry = IndustryProfile | 'BEVERAGE_WATER_MANUFACTURING';
+
+const names: Record<DownloadableIndustry, string> = {
   BUILDERS_STOCK_MANAGEMENT: 'Builders Stock Management',
   SCHOOL_MANAGEMENT: 'School Management',
   BLOCK_FACTORY_MANUFACTURING: 'Block Factory Manufacturing',
+  BEVERAGE_WATER_MANUFACTURING: 'Drinks Manufacturing',
 };
 
 export function IndustryDownloadProgressPage({
@@ -30,7 +33,7 @@ export function IndustryDownloadProgressPage({
   onRetry,
   onContinue,
 }: {
-  industry: IndustryProfile;
+  industry: DownloadableIndustry;
   version: string;
   platforms: string[];
   snapshot: IndustryDownloadSnapshot;

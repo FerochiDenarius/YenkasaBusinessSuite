@@ -19,10 +19,13 @@ export type IndustryInstallSnapshot = {
   error?: string;
 };
 
-const labels: Record<IndustryProfile, string> = {
+type InstallableIndustry = IndustryProfile | 'BEVERAGE_WATER_MANUFACTURING';
+
+const labels: Record<InstallableIndustry, string> = {
   BUILDERS_STOCK_MANAGEMENT: 'Builders Stock Management',
   SCHOOL_MANAGEMENT: 'School Management',
   BLOCK_FACTORY_MANUFACTURING: 'Block Factory Manufacturing',
+  BEVERAGE_WATER_MANUFACTURING: 'Drinks Manufacturing',
 };
 
 export function IndustryInstallProgressPage({
@@ -34,7 +37,7 @@ export function IndustryInstallProgressPage({
   onRetry,
   onContinue,
 }: {
-  industry: IndustryProfile;
+  industry: InstallableIndustry;
   version: string;
   snapshot: IndustryInstallSnapshot;
   onBack: () => void;

@@ -78,7 +78,7 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  const selectIndustry = async (industry: IndustryProfile) => {
+  const selectIndustry = async (industry: IndustryProfile | 'BEVERAGE_WATER_MANUFACTURING') => {
     if (selectionInProgress.current) return;
     selectionInProgress.current = true;
     ++initialProbeGeneration.current;
@@ -93,7 +93,7 @@ export function CoreLauncherApp() {
 
       const switching = await bridge.workspace.open(industry);
 
-      if (switching) return;
+      if (switching || industry === 'BEVERAGE_WATER_MANUFACTURING') return;
 
       const workspace = await bridge.workspace.current();
 
