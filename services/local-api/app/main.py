@@ -8519,3 +8519,59 @@ app.include_router(school_fees_router)
 from app.school_dashboard import router as school_dashboard_router
 
 app.include_router(school_dashboard_router)
+
+
+# Independent industry identity bridge. Disabled unless the trusted desktop host
+# supplies a dedicated internal credential and selects the Beverage workspace.
+from app.industry_sessions import IndustrySessions
+from app.industry_identity import AccountSnapshot, IndustryIdentity
+
+industry_sessions = IndustrySessions()
+_industry_authority_token = os.environ.pop('YENKASA_IDENTITY_AUTHORITY_TOKEN', '')
+
+def _require_industry_authority(request: Request) -> str:
+    workspace = os.getenv('YENKASA_WORKSPACE_ID', '').strip()
+    supplied = request.headers.get('authorization', '')
+    if (workspace_industry != 'BEVERAGE_WATER_MANUFACTURING' or not workspace
+            or not _industry_authority_token):
+        raise HTTPException(503, 'Industry identity authority unavailable')
+    if not hmac.compare_digest(supplied.encode(), ('Bearer ' + _industry_authority_token).encode()):
+        raise HTTPException(401, 'Internal authority credential required')
+    return workspace
+
+def _industry_account_snapshot(account_id: str, workspace: str, installation: str):
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        identity = session.get(InstallationIdentity, 'local-installation')
+        user = session.get(UserAccount, account_id)
+        if (company is None or company.industry_profile != workspace_industry
+                or identity is None or identity.installation_id != installation
+                or user is None or user.company_id != company.id or not user.active):
+            return None
+        branch = session.scalar(select(Branch).where(
+            Branch.id == user.branch_id, Branch.company_id == company.id, Branch.status == 'Active'))
+        if branch is None:
+            return None
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == company.id, DeviceActivation.branch_id == branch.id,
+            DeviceActivation.installation_id == installation, DeviceActivation.active == True,
+            DeviceActivation.registration_status == 'REGISTERED', DeviceActivation.validity == 'Permanent'))
+        return AccountSnapshot(user.id, str(company.id), workspace, installation, workspace_industry,
+                               user.password_version, user.active_version, bool(user.active),
+                               device is not None, (branch.id,), tuple(permissions_for(user, branch)))
+
+class IndustryIntrospectionPayload(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+
+@app.post('/internal/industry/identity/introspect')
+def introspect_industry_session(payload: IndustryIntrospectionPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        if identity is None:
+            raise HTTPException(503, 'Installation identity unavailable')
+        installation = identity.installation_id
+    authority = IndustryIdentity(industry_sessions,
+        lambda account_id: _industry_account_snapshot(account_id, workspace, installation),
+        workspace, installation, workspace_industry)
+    return authority.introspect(payload.token)
