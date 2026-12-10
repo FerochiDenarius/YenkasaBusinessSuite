@@ -13,7 +13,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
-from app.subscription_billing import school_billing_router
+from app.subscription_billing import school_billing_router, beverage_billing_router
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
@@ -8728,3 +8728,21 @@ def beverage_setup_status(request: Request):
                 'deviceActivated': device is not None,
                 'identityConfigured': identity is not None,
                 'subscriptionVerified': False, 'setupComplete': False}
+
+
+def require_beverage_billing_owner(request: Request):
+    workspace = _require_industry_authority(request)
+    token = request.headers.get('x-industry-session', '')
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        if identity is None:
+            raise HTTPException(403, 'Installation required')
+        installation = identity.installation_id
+    authority = IndustryIdentity(industry_sessions,
+        lambda account_id: _industry_account_snapshot(account_id, workspace, installation),
+        workspace, installation, workspace_industry)
+    principal = authority.introspect(token)
+    if principal is None or not principal['account_id'].startswith('OWNER:'):
+        raise HTTPException(403, 'Owner authentication required')
+
+app.include_router(beverage_billing_router(require_beverage_billing_owner))
