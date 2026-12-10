@@ -77,6 +77,18 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     return response.json();
   }
 
+  async setup(operation: string, payload: unknown, ownerSession: string): Promise<unknown> {
+    const connection = this.connection;
+    if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
+    if (!['status','company','owner','owner-security','owner-login','create-branch','list-branches','device'].includes(operation)) throw new Error('Invalid setup operation');
+    const response = await fetch(`http://127.0.0.1:${connection.port}/internal/setup/${operation}`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Owner-Session': ownerSession },
+      body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(35000),
+    });
+    if (!response.ok) throw new Error(`Setup request failed (${response.status})`);
+    return response.json();
+  }
+
   async stop(): Promise<void> {
     this.connection = undefined;
     const child = this.child;
