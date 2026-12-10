@@ -3373,6 +3373,8 @@ def restore_owner_session(request: Request) -> dict:
 
 @app.post('/api/owner/login')
 def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        _require_industry_authority(request)
     username = payload.username.strip().lower()
     with Session(engine) as session:
         owner = session.scalar(select(Owner).where((Owner.username == username) | (Owner.email == username)).order_by(Owner.id))
@@ -8257,6 +8259,8 @@ def create_owner_session(owner: Owner) -> dict:
     }
 
 def require_hq(request: Request, allow_initial_setup: bool = False) -> None:
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        _require_industry_authority(request)
     token = request.headers.get('x-owner-session', '')
     owner_id = owner_sessions.get(token)
     if owner_id is not None:
@@ -8767,3 +8771,40 @@ def require_beverage_billing_owner(request: Request):
         raise HTTPException(403, 'Owner authentication required')
 
 app.include_router(beverage_billing_router(require_beverage_billing_owner))
+
+
+# Explicit setup bridge: reuse existing validation, storage and owner bootstrap.
+@app.put('/internal/industry/setup/company')
+def beverage_setup_company(payload: CompanyPayload, request: Request):
+    _require_industry_authority(request)
+    return save_company(payload, request)
+
+@app.put('/internal/industry/setup/owner')
+def beverage_setup_owner(payload: OwnerPayload, request: Request):
+    _require_industry_authority(request)
+    return save_owner(payload, request)
+
+@app.put('/internal/industry/setup/owner-security')
+def beverage_setup_owner_security(payload: OwnerSecurityPayload, request: Request):
+    _require_industry_authority(request)
+    return save_owner_security(payload, request)
+
+@app.post('/internal/industry/setup/owner-login')
+def beverage_setup_owner_login(payload: OwnerLoginPayload, request: Request):
+    _require_industry_authority(request)
+    return owner_login(payload, request)
+
+@app.post('/internal/industry/setup/branches')
+def beverage_setup_branch(payload: BranchPayload, request: Request):
+    _require_industry_authority(request)
+    return create_branch(payload, request)
+
+@app.get('/internal/industry/setup/branches')
+def beverage_setup_branches(request: Request):
+    _require_industry_authority(request)
+    return list_branches(request)
+
+@app.post('/internal/industry/setup/devices')
+def beverage_setup_device(payload: DevicePayload, request: Request):
+    _require_industry_authority(request)
+    return create_device(payload, request)
