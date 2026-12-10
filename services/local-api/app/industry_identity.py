@@ -39,6 +39,7 @@ class IndustryIdentity:
             self.sessions.revoke(token)
             return None
         if not account.company_id or not account.branch_ids:
+            self.sessions.revoke(token)
             return None
         return {
             "account_id": account.account_id, "company_id": account.company_id,
