@@ -1689,6 +1689,9 @@ def save_industry_selection(payload: IndustrySelectionPayload, request: Request)
     if workspace_industry and profile != workspace_industry:
         raise HTTPException(409, 'Industry does not match the active workspace')
     selectable = {'BLOCK_FACTORY_MANUFACTURING', 'SCHOOL_MANAGEMENT', 'BUILDERS_STOCK_MANAGEMENT'}
+    if profile == 'BEVERAGE_WATER_MANUFACTURING' and workspace_industry == profile:
+        _require_industry_authority(request)
+        selectable.add(profile)
     if profile not in selectable:
         raise HTTPException(422, 'Choose an available industry package')
     with Session(engine) as session:
@@ -8702,3 +8705,26 @@ def login_industry_owner(payload: OwnerLoginPayload, request: Request):
             raise
         return {'token': token, 'ownerId': owner.id, 'companyId': company.id, 'role': 'OWNER',
                 'permissions': list(snapshot.permissions)}
+
+
+@app.get('/internal/industry/setup/status')
+def beverage_setup_status(request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        identity = session.get(InstallationIdentity, 'local-installation')
+        configured = bool(company and company.industry_profile == workspace_industry
+                          and not is_pending_industry_placeholder(company))
+        branches = session.scalars(select(Branch).where(Branch.company_id == 1, Branch.status == 'Active')).all() if configured else []
+        owner = session.scalar(select(Owner).where(Owner.company_id == 1)) if configured else None
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == 1, DeviceActivation.installation_id == identity.installation_id,
+            DeviceActivation.branch_id.in_([branch.id for branch in branches]),
+            DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
+            DeviceActivation.validity == 'Permanent')) if identity and branches else None
+        return {'workspaceId': workspace, 'industryId': workspace_industry,
+                'organisationConfigured': configured, 'activeBranchCount': len(branches),
+                'ownerConfigured': bool(owner and owner.password_hash),
+                'deviceActivated': device is not None,
+                'identityConfigured': identity is not None,
+                'subscriptionVerified': False, 'setupComplete': False}
