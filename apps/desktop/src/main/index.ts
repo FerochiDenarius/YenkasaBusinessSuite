@@ -235,7 +235,7 @@ ipcMain.handle('school:pick-logo', async (event) => {
 
 ipcMain.handle('industry:available', async () => {
   if (!industryPackages) throw new Error('Industry package service is not ready.');
-  return industryPackages.availablePackages();
+  return industryPackages.discoverPackages();
 });
 ipcMain.handle('industry:installed', async () => industryPackages?.installedPackages() ?? []);
 ipcMain.handle('industry:installation-details', async (_event, industryId: IndustryId) => {

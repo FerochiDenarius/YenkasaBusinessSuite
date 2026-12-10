@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
-import type { PackageTransferSnapshot } from '../main/industry-package-manager';
+import type { IndustryId } from '@yenkasa/industry-registry';
+import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
 
@@ -59,7 +59,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     open: (industryId: IndustryId) => ipcRenderer.invoke('workspace:open', industryId) as Promise<boolean>,
   },
   industry: {
-    available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryReleaseManifest[]>,
+    available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryDiscoveryResult>,
     installed: () => ipcRenderer.invoke('industry:installed') as Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>,
     installationDetails: (industryId: IndustryId) => ipcRenderer.invoke('industry:installation-details', industryId) as Promise<{ installLocation: string; requiredBytes: number; availableBytes: number }>,
     download: (industryId: IndustryId) => ipcRenderer.invoke('industry:download', industryId) as Promise<void>,

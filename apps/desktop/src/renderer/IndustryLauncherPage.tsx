@@ -6,6 +6,7 @@ import type { IndustryProfile } from './api';
 import { IndustryDownloadProgressPage, type IndustryDownloadSnapshot } from './IndustryDownloadProgressPage';
 import { IndustryInstallProgressPage, type IndustryInstallSnapshot } from './IndustryInstallProgressPage';
 import type { PackageTransferSnapshot } from '../main/industry-package-manager';
+import type { IndustryDiscoveryStatus } from '../main/industry-package-manager';
 import { ProductLogo } from './ProductLogo';
 
 type IndustryOption = { id: IndustryProfile; name: string; description: string; icon: typeof Factory };
@@ -34,6 +35,7 @@ export function IndustryLauncherPage({
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<'welcome' | 'download' | 'install'>('welcome');
   const [releases, setReleases] = useState<IndustryReleaseManifest[]>([]);
+  const [discoveryStatuses, setDiscoveryStatuses] = useState<Partial<Record<IndustryProfile, IndustryDiscoveryStatus>>>({});
   const [installed, setInstalled] = useState<Array<{ industryId: IndustryProfile; version: string; entryPoint: string }>>([]);
   const [releaseError, setReleaseError] = useState('');
   const [registryRetry, setRegistryRetry] = useState(0);
@@ -52,6 +54,7 @@ export function IndustryLauncherPage({
   const platformName = window.desktopBridge?.platform === 'win32' ? 'windows' : 'macos';
   const architecture = window.desktopBridge?.architecture === 'arm64' ? 'arm64' : 'x64';
   const releaseAsset = releaseManifest?.assets.find((asset) => (asset.operatingSystem === platformName || asset.operatingSystem === 'all') && (asset.architecture === architecture || asset.architecture === 'all'));
+  const selectedDiscovery = selected ? discoveryStatuses[selected] : undefined;
   const canContinue = Boolean(selected) && (localDevelopment ? locallyAvailable : Boolean(readyLocally || releaseAsset));
   useEffect(() => {
     if (localDevelopment || !window.desktopBridge?.industry) return;
@@ -60,9 +63,10 @@ export function IndustryLauncherPage({
     void window.desktopBridge.industry.installed().then(existing => {
       if (alive) setInstalled(existing as typeof installed);
     }).catch(reason => { if (alive) setReleaseError(String(reason)); });
-    void window.desktopBridge.industry.available().then((available) => {
+    void window.desktopBridge.industry.available().then((result) => {
       if (!alive) return;
-      setReleases(available);
+      setReleases(result.packages);
+      setDiscoveryStatuses(result.statuses);
       setReleaseError('');
     }).catch((reason) => {
       if (alive) setReleaseError(reason instanceof Error ? reason.message : 'Unable to load the signed package registry.');
@@ -151,11 +155,19 @@ export function IndustryLauncherPage({
             const installedExists = installed.some((item) => item.industryId === id);
             const bundledOption = id === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
             const available = bundledOption || (localDevelopment ? status === 'AVAILABLE_LOCALLY' : releaseExists);
-            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} disabled={busy} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : bundledOption ? 'Included with Business Suite' : available ? 'Download Available' : 'Not Published'}</i><b>{selected === id && <Check size={14} />}</b></button>;
+            const discovery = discoveryStatuses[id];
+            const discoveryLabel = discovery?.status === 'network-error' ? 'Connection Error'
+              : discovery?.status === 'incompatible' ? 'Incompatible'
+                : discovery?.status === 'verification-failed' ? 'Verification Failed'
+                  : discovery?.status === 'unpublished' ? 'Not Published'
+                    : discovery?.status === 'available' ? 'Available for Download'
+                      : registryBusy ? 'Checking…' : 'Not Published';
+            const statusLabel = localDevelopment ? 'Available Locally' : installedExists ? 'Installed Locally' : bundledOption ? 'Included with Business Suite' : discoveryLabel;
+            return <button type="button" role="radio" aria-checked={selected === id} key={id} className={`suite-welcome-option ${selected === id ? 'selected' : ''}`} disabled={busy} onClick={() => setSelected(id)}><Icon size={47} /><span><strong>{name}</strong><small>{description}</small></span><i className={available || installedExists ? 'available' : ''}>{(available || installedExists) && <Check size={13} />}{statusLabel}</i><b>{selected === id && <Check size={14} />}</b></button>;
           })}
           {comingSoon.map(({ name, description, icon: Icon }) => <div key={name} className="suite-welcome-option coming-soon" aria-disabled="true"><Icon size={43} /><span><strong>{name}</strong><small>{description}</small></span><i>Coming Soon</i><b /></div>)}
         </div>
-        {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status"><span>{releaseError || (releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</span>{releaseError && <button type="button" disabled={registryBusy} onClick={() => { setReleaseError(''); setRegistryRetry((current) => current + 1); }}>{registryBusy ? 'Retrying…' : 'Retry connection'}</button>}</div>}
+        {!localDevelopment && !canContinue && <div className="suite-welcome-release-note" role="status"><span>{releaseError || selectedDiscovery?.message || (selectedDiscovery?.status === 'network-error' ? 'Could not contact the industry package service.' : selectedDiscovery?.status === 'incompatible' ? `A published release does not support this Suite version or ${platformName} ${architecture}.` : selectedDiscovery?.status === 'verification-failed' ? 'A release was returned, but its signature or metadata could not be verified.' : releaseManifest && !releaseAsset ? `No compatible ${platformName} ${architecture} release asset is published.` : manifestBlockReason(manifest))}{online ? '' : ' Connect to the internet when a package release is available.'}</span>{(releaseError || selectedDiscovery?.status === 'network-error') && <button type="button" disabled={registryBusy} onClick={() => { setReleaseError(''); setRegistryRetry((current) => current + 1); }}>{registryBusy ? 'Retrying…' : 'Retry connection'}</button>}</div>}
         <button type="button" className="suite-welcome-continue" aria-busy={busy} disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Loading workspace…' : !localDevelopment && !readyLocally ? 'Download & Install' : 'Continue'} {busy ? <LoaderCircle size={22} className="workspace-loading-spinner" /> : <ChevronRight size={22} />}</button>
         {busy && <div role="status" aria-live="polite" className="suite-welcome-footer-note">Please wait while your workspace is being prepared.</div>}
         <style>{`@keyframes workspace-loading-spin { to { transform: rotate(360deg); } } .workspace-loading-spinner { animation: workspace-loading-spin 1s linear infinite; } .suite-welcome-continue[aria-busy=true] { cursor: wait; } .suite-welcome-continue:active:not(:disabled) { transform: scale(.98); } @media(prefers-reduced-motion:reduce){.workspace-loading-spinner{animation:none}}`}</style>

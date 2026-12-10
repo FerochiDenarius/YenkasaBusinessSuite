@@ -1,7 +1,7 @@
 export {};
 
-import type { IndustryId, IndustryReleaseManifest } from '@yenkasa/industry-registry';
-import type { PackageTransferSnapshot } from '../main/industry-package-manager';
+import type { IndustryId } from '@yenkasa/industry-registry';
+import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
 
@@ -66,7 +66,7 @@ declare global {
         }) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
       };
       industry: {
-        available: () => Promise<IndustryReleaseManifest[]>;
+        available: () => Promise<IndustryDiscoveryResult>;
         installed: () => Promise<Array<{ industryId: IndustryId; version: string; entryPoint: string }>>;
         installationDetails: (industryId: IndustryId) => Promise<{ installLocation: string; requiredBytes: number; availableBytes: number }>;
         download: (industryId: IndustryId) => Promise<void>;

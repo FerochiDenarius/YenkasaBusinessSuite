@@ -40,7 +40,7 @@ function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnv
         typeof m.minimumCoreVersion !== 'string' || !isSemver(m.minimumCoreVersion) ||
         (m.os !== 'windows' && m.os !== 'macos') || (m.arch !== 'x64' && m.arch !== 'arm64') ||
         (m.channel !== 'beta' && m.channel !== 'stable') ||
-        typeof m.filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\\.tar\\.gz$/.test(m.filename) ||
+        typeof m.filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz$/.test(m.filename) ||
         typeof m.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256) ||
         typeof m.size !== 'number' || !Number.isSafeInteger(m.size) || m.size < 1 || m.size > MAX_PACKAGE_BYTES) return null;
     return { schemaVersion: 1, industryId, industryName, description: typeof m.notes === 'string' ? m.notes : '', packageName,
@@ -61,6 +61,15 @@ export type PackageTransferSnapshot = {
   bytesPerSecond: number | null;
   secondsRemaining: number | null;
   error?: string;
+};
+
+export type IndustryDiscoveryStatus = {
+  status: 'available' | 'unpublished' | 'network-error' | 'incompatible' | 'verification-failed';
+  message?: string;
+};
+export type IndustryDiscoveryResult = {
+  packages: IndustryReleaseManifest[];
+  statuses: Partial<Record<IndustryId, IndustryDiscoveryStatus>>;
 };
 
 type PackageManagerOptions = {
@@ -99,8 +108,21 @@ export class IndustryPackageManager {
   }
 
   async availablePackages(): Promise<IndustryReleaseManifest[]> {
-    if (this.options.releaseApiUrl) return this.legacyPackages();
+    return (await this.discoverPackages()).packages;
+  }
+
+  async discoverPackages(): Promise<IndustryDiscoveryResult> {
+    if (this.options.releaseApiUrl) {
+      try {
+        const packages = await this.legacyPackages();
+        return { packages, statuses: Object.fromEntries((Object.keys(SERVER_INDUSTRIES) as IndustryId[]).map(id => [id, packages.some(item => item.industryId === id) ? { status: 'available' as const } : { status: 'unpublished' as const }])) };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { packages: [], statuses: Object.fromEntries((Object.keys(SERVER_INDUSTRIES) as IndustryId[]).map(id => [id, { status: 'network-error' as const, message }])) };
+      }
+    }
     const industryIds = Object.keys(SERVER_INDUSTRIES) as Array<keyof typeof SERVER_INDUSTRIES>;
+    const statuses: Partial<Record<IndustryId, IndustryDiscoveryStatus>> = {};
     const results = await Promise.allSettled(industryIds.map(async industryId => {
       const url = new URL('/v1/check', SERVER_ORIGIN);
       url.search = new URLSearchParams({ application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0', coreVersion: this.options.coreVersion, channel: 'beta', os: this.osName(), arch: this.archName() }).toString();
@@ -108,21 +130,72 @@ export class IndustryPackageManager {
       console.info(`[industry-discovery] ${industryId} HTTP ${response.status} core=${this.options.coreVersion} platform=${this.osName()} arch=${this.archName()}`);
       if (!response.ok) throw new Error(`Industry update service request failed (HTTP ${response.status}).`);
       const body = JSON.parse((await readBoundedResponse(response, MAX_MANIFEST_BYTES)).toString('utf8'));
-      if (body.update === null) { console.info(`[industry-discovery] ${industryId}: no compatible release`); return null; }
+      if (body.update === null) {
+        const result = await this.probeIndustryAvailability(industryId);
+        statuses[industryId] = result;
+        const status = result.status;
+        console.info(`[industry-discovery] ${industryId}: ${status}`);
+        return null;
+      }
       const manifest = serverManifest(body.update, industryId);
-      if (!manifest) throw new Error('Invalid signed industry release: signature or metadata verification failed.');
-      if (!manifest.assets.some(asset => this.isCompatible(manifest, asset))) throw new Error('Industry release is incompatible with this Suite version or platform.');
+      if (!manifest) {
+        statuses[industryId] = { status: 'verification-failed', message: 'Signature or release metadata verification failed.' };
+        throw new Error('Invalid signed industry release: signature or metadata verification failed.');
+      }
+      if (!manifest.assets.some(asset => this.isCompatible(manifest, asset))) {
+        statuses[industryId] = { status: 'incompatible', message: 'The release does not support this Suite version or platform.' };
+        throw new Error('Industry release is incompatible with this Suite version or platform.');
+      }
+      statuses[industryId] = { status: 'available' };
       console.info(`[industry-discovery] ${industryId}: verified v${manifest.version}`);
       return manifest;
     }));
     results.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`[industry-discovery] ${industryIds[index]}:`, result.reason instanceof Error ? result.reason.message : String(result.reason));
+      if (result.status === 'rejected') {
+        const message = result.reason instanceof Error ? result.reason.message : String(result.reason);
+        statuses[industryIds[index]] ??= { status: 'network-error', message };
+        console.error(`[industry-discovery] ${industryIds[index]}:`, message);
+      }
     });
     const packages = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
     const legacy = await this.legacyPackages().catch(() => []);
-    for (const item of legacy) if (item.industryId !== 'BUILDERS_STOCK_MANAGEMENT' && !packages.some(p => p.industryId === item.industryId)) packages.push(item);
-    if (!packages.length && results.some(result => result.status === 'rejected')) throw new Error('Could not verify industry releases from the update service.');
-    return packages.filter(m => m.industryId !== 'SCHOOL_MANAGEMENT' || !this.options.schoolBaseline || compareVersions(m.version, this.options.schoolBaseline) > 0);
+    for (const item of legacy) {
+      if (item.industryId === 'BUILDERS_STOCK_MANAGEMENT') continue;
+      if (!packages.some(p => p.industryId === item.industryId)) packages.push(item);
+      statuses[item.industryId] = { status: 'available' };
+    }
+    const filteredPackages = packages.filter(m => m.industryId !== 'SCHOOL_MANAGEMENT' || !this.options.schoolBaseline || compareVersions(m.version, this.options.schoolBaseline) > 0);
+    return { packages: filteredPackages, statuses };
+  }
+
+  private async probeIndustryAvailability(industryId: keyof typeof SERVER_INDUSTRIES): Promise<IndustryDiscoveryStatus> {
+    const combinations = [
+      ['windows', 'x64'], ['macos', 'x64'], ['macos', 'arm64'],
+    ] as const;
+    let probeFailed = false;
+    for (const [os, arch] of combinations) {
+      const url = new URL('/v1/check', SERVER_ORIGIN);
+      url.search = new URLSearchParams({
+        application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0',
+        coreVersion: '9999.9999.9999', channel: 'beta', os, arch,
+      }).toString();
+      try {
+        const response = await fetchWithRetry(this.options.fetchImpl ?? fetch, url.toString(), { redirect: 'error' });
+        if (!response.ok) throw new Error(`Industry update service request failed (HTTP ${response.status}).`);
+        const body = JSON.parse((await readBoundedResponse(response, MAX_MANIFEST_BYTES)).toString('utf8'));
+        if (body.update === null) continue;
+        if (!serverManifest(body.update, industryId)) {
+          return { status: 'verification-failed', message: 'A release exists, but its signature or metadata could not be verified.' };
+        }
+        return { status: 'incompatible', message: 'A release exists, but it does not support this Suite version or platform.' };
+      } catch (error) {
+        probeFailed = true;
+        console.error(`[industry-discovery] ${industryId} compatibility probe ${os}/${arch}:`, error instanceof Error ? error.message : String(error));
+      }
+    }
+    return probeFailed
+      ? { status: 'network-error', message: 'Could not confirm whether a compatible industry release exists. Check the connection and retry.' }
+      : { status: 'unpublished' };
   }
 
   private async legacyPackages(): Promise<IndustryReleaseManifest[]> {

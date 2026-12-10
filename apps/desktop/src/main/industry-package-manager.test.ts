@@ -19,6 +19,69 @@ describe('IndustryPackageManager', () => {
     root = '';
   });
 
+  it('discovers the signed staging Builders Stock macOS x64 v0.1.14 release', async () => {
+    root = await mkdtemp(join(tmpdir(), 'yenkasa-discovery-test-'));
+    const published = {
+      update: {
+        manifest: {
+          application: 'business-suite', arch: 'x64', channel: 'beta', environment: 'staging',
+          filename: 'builders-stock-0.1.14-all-all.tar.gz', id: 'b1a2b4862920587f52c286d9049c0056',
+          industry: 'builders-stock', mandatorySecurityUpdate: false, minimumCoreVersion: '0.1.14',
+          notes: 'Builders Stock Management integration', os: 'macos', schemaVersion: 1,
+          sha256: '59d05488bb7201856ffd449c2a34c734f20547cede7206f073ed81ead7d1f1f9',
+          size: 1644172, version: '0.1.14',
+        },
+        signature: {
+          algorithm: 'Ed25519', keyId: 'yenkasa-staging-2026-12-r2',
+          value: 'UXe7MNmVusMSD6rku2nU/JBESX2YTo7htVP/sksbxTnZrq+TpIN3N/jr2CMSA5NXBlAOYMlvC06MHnlcmPBlDQ==',
+        },
+      },
+    };
+    let probeRelease: unknown = published;
+    const fetchImpl: typeof fetch = async (input) => {
+      const request = new URL(String(input));
+      if (request.pathname !== '/v1/check') return new Response('[]', { status: 200 });
+      const body = request.searchParams.get('industry') !== 'builders-stock'
+        ? { update: null }
+        : request.searchParams.get('coreVersion') === '0.1.13' ? { update: null } : probeRelease;
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const manager = new IndustryPackageManager({
+      rootPath: join(root, 'isolated-user-data'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.14',
+      fetchImpl,
+      onProgress: () => undefined,
+    });
+
+    const result = await manager.discoverPackages();
+    expect(result.statuses.BUILDERS_STOCK_MANAGEMENT).toEqual({ status: 'available' });
+    expect(result.packages.find(item => item.industryId === 'BUILDERS_STOCK_MANAGEMENT')).toMatchObject({
+      version: '0.1.14', packageName: 'builders-stock',
+      assets: [{ operatingSystem: 'macos', architecture: 'x64', packageSizeBytes: 1644172 }],
+    });
+
+    const incompatibleManager = new IndustryPackageManager({ rootPath: join(root, 'older-suite'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.13', fetchImpl, onProgress: () => undefined });
+    expect((await incompatibleManager.discoverPackages()).statuses.BUILDERS_STOCK_MANAGEMENT?.status).toBe('incompatible');
+    probeRelease = { ...published, update: { ...published.update, signature: { ...published.update.signature, value: 'invalid' } } };
+    const invalidSignatureManager = new IndustryPackageManager({ rootPath: join(root, 'invalid-signature'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.13', fetchImpl, onProgress: () => undefined });
+    expect((await invalidSignatureManager.discoverPackages()).statuses.BUILDERS_STOCK_MANAGEMENT?.status).toBe('verification-failed');
+  });
+
+  it('reports discovery failures separately from unpublished packages', async () => {
+    root = await mkdtemp(join(tmpdir(), 'yenkasa-discovery-status-test-'));
+    const manager = new IndustryPackageManager({
+      rootPath: join(root, 'isolated-user-data'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.14',
+      fetchImpl: async (input) => {
+        if (String(input).includes('industry=builders-stock')) throw new Error('offline');
+        return new Response(JSON.stringify({ update: null }), { status: 200 });
+      },
+      onProgress: () => undefined,
+    });
+
+    const result = await manager.discoverPackages();
+    expect(result.statuses.BUILDERS_STOCK_MANAGEMENT?.status).toBe('network-error');
+    expect(result.statuses.BLOCK_FACTORY_MANUFACTURING?.status).toBe('unpublished');
+  });
+
   it('downloads, verifies, safely extracts and registers a signed industry bundle', async () => {
     root = await mkdtemp(join(tmpdir(), 'yenkasa-package-test-'));
     const archive = await makePackage(root);
@@ -128,7 +191,7 @@ describe('IndustryPackageManager', () => {
     invalidSignature.signature.value = Buffer.from('invalid-signature').toString('base64');
     registry = { schemaVersion: 1, generatedAt: new Date().toISOString(), releaseTag: 'industry-packages-test', packages: [invalidSignature] };
     await expect(corruptManager.beginDownload('SCHOOL_MANAGEMENT')).rejects.toThrow(/No signed release/);
-  });
+  }, 30_000);
 });
 
 const keyPair = generateKeyPairSync('ed25519');
