@@ -8808,3 +8808,36 @@ def beverage_setup_branches(request: Request):
 def beverage_setup_device(payload: DevicePayload, request: Request):
     _require_industry_authority(request)
     return create_device(payload, request)
+
+
+class BeverageDiagnosticPayload(BaseModel):
+    event_id: str
+    service: str
+    code: str
+
+@app.post('/internal/industry/diagnostics')
+def beverage_diagnostic(payload: BeverageDiagnosticPayload, request: Request):
+    _require_industry_authority(request)
+    from uuid import UUID
+    from yenkasa_telemetry.models import model_dict
+    services = {'gateway', 'supervisor', 'production', 'inventory', 'quality', 'sales', 'distribution', 'finance', 'reporting', 'synchronization', 'business', 'identity'}
+    codes = {'START_FAILED', 'HEALTH_FAILED', 'PROCESS_EXITED', 'RESTART_FAILED', 'EVENT_DELIVERY_FAILED', 'DATABASE_UNAVAILABLE', 'AUTHORITY_UNAVAILABLE'}
+    try:
+        event_id = str(UUID(payload.event_id))
+    except ValueError:
+        raise HTTPException(422, 'Invalid diagnostic identifier') from None
+    if payload.service not in services or payload.code not in codes:
+        raise HTTPException(422, 'Unsupported diagnostic')
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        if identity is None:
+            raise HTTPException(503, 'Installation enrollment required')
+        installation = identity.installation_id
+    info = detect_device_information(settings.yenkasa_app_version, installation)
+    client = telemetry_feedback_client(info)
+    if not client.config.telemetry_enabled or client.installation_id != installation or not client.installation_key:
+        raise HTTPException(503, 'Existing telemetry enrollment required')
+    client._queue('ERROR', model_dict(ErrorEvent(title=payload.code, message=payload.code, component='beverage.' + payload.service)), event_id)
+    if client.event_status(event_id) is None:
+        raise HTTPException(503, 'Diagnostic not retained')
+    return {'event_id': event_id, 'queued': True}
