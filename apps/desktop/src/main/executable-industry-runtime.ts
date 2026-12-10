@@ -62,11 +62,10 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     if (!child) return;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) { this.child = undefined; return; }
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { child.off('exit', exited); reject(new Error('Runtime shutdown timeout')); }, 10000);
+      const timer = setTimeout(() => { child.off('exit', exited); reject(new Error('Runtime shutdown timeout')); }, 90000);
       const exited = () => { clearTimeout(timer); resolve(); };
       child.once('exit', exited);
       child.stdin?.end();
-      child.kill();
     });
     this.child = undefined;
   }
