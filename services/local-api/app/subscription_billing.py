@@ -166,35 +166,51 @@ class BeverageQuotePayload(BillingPayload):
     method: Literal['bank_transfer', 'mobile_money']
 
 
+async def beverage_catalog():
+    endpoint = urlsplit(os.getenv('YENKASA_CONTROL_CENTER_URL', 'https://yenkasa-license-server.enkasa-ontrol-enter.workers.dev').rstrip('/'))
+    if endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
+        raise HTTPException(503, 'Control Center configuration invalid')
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
+            response = await client.get(endpoint.geturl() + '/api/v1/plans')
+            response.raise_for_status()
+            result = response.json()
+        if not isinstance(result, dict) or not isinstance(result.get('plans'), list):
+            raise ValueError('Invalid plans response')
+        return result
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, 'Control Center plans unavailable') from None
+
+
 def beverage_billing_router(require_owner):
     router = APIRouter(prefix='/internal/industry/subscription')
 
     @router.get('/history')
     async def history(request: Request):
         require_owner(request)
-        return await forward_billing('history', industry='beverage-water-manufacturing')
+        raise HTTPException(503, 'Control Center payment history is not available yet')
 
     @router.get('/plans')
     async def plans(request: Request):
         require_owner(request)
-        return await forward_billing('plans', industry='beverage-water-manufacturing')
+        return await beverage_catalog()
 
     @router.get('/entitlement')
     async def entitlement(request: Request):
         require_owner(request)
-        return await forward_billing('entitlement', industry='beverage-water-manufacturing')
+        raise HTTPException(503, 'Control Center entitlement verification is not available yet')
 
     @router.post('/quote')
     async def quote(request: Request):
         require_owner(request)
         payload = await read_payload(request, BeverageQuotePayload, 4096)
-        return await forward_billing('quote', payload, industry='beverage-water-manufacturing')
+        raise HTTPException(503, 'Control Center payment quotations are not available yet')
 
     @router.post('/evidence')
     async def evidence(request: Request):
         require_owner(request)
         payload = await read_payload(request, EvidencePayload, 4 * ((MAX_EVIDENCE_BYTES + 2) // 3) + 4096)
         validate_evidence(payload.evidence)
-        return await forward_billing('evidence', payload, industry='beverage-water-manufacturing')
+        raise HTTPException(503, 'Control Center payment evidence is not available yet')
 
     return router
