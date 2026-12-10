@@ -495,6 +495,17 @@ function createIndependentRuntime(): PairedIndustryRuntime {
 // Independent routing is deliberately gated until signed packages and setup APIs exist.
 const independentRuntimeEnabled = false;
 let pairedRuntime: PairedIndustryRuntime | undefined;
+ipcMain.handle('beverage:setup', async (event, operation: string, payload: unknown, ownerSession: string) => {
+  if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (typeof ownerSession !== 'string' || ownerSession.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid setup request');
+  return pairedRuntime.setup(operation, payload, ownerSession);
+});
+ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
+  if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  return pairedRuntime.auth(operation, payload);
+});
 
 async function startWorkspaceBackend(): Promise<void> {
   const workspace = workspaces.active();
