@@ -10,6 +10,10 @@ import { compare, version } from './update-protocol.mjs';
 import { registerUpdater } from './desktop-updater';
 import { WorkspaceManager } from './workspace-manager';
 import { independentIndustry } from './industry-runtime-selection';
+import { SuiteAuthorityRuntime } from './suite-authority-runtime';
+import { PairedIndustryRuntime } from './paired-industry-runtime';
+import { ExecutableIndustryRuntime } from './executable-industry-runtime';
+import type { RuntimeWorkspace } from './industry-runtime-contract';
 
 let localApi: ChildProcess | undefined;
 let localApiStopping: Promise<void> | undefined;
@@ -301,10 +305,10 @@ async function findAvailableLocalApiPort(): Promise<number> {
   throw new Error('No local port is available for the Yenkasa backend.');
 }
 
-async function startLocalApi(reusePort = false): Promise<void> {
+async function startLocalApi(reusePort = false, authorityCredential?: string): Promise<void> {
   // Never open an independent industry's workspace with the legacy business API.
   // Paired runtime activation remains disabled until its shared setup contract is ready.
-  if (workspaces.active()?.industryId === independentIndustry) {
+  if (workspaces.active()?.industryId === independentIndustry && !authorityCredential) {
     throw new Error('Independent industry runtime is not enabled.');
   }
   if (shuttingDown) throw new Error('The application is closing.');
@@ -357,6 +361,7 @@ async function startLocalApi(reusePort = false): Promise<void> {
       YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
+      YENKASA_IDENTITY_AUTHORITY_TOKEN: authorityCredential ?? '',
       YENKASA_APP_VERSION: app.getVersion(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()!) : join(suiteDataPath, 'launcher'), 'data'),
     },
@@ -458,6 +463,33 @@ async function stopLocalApi(): Promise<void> {
     try { await localApiStopping; } finally { localApiStopping = undefined; }
   }
   localApi = undefined;
+}
+
+// Internal factory only. Do not enable customer routing until setup and gateway APIs are complete.
+function createIndependentRuntime(): PairedIndustryRuntime {
+  return new PairedIndustryRuntime(
+    environment => new SuiteAuthorityRuntime({
+      async launch(workspace: RuntimeWorkspace, trustedEnvironment) {
+        const active = workspaces.active();
+        if (!active || active.id !== workspace.id || active.industryId !== workspace.industryId ||
+            join(workspaces.path(active), 'data') !== workspace.dataDirectory) {
+          throw new Error('Authority workspace mismatch');
+        }
+        await startLocalApi(false, trustedEnvironment.YENKASA_IDENTITY_AUTHORITY_TOKEN);
+        return localApiPort;
+      },
+      stop: stopLocalApi,
+    }, environment),
+    environment => new ExecutableIndustryRuntime(async () => {
+      if (!industryPackages) throw new Error('Industry package manager unavailable');
+      const executable = await industryPackages.resolveInstalledBackend(independentIndustry);
+      if (!executable) throw new Error('Verified independent backend unavailable');
+      return executable;
+    }, 120000, {
+      YENKASA_IDENTITY_AUTHORITY_TOKEN: environment.YENKASA_IDENTITY_AUTHORITY_TOKEN,
+      YENKASA_IDENTITY_AUTHORITY_PORT: environment.YENKASA_IDENTITY_AUTHORITY_PORT,
+    }),
+  );
 }
 
 async function restartLocalApi(): Promise<void> {
