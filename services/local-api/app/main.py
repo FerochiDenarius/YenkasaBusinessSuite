@@ -8543,6 +8543,23 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
     with Session(engine) as session:
         company = session.get(Company, 1)
         identity = session.get(InstallationIdentity, 'local-installation')
+        if account_id.startswith('OWNER:'):
+            if company is None or company.industry_profile != workspace_industry or identity is None or identity.installation_id != installation:
+                return None
+            try:
+                owner = session.get(Owner, int(account_id.split(':', 1)[1]))
+            except ValueError:
+                return None
+            if owner is None or owner.company_id != company.id or not owner.password_hash:
+                return None
+            branches = tuple(session.scalars(select(Branch.id).where(Branch.company_id == company.id, Branch.status == 'Active')).all())
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == company.id, DeviceActivation.installation_id == installation,
+                DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
+                DeviceActivation.validity == 'Permanent', DeviceActivation.branch_id.in_(branches)))
+            # Owner permissions remain empty until the shared Beverage role policy is defined.
+            return AccountSnapshot(account_id, str(company.id), workspace, installation, workspace_industry,
+                                   owner.password_version, 1, True, device is not None, branches, ())
         user = session.get(UserAccount, account_id)
         if (company is None or company.industry_profile != workspace_industry
                 or identity is None or identity.installation_id != installation
@@ -8645,3 +8662,36 @@ def industry_identity_health(request: Request):
     if not 1 <= port <= 65535:
         raise HTTPException(503, 'Authority port unavailable')
     return {'port': port, 'workspaceId': workspace, 'industryId': workspace_industry}
+
+
+@app.post('/internal/industry/identity/owner-login')
+def login_industry_owner(payload: OwnerLoginPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        identity = session.get(InstallationIdentity, 'local-installation')
+        if company is None or identity is None or company.industry_profile != workspace_industry:
+            raise HTTPException(403, 'Organisation and installation setup required')
+        username = payload.username.strip().lower()
+        owners = session.scalars(select(Owner).where(Owner.company_id == company.id,
+            or_(Owner.username == username, Owner.email == username))).all()
+        if not username or len(owners) != 1 or not verify_password(payload.password, owners[0].password_hash):
+            raise HTTPException(401, 'Incorrect credentials')
+        owner = owners[0]
+        account_id = f'OWNER:{owner.id}'
+        snapshot = _industry_account_snapshot(account_id, workspace, identity.installation_id)
+        if snapshot is None or not snapshot.device_activated or snapshot.password_version != owner.password_version:
+            raise HTTPException(403, 'Owner device authorization required')
+        try:
+            token = industry_sessions.issue(account_id, workspace, identity.installation_id, snapshot.password_version, 1)
+        except RuntimeError:
+            raise HTTPException(503, 'Session capacity reached') from None
+        try:
+            session.add(AuditLog(id=str(uuid4()), company_id=company.id, branch_id='', actor_user_id='HQ_OWNER',
+                                 action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
+            session.commit()
+        except Exception:
+            industry_sessions.revoke(token)
+            raise
+        return {'token': token, 'ownerId': owner.id, 'companyId': company.id, 'role': 'OWNER',
+                'permissions': list(snapshot.permissions)}
