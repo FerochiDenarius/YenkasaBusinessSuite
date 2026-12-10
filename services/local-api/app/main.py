@@ -4293,6 +4293,10 @@ def device_information(request: Request) -> dict:
 @app.post('/api/devices')
 def create_device(payload: DevicePayload, request: Request) -> dict:
     require_hq(request)
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        _require_industry_authority(request)
+        if payload.validity.strip() != 'Permanent':
+            raise HTTPException(422, 'Permanent installation registration required')
     if not payload.deviceRole.strip(): raise HTTPException(422, 'Device role is required')
     with Session(engine) as session:
         branch = session.scalar(select(Branch).where(Branch.company_id == 1, Branch.id == payload.branchId, Branch.status == 'Active'))
@@ -4317,14 +4321,30 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             existing.application_version = info.application_version
             existing.updated_at = now_iso()
             session.commit(); session.refresh(existing)
-            try: sync_installation_to_developer_console(session.get(Company, 1), branch, info)
-            except Exception as error: print(f'[telemetry] installation update queued locally: {type(error).__name__}')
+            try:
+                registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info)
+            except Exception as error:
+                registered = False
+                print(f'[telemetry] installation update deferred: {type(error).__name__}')
+            if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+                existing.registration_status = 'REGISTERED' if registered else 'PENDING'
+                existing.registered_at = now_iso() if registered else existing.registered_at
+                existing.registration_error = '' if registered else 'Developer Console registration pending'
+                session.commit(); session.refresh(existing)
             return to_device_payload(existing, branch.name)
         code = f"YK-{uuid4().hex[:4].upper()}-{uuid4().hex[:4].upper()}"
         device = DeviceActivation(id=str(uuid4()), company_id=1, branch_id=branch.id, device_name=info.hostname, activation_code=code, device_type=payload.deviceRole.strip(), validity=payload.validity.strip(), active=True, created_at=now_iso(), installation_id=info.installation_id, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, network_interface=info.network_interface, mac_address=info.mac_address, local_ip_address=info.local_ip_address, application_version=info.application_version, updated_at=now_iso())
         session.add(device); session.commit(); session.refresh(device)
-        try: sync_installation_to_developer_console(session.get(Company, 1), branch, info)
-        except Exception as error: print(f'[telemetry] installation registration deferred: {type(error).__name__}')
+        try:
+            registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info)
+        except Exception as error:
+            registered = False
+            print(f'[telemetry] installation registration deferred: {type(error).__name__}')
+        if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+            device.registration_status = 'REGISTERED' if registered else 'PENDING'
+            device.registered_at = now_iso() if registered else device.registered_at
+            device.registration_error = '' if registered else 'Developer Console registration pending'
+            session.commit(); session.refresh(device)
         return to_device_payload(device, branch.name)
 
 @app.patch('/api/devices/{device_id}')
