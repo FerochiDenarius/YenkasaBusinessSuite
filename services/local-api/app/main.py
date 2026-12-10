@@ -8631,3 +8631,17 @@ def logout_industry_session(payload: IndustryIntrospectionPayload, request: Requ
         if identity is not None and industry_sessions.resolve(payload.token, workspace, identity.installation_id):
             industry_sessions.revoke(payload.token)
     return {'ok': True}
+
+
+@app.get('/internal/industry/identity/health')
+def industry_identity_health(request: Request):
+    workspace = _require_industry_authority(request)
+    with Session(engine) as session:
+        session.execute(text('SELECT 1'))
+    try:
+        port = int(os.environ.get('LOCAL_API_PORT', ''))
+    except ValueError:
+        raise HTTPException(503, 'Authority port unavailable') from None
+    if not 1 <= port <= 65535:
+        raise HTTPException(503, 'Authority port unavailable')
+    return {'port': port, 'workspaceId': workspace, 'industryId': workspace_industry}
