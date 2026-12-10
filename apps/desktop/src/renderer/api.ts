@@ -274,7 +274,7 @@ export const companyApi = {
 };
 
 export type IndustryProfile =
-  'BLOCK_FACTORY_MANUFACTURING' | 'SCHOOL_MANAGEMENT';
+  'BUILDERS_STOCK_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING' | 'SCHOOL_MANAGEMENT';
 export type IndustrySelection = {
   industryProfile: IndustryProfile | '';
   organizationConfigured: boolean;
