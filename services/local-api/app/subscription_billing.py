@@ -60,7 +60,9 @@ async def read_payload(request: Request, schema: type[BillingPayload], limit: in
         raise HTTPException(422, 'Check the payment details and attachment') from None
 
 
-async def forward_billing(operation: str, payload: BillingPayload | None = None):
+async def forward_billing(operation: str, payload: BillingPayload | None = None, *, industry: str = 'school-management'):
+    if industry not in {'school-management', 'beverage-water-manufacturing'}:
+        raise HTTPException(503, 'Unsupported billing industry')
     base_url = os.getenv('YENKASA_BILLING_URL', '').rstrip('/')
     token = os.getenv('YENKASA_BILLING_ORGANIZATION_TOKEN', '')
     endpoint = urlsplit(base_url)
@@ -73,7 +75,7 @@ async def forward_billing(operation: str, payload: BillingPayload | None = None)
         async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
             response = await client.request(
                 'POST' if payload else 'GET',
-                f'{base_url}/api/v1/billing/school-management/{operation}',
+                f'{base_url}/api/v1/billing/{industry}/{operation}',
                 headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'},
                 json=payload.model_dump(exclude_none=True) if payload else None,
             )
@@ -154,5 +156,16 @@ def school_billing_router(require_owner):
         except ValueError:
             raise HTTPException(404, 'Donation receipt not found') from None
         return await forward_billing(f'donations/receipts/YK-DON-{donation_uuid}')
+
+    return router
+
+
+def beverage_billing_router(require_owner):
+    router = APIRouter(prefix='/internal/industry/subscription')
+
+    @router.get('/history')
+    async def history(request: Request):
+        require_owner(request)
+        return await forward_billing('history', industry='beverage-water-manufacturing')
 
     return router
