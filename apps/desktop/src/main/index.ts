@@ -726,12 +726,13 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     return false;
   }
   switchingWorkspace = true;
-  if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
-    switchingWorkspace = false;
-    throw new Error('Install the industry package from the launcher first.');
-  }
   const previous = workspaces.active();
+  let transitionStarted = false;
   try {
+    if (app.isPackaged && !(await resolveIndustryEntry(industryId))) {
+      throw new Error('Install the industry package from the launcher first.');
+    }
+    transitionStarted = true;
     await stopWorkspaceBackend();
     const workspace = workspaces.ensure(industryId);
     workspaces.activate(workspace);
@@ -755,10 +756,16 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     } else await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     return true;
   } catch (error) {
-    await stopWorkspaceBackend();
-    workspaces.setActive(previous);
-    try { await startWorkspaceBackend(); } catch (recoveryError) { console.error('[workspace] failed to recover previous backend', recoveryError); }
-    switchingWorkspace = false;
+    if (transitionStarted) {
+      try {
+        await stopWorkspaceBackend();
+        workspaces.setActive(previous);
+        await startWorkspaceBackend();
+        process.env.LOCAL_API_PORT = String(localApiPort);
+      } catch (recoveryError) {
+        throw new AggregateError([error, recoveryError], 'Workspace switch failed and previous backend could not be recovered.');
+      }
+    }
     throw error;
   } finally { switchingWorkspace = false; }
 }
