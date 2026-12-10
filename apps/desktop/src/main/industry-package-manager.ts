@@ -100,17 +100,24 @@ export class IndustryPackageManager {
 
   async availablePackages(): Promise<IndustryReleaseManifest[]> {
     if (this.options.releaseApiUrl) return this.legacyPackages();
-    const results = await Promise.allSettled((Object.keys(SERVER_INDUSTRIES) as Array<keyof typeof SERVER_INDUSTRIES>).map(async industryId => {
+    const industryIds = Object.keys(SERVER_INDUSTRIES) as Array<keyof typeof SERVER_INDUSTRIES>;
+    const results = await Promise.allSettled(industryIds.map(async industryId => {
       const url = new URL('/v1/check', SERVER_ORIGIN);
       url.search = new URLSearchParams({ application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0', coreVersion: this.options.coreVersion, channel: 'beta', os: this.osName(), arch: this.archName() }).toString();
       const response = await fetchWithRetry(this.options.fetchImpl ?? fetch, url.toString(), { redirect: 'error' });
-      if (!response.ok) throw new Error('Industry update service request failed.');
+      console.info(`[industry-discovery] ${industryId} HTTP ${response.status} core=${this.options.coreVersion} platform=${this.osName()} arch=${this.archName()}`);
+      if (!response.ok) throw new Error(`Industry update service request failed (HTTP ${response.status}).`);
       const body = JSON.parse((await readBoundedResponse(response, MAX_MANIFEST_BYTES)).toString('utf8'));
-      if (body.update === null) return null;
+      if (body.update === null) { console.info(`[industry-discovery] ${industryId}: no compatible release`); return null; }
       const manifest = serverManifest(body.update, industryId);
-      if (!manifest || !manifest.assets.some(asset => this.isCompatible(manifest, asset))) throw new Error('Invalid signed industry release.');
+      if (!manifest) throw new Error('Invalid signed industry release: signature or metadata verification failed.');
+      if (!manifest.assets.some(asset => this.isCompatible(manifest, asset))) throw new Error('Industry release is incompatible with this Suite version or platform.');
+      console.info(`[industry-discovery] ${industryId}: verified v${manifest.version}`);
       return manifest;
     }));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') console.error(`[industry-discovery] ${industryIds[index]}:`, result.reason instanceof Error ? result.reason.message : String(result.reason));
+    });
     const packages = results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
     const legacy = await this.legacyPackages().catch(() => []);
     for (const item of legacy) if (item.industryId !== 'BUILDERS_STOCK_MANAGEMENT' && !packages.some(p => p.industryId === item.industryId)) packages.push(item);
