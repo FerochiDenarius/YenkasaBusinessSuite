@@ -7,6 +7,10 @@ import type { UpdateState } from '../update-types';
 const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; apiBaseUrl: string };
 
 contextBridge.exposeInMainWorld('desktopBridge', {
+  beverage: {
+    setup: (operation: string, payload: Record<string, unknown>, ownerSession = '') => ipcRenderer.invoke('beverage:setup', operation, payload, ownerSession),
+    auth: (operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: Record<string, unknown>) => ipcRenderer.invoke('beverage:auth', operation, payload),
+  },
   updates: {
     state: () => ipcRenderer.invoke('updates:state') as Promise<UpdateState | null>,
     retry: () => ipcRenderer.invoke('updates:retry'),
