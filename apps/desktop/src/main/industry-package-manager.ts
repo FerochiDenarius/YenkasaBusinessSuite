@@ -37,7 +37,7 @@ function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnv
     if (sig.algorithm !== 'Ed25519' || sig.keyId !== SERVER_KEY_ID ||
         !verifySignature(null, Buffer.from(canonicalIndustryJson(m)), SERVER_KEY, Buffer.from(sig.value, 'base64')) ||
         m.schemaVersion !== 1 || m.environment !== 'staging' || m.application !== 'business-suite' ||
-        m.industry !== packageName || !/^[a-f0-9]{32}$/.test(String(m.id)) ||
+        m.industry !== (industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'water-drinks-manufacturing' : packageName) || !/^[a-f0-9]{32}$/.test(String(m.id)) ||
         typeof m.version !== 'string' || !isSemver(m.version) ||
         typeof m.minimumCoreVersion !== 'string' || !isSemver(m.minimumCoreVersion) ||
         (m.os !== 'windows' && m.os !== 'macos') || (m.arch !== 'x64' && m.arch !== 'arm64') ||
@@ -127,7 +127,7 @@ export class IndustryPackageManager {
     const statuses: Partial<Record<IndustryId, IndustryDiscoveryStatus>> = {};
     const results = await Promise.allSettled(industryIds.map(async industryId => {
       const url = new URL('/v1/check', SERVER_ORIGIN);
-      url.search = new URLSearchParams({ application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0', coreVersion: this.options.coreVersion, channel: 'beta', os: this.osName(), arch: this.archName() }).toString();
+      url.search = new URLSearchParams({ application: 'business-suite', industry: industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'water-drinks-manufacturing' : SERVER_INDUSTRIES[industryId][0], version: '0.0.0', coreVersion: this.options.coreVersion, channel: 'beta', os: this.osName(), arch: this.archName() }).toString();
       const response = await fetchWithRetry(this.options.fetchImpl ?? fetch, url.toString(), { redirect: 'error' });
       console.info(`[industry-discovery] ${industryId} HTTP ${response.status} core=${this.options.coreVersion} platform=${this.osName()} arch=${this.archName()}`);
       if (!response.ok) throw new Error(`Industry update service request failed (HTTP ${response.status}).`);
@@ -178,7 +178,7 @@ export class IndustryPackageManager {
     for (const [os, arch] of combinations) {
       const url = new URL('/v1/check', SERVER_ORIGIN);
       url.search = new URLSearchParams({
-        application: 'business-suite', industry: SERVER_INDUSTRIES[industryId][0], version: '0.0.0',
+        application: 'business-suite', industry: industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'water-drinks-manufacturing' : SERVER_INDUSTRIES[industryId][0], version: '0.0.0',
         coreVersion: '9999.9999.9999', channel: 'beta', os, arch,
       }).toString();
       try {
