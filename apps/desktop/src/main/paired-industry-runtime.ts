@@ -1,0 +1,46 @@
+import { IndustryAuthorityContext } from './industry-authority-context';
+import { assertRuntimeEndpoint, type IndustryRuntime, type RuntimeWorkspace, type RuntimeEndpoint } from './industry-runtime-contract';
+
+type Factory = (environment: Record<string, string>) => IndustryRuntime;
+
+/** Own both processes; stop the dependent runtime before its authority. */
+export class PairedIndustryRuntime implements IndustryRuntime {
+  private context?: IndustryAuthorityContext;
+  private authority?: IndustryRuntime;
+  private runtime?: IndustryRuntime;
+  constructor(private readonly authorityFactory: Factory, private readonly runtimeFactory: Factory) {}
+
+  async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
+    if (this.context) throw new Error('Runtime pair already owned');
+    const context = new IndustryAuthorityContext(workspace.id);
+    this.context = context;
+    try {
+      this.authority = this.authorityFactory(context.authorityEnvironment(workspace.id));
+      const endpoint = await this.authority.start(workspace);
+      assertRuntimeEndpoint(endpoint, workspace);
+      context.bindPort(workspace.id, endpoint.port);
+      this.runtime = this.runtimeFactory(context.runtimeEnvironment(workspace.id));
+      const result = await this.runtime.start(workspace);
+      assertRuntimeEndpoint(result, workspace);
+      if (result.port === endpoint.port) throw new Error('Runtime port collision');
+      return result;
+    } catch (error) {
+      try { await this.stop(); }
+      catch (cleanup) { throw new AggregateError([error, cleanup], 'Runtime pair startup and cleanup failed'); }
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    if (this.runtime) {
+      await this.runtime.stop();
+      this.runtime = undefined;
+    }
+    if (this.authority) {
+      await this.authority.stop();
+      this.authority = undefined;
+    }
+    this.context?.close();
+    this.context = undefined;
+  }
+}
