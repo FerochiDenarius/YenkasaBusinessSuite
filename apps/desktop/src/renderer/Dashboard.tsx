@@ -55,7 +55,7 @@ import { CustomersPage } from './CustomersPage';
 import { CloudDatabaseSetupPage } from './CloudDatabaseSetupPage';
 import { ProductionPage } from './ProductionPage';
 import { companyApi, industryApi, installationApi, salesApi, type IndustryProfile, type InstallationStatus } from './api';
-import { IndustryLauncherPage } from './IndustryLauncherPage';
+import { IndustryLauncherPage, type LauncherIndustry } from './IndustryLauncherPage';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import type { AuthSession, OwnerSession, SaleRecord, SalesProduct } from '@yenkasa/contracts';
 
@@ -455,7 +455,7 @@ export function Dashboard({ buildersStock = false }: { buildersStock?: boolean }
   const canRenderSetup =
     (!branchSession && setupUnlocked && setupItems.some(([, label]) => label === active)) ||
     (branchSession && active === 'Staff Accounts' && branchSession.role === 'BRANCH_MANAGER');
-const selectIndustry = async (profile: IndustryProfile) => {
+const selectIndustry = async (profile: LauncherIndustry) => {
   try {
     const bridge = window.desktopBridge;
 
@@ -465,7 +465,7 @@ const selectIndustry = async (profile: IndustryProfile) => {
 
     const switching = await bridge.workspace.open(profile);
 
-    if (switching) return;
+    if (switching || profile === 'BEVERAGE_WATER_MANUFACTURING') return;
 
     const workspace = await bridge.workspace.current();
 

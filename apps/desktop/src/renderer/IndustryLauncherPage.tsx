@@ -9,7 +9,7 @@ import type { PackageTransferSnapshot } from '../main/industry-package-manager';
 import type { IndustryDiscoveryStatus } from '../main/industry-package-manager';
 import { ProductLogo } from './ProductLogo';
 
-type LauncherIndustry = IndustryProfile | Extract<IndustryId, 'BEVERAGE_WATER_MANUFACTURING'>;
+export type LauncherIndustry = IndustryProfile | 'BEVERAGE_WATER_MANUFACTURING';
 type IndustryOption = { id: LauncherIndustry; name: string; description: string; icon: typeof Factory };
 const options: IndustryOption[] = [
   { id: 'SCHOOL_MANAGEMENT', name: 'School Management', description: 'Manage students, teachers, fees, attendance, examinations and more.', icon: GraduationCap },

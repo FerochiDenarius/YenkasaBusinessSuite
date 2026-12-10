@@ -1,7 +1,7 @@
 import './suite-dark-welcome.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
-import { IndustryLauncherPage } from './IndustryLauncherPage';
+import { IndustryLauncherPage, type LauncherIndustry } from './IndustryLauncherPage';
 import {
   industryApi,
   installationApi,
@@ -78,7 +78,7 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  const selectIndustry = async (industry: IndustryProfile | 'BEVERAGE_WATER_MANUFACTURING') => {
+  const selectIndustry = async (industry: LauncherIndustry) => {
     if (selectionInProgress.current) return;
     selectionInProgress.current = true;
     ++initialProbeGeneration.current;

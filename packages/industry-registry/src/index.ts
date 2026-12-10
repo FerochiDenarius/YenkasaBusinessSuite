@@ -38,7 +38,7 @@ export type IndustryReleaseAsset = {
 export type IndustryReleaseManifest = {
   serverEnvelope?: { manifest: Record<string, unknown>; signature: { algorithm: 'Ed25519'; keyId: string; value: string } };
   schemaVersion: 1;
-  industryId: 'SCHOOL_MANAGEMENT' | 'BLOCK_FACTORY_MANUFACTURING' | 'BUILDERS_STOCK_MANAGEMENT';
+  industryId: Exclude<IndustryId, 'AGRICULTURE_FARMING_STOCK'>;
   industryName: string;
   description: string;
   packageName: string;
