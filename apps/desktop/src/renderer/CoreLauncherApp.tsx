@@ -60,7 +60,7 @@ export function CoreLauncherApp() {
         setOrganizationConfigured(selection.organizationConfigured);
         if (
           !requestedIndustry ||
-          selection.industryProfile !== requestedIndustry
+          (selection.industryProfile !== requestedIndustry && !(requestedIndustry === 'BEVERAGE_WATER_MANUFACTURING' && !selection.industryProfile))
         )
           return;
         setSelectedIndustry(requestedIndustry);
@@ -122,7 +122,7 @@ export function CoreLauncherApp() {
 
   const finishDatabaseSetup = async () => {
     if (!selectedIndustry) return;
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && selectedIndustry !== 'BEVERAGE_WATER_MANUFACTURING') {
       setIndustryLaunched(true);
       return;
     }
