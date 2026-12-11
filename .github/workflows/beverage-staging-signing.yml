@@ -1,0 +1,45 @@
+name: Beverage staging signing
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful microservice host validation run ID
+        required: true
+        default: '48792802387'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .path == ".github/workflows/microservice-host-tests.yml" and .head_branch == "dev/microservice-host-v0.1.1" and .head_repository.full_name == .repository.full_name'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: beverage-package-*
+          merge-multiple: true
+          path: staging
+      - run: npm ci --ignore-scripts
+      - run: node --check scripts/sign_beverage_staging.mjs
+      - name: Validate and sign
+        env:
+          INDUSTRY_SIGNING_PRIVATE_KEY: ${{ secrets.INDUSTRY_SIGNING_PRIVATE_KEY }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: node scripts/sign_beverage_staging.mjs staging "$RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-beverage-staging
+          path: staging/
+          if-no-files-found: error
