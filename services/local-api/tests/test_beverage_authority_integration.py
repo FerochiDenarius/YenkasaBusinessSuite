@@ -172,6 +172,23 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     call('auth', 'introspect', {'token': ''}, expected=422)
     assert call('auth', 'introspect', {'token': setup}) is None
 
+    # Rejected enrollment must never grant access or create a second device.
+    rejected = Mock()
+    rejected.config.api_base_url = 'https://developer-console.test'
+    rejected.config.enrollment_token = 'invalid-test-token'
+    rejected.installation_key = None
+    rejected.enroll.side_effect = RuntimeError('Enrollment rejected')
+    with monkeypatch.context() as context:
+        context.delenv('PYTEST_CURRENT_TEST', raising=False)
+        context.setattr(main, 'telemetry_feedback_client', lambda *_: rejected)
+        for rejected_token in ('invalid-test-token', 'expired-test-token'):
+            call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': rejected_token}, owner=setup)
+            call('auth', 'owner-login', owner_credentials, expected=403)
+        assert rejected.enroll.call_count == 2
+    with Session(main.engine) as session:
+        devices = session.scalars(select(main.DeviceActivation)).all()
+        assert len(devices) == 1 and devices[0].registration_status == 'PENDING'
+
     sdk = Mock()
     sdk.config.api_base_url = 'https://developer-console.test'
     sdk.installation_key = 'synthetic-enrolled-device'
@@ -187,6 +204,11 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         call('auth', 'owner-login', owner_credentials, expected=403)
         sdk.event_status.return_value = 'SENT'
         call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+    with monkeypatch.context() as context:
+        context.setattr(main, 'sync_installation_to_developer_console', Mock(side_effect=RuntimeError('offline')))
+        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+        context_target = main.sync_installation_to_developer_console
+        context_target.assert_not_called()
     with Session(main.engine) as session, session.begin():
         assert session.scalar(select(main.DeviceActivation)).registration_status == 'REGISTERED'
         account = session.scalar(select(main.UserAccount).where(main.UserAccount.username == 'worker'))
