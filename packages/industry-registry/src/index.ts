@@ -30,6 +30,14 @@ export type IndustryReleaseAsset = {
   packageSizeBytes: number;
   sha256: string;
   archiveFormat: 'tar.gz';
+  /** Signed executable metadata for industries that ship a native service. */
+  backendRuntime?: {
+    kind: 'executable-v1';
+    platform: 'win32' | 'darwin';
+    architecture: 'x64' | 'arm64';
+    entryPoint: string;
+    sha256: string;
+  };
 };
 
 /** Signed release descriptor published beside the package archives. The

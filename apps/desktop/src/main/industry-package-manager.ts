@@ -262,7 +262,8 @@ export class IndustryPackageManager {
 
   /** Only signed server metadata can authorize an executable backend. */
   private async verifiedBackend(directory: string, manifest: IndustryReleaseManifest): Promise<string | undefined> {
-    const descriptor = manifest.serverEnvelope?.manifest.backendRuntime;
+    const signedAsset = manifest.assets.find((asset) => this.isCompatible(manifest, asset));
+    const descriptor = manifest.serverEnvelope?.manifest.backendRuntime ?? signedAsset?.backendRuntime;
     if (descriptor === undefined) return undefined;
     if (!this.verifyManifest(manifest)) throw new Error('Backend release signature verification failed.');
     if (!isBackendDescriptor(descriptor, this.options.platform, this.options.architecture)) throw new Error('Invalid backend descriptor');
@@ -510,15 +511,19 @@ export class IndustryPackageManager {
       return expected !== null && canonicalIndustryJson(expected) === canonicalIndustryJson(manifest);
     }
     if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || !manifest.signature?.value) return false;
-    if (manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING') return false;
     const expectedPackage = manifest.industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
+      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock'
+        : manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
     if (!expectedPackage || manifest.packageName !== expectedPackage || !isSemver(manifest.version)
       || !isSemver(manifest.minimumCoreVersion) || manifest.entryPoint !== 'index.html'
       || typeof manifest.backendEntryPoint !== 'string' || manifest.backendEntryPoint.length > 200) return false;
     if (manifest.assets.some((asset) => !asset || !Number.isSafeInteger(asset.packageSizeBytes)
       || asset.packageSizeBytes <= 0 || asset.packageSizeBytes > MAX_PACKAGE_BYTES
       || !/^[a-f0-9]{64}$/i.test(asset.sha256) || asset.archiveFormat !== 'tar.gz')) return false;
+    if (manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING' && manifest.assets.some((asset) => {
+      const platform = asset.operatingSystem === 'windows' ? 'win32' : asset.operatingSystem === 'macos' ? 'darwin' : '';
+      return !asset.backendRuntime || !isBackendDescriptor(asset.backendRuntime, platform, asset.architecture);
+    })) return false;
     const publicKey = (this.options.trustedKeys ?? trustedIndustrySigningKeys)[manifest.signature.keyId];
     if (!publicKey || manifest.signature.algorithm !== 'Ed25519') return false;
     const payload = { ...manifest } as Record<string, unknown>;

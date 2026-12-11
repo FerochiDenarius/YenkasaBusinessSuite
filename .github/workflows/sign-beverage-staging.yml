@@ -1,0 +1,98 @@
+name: Sign validated Beverage industry packages for staging review
+
+on:
+  workflow_dispatch:
+    inputs:
+      validation_run_id:
+        description: Successful Microservice host validation run containing the Windows x64 and macOS x64/ARM64 Beverage artifacts
+        required: true
+        default: '48792802387'
+        type: string
+      base_release_tag:
+        description: Existing release tag whose signed industry-registry.json entries will be retained unchanged
+        required: true
+        default: industry-packages-v0.1.0-preview.3
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  sign-staging:
+    runs-on: ubuntu-latest
+    environment: industry-staging-signing
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/microservice-host-v0.1.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate selected run provenance and matrix results
+        id: provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.validation_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Run ID must be numeric.' >&2; exit 1; }
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")"
+          jq -e '.status == "completed" and .conclusion == "success" and .head_branch == "dev/microservice-host-v0.1.1" and .path == ".github/workflows/microservice-host-tests.yml"' <<<"$run_json" >/dev/null || {
+            echo 'Selected run must be a successful Microservice host validation on dev/microservice-host-v0.1.1.' >&2; exit 1;
+          }
+          run_sha="$(jq -r '.head_sha' <<<"$run_json")"
+          jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+          jq -e '[.jobs[] | select(.name | startswith("beverage-native ("))] as $jobs | ($jobs | length) == 3 and all($jobs[]; .conclusion == "success")' <<<"$jobs_json" >/dev/null || {
+            echo 'Selected run does not contain three successful Beverage native platform jobs.' >&2; exit 1;
+          }
+          artifact_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?per_page=100")"
+          jq -e --arg sha "$run_sha" '[.artifacts[] | select(.name | startswith("beverage-package-"))] as $a |
+            ($a | length) == 3 and all($a[]; .expired == false and .workflow_run.head_sha == $sha) and
+            ([ $a[].name ] | sort) == ["beverage-package-macos-arm64", "beverage-package-macos-x64", "beverage-package-windows-x64"]' <<<"$artifact_json" >/dev/null || {
+            echo 'Expected three unexpired Beverage artifacts from the selected run SHA.' >&2; exit 1;
+          }
+          echo "head_sha=$run_sha" >> "$GITHUB_OUTPUT"
+      - name: Download only artifacts from the selected validation run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: beverage-package-*
+          path: release-assets
+          merge-multiple: true
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.validation_run_id }}
+          github-token: ${{ github.token }}
+      - name: Download existing signed registry as a read-only merge base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_TAG: ${{ inputs.base_release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base-registry"
+          gh release download "$BASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern industry-registry.json --dir "$RUNNER_TEMP/base-registry"
+          cp "$RUNNER_TEMP/base-registry/industry-registry.json" release-assets/industry-registry.base.json
+      - name: Validate archives and sign staging manifest
+        env:
+          INDUSTRY_SIGNING_PRIVATE_KEY: ${{ secrets.INDUSTRY_SIGNING_PRIVATE_KEY }}
+          INDUSTRY_SIGNING_KEY_ID: yenkasa-industry-2026-01
+          INDUSTRY_BASE_REGISTRY_PATH: ${{ github.workspace }}/release-assets/industry-registry.base.json
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -n "$INDUSTRY_SIGNING_PRIVATE_KEY" || { echo 'INDUSTRY_SIGNING_PRIVATE_KEY is not configured in the industry-staging-signing environment.' >&2; exit 1; }
+          node scripts/test_signed_beverage_registry.mjs
+          node scripts/create_signed_beverage_registry.mjs release-assets "${{ inputs.validation_run_id }}" "industry-packages-beverage-staging-run-${{ inputs.validation_run_id }}"
+          mkdir -p review-artifacts
+          cp release-assets/*.tar.gz release-assets/*.backend.json release-assets/industry-registry.staging.json review-artifacts/
+          cp release-assets/industry-registry.base.json review-artifacts/industry-registry.base.json
+          (cd review-artifacts && sha256sum ./*.tar.gz ./*.backend.json ./industry-registry.staging.json > SHA256SUMS.txt)
+          printf 'source_run_id=%s\nsource_commit=%s\nsigning_key_id=yenkasa-industry-2026-01\n' \
+            '${{ inputs.validation_run_id }}' '${{ steps.provenance.outputs.head_sha }}' > review-artifacts/PROVENANCE.txt
+      - name: Upload signed testing artifacts for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: beverage-staging-signed-run-${{ inputs.validation_run_id }}
+          path: review-artifacts/*
+          if-no-files-found: error
+          retention-days: 30

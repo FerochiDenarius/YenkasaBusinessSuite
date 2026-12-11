@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
 import { canonicalIndustryJson, IndustryPackageManager } from './industry-package-manager';
+import { isBackendDescriptor } from './industry-backend-package';
 
 const industryId = 'BEVERAGE_WATER_MANUFACTURING';
 const suiteRoot = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -74,6 +75,36 @@ it('authenticates the Beverage release, installs it, and validates the installed
     expect(await readFile(packageInfo.entryPoint, 'utf8')).toContain('type="module"');
     const executable = (await manager.resolveInstalledBackend(industryId))!;
     expect(digest(await readFile(executable))).toBe(backendRuntime.sha256);
+
+    const directPayload = {
+      schemaVersion: 1 as const, industryId, industryName: 'Beverage and Water Manufacturing',
+      description: 'Staging signing fixture', packageName: 'drinks-manufacturing', version: '0.1.0',
+      minimumCoreVersion: coreVersion, releaseDate: new Date().toISOString(), releaseChannel: 'preview' as const,
+      availability: 'available' as const, migrationVersion: '0002_delivery', entryPoint: 'index.html' as const,
+      backendEntryPoint: 'migrations/README.md', assets: [{ operatingSystem: platform === 'win32' ? 'windows' as const : 'macos' as const,
+        architecture: architecture as 'x64' | 'arm64', downloadUrl: `https://github.com/example/${name}`,
+        packageSizeBytes: bytes.length, sha256: digest(bytes), archiveFormat: 'tar.gz' as const, backendRuntime }],
+    };
+    const directManifest = { ...directPayload, signature: { algorithm: 'Ed25519' as const, keyId: 'test-release-key',
+      value: sign(null, Buffer.from(canonicalIndustryJson(directPayload)), keys.privateKey).toString('base64') } };
+    expect(verify(null, Buffer.from(canonicalIndustryJson(directPayload)), keys.publicKey, Buffer.from(directManifest.signature.value, 'base64'))).toBe(true);
+    expect(isBackendDescriptor(backendRuntime, platform, architecture)).toBe(true);
+    const directFetch: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/releases') return Response.json([{ tag_name: 'industry-packages-staging-test', prerelease: true,
+        assets: [{ name: 'industry-registry.json', browser_download_url: 'https://github.com/example/industry-registry.json' }] }]);
+      if (url.pathname.endsWith('/industry-registry.json')) return Response.json({ schemaVersion: 1, packages: [directManifest] });
+      if (url.pathname.endsWith(`/${name}`)) return new Response(Uint8Array.from(bytes));
+      return Response.json([]);
+    };
+    const directManager = new IndustryPackageManager({ ...options, rootPath: join(root, 'direct-release'), fetchImpl: directFetch,
+      releaseApiUrl: 'https://api.github.com/releases', trustedKeys: { 'test-release-key': publicKey } });
+    const directDiscovery = await directManager.discoverPackages();
+    expect(directDiscovery.statuses[industryId]).toMatchObject({ status: 'available' });
+    await directManager.beginDownload(industryId);
+    await directManager.installDownloadedPackage(industryId, () => undefined);
+    const directExecutable = (await directManager.resolveInstalledBackend(industryId))!;
+    expect(digest(await readFile(directExecutable))).toBe(backendRuntime.sha256);
 
     if (nativeRuntime) {
       const workspace = { id: 'native-beverage-acceptance', industryId, dataDirectory: join(root, 'workspace') };
