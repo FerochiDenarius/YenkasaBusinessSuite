@@ -164,7 +164,8 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     assert cashier in call('setup', 'list-staff', {}, owner=setup)
     call('setup', 'create-staff', cashier_details, owner=setup, expected=409)
     staff = {'username': 'worker', 'password': password, 'branchId': branch['id']}
-    call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+    call('setup', 'device', {'branchId': branch['id']}, owner=setup, expected=422)
+    call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
     call('auth', 'owner-login', owner_credentials, expected=403)
     call('auth', 'login', staff, expected=403)
     call('auth', 'login', {**staff, 'branchId': other['id']}, expected=401)
@@ -182,10 +183,10 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         context.delenv('PYTEST_CURRENT_TEST', raising=False)
         context.setattr(main, 'telemetry_feedback_client', lambda *_: sdk)
         sdk.event_status.return_value = 'PENDING'
-        call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
         call('auth', 'owner-login', owner_credentials, expected=403)
         sdk.event_status.return_value = 'SENT'
-        call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
     with Session(main.engine) as session, session.begin():
         assert session.scalar(select(main.DeviceActivation)).registration_status == 'REGISTERED'
         account = session.scalar(select(main.UserAccount).where(main.UserAccount.username == 'worker'))
