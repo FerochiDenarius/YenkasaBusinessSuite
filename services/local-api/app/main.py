@@ -3554,6 +3554,8 @@ def ensure_school_cloud_schema(database_url: str) -> str:
 def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> dict:
     # This installation operation also initializes or upgrades the Yenkasa
     # School schema using the submitted connection, before credentials are saved.
+    if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
+        _require_industry_authority(request)
     project_url = payload.projectUrl.strip()
     project_ref = payload.projectRef.strip()
     parsed_project_url = urlsplit(project_url)
@@ -3595,7 +3597,6 @@ def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> 
             safe_message = 'Supabase connection failed. Check the project URI, password, network and SSL settings.'
         raise HTTPException(503, safe_message) from None
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
-        _require_industry_authority(request)
         return {'ok': True, 'projectRef': project_ref, 'databaseName': row[0],
                 'databaseUser': row[1], 'selectOne': row[2], 'schemaAction': 'PENDING_INDUSTRY_MIGRATIONS'}
     try:
@@ -3625,8 +3626,18 @@ def installation_status() -> dict:
     if not cloud_url:
         return {'state': 'COMPANY_REGISTERED' if local_registration else 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False, **(local_registration or {})}
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
-        return {'state': 'CLOUD_SCHEMA_PENDING', 'databaseConfigured': True, 'cloudConnected': False,
-                'companyFound': False, 'schemaReady': False, **(local_registration or {})}
+        try:
+            import psycopg
+            with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=10) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT 1')
+                    cursor.fetchone()
+            return {'state': 'CLOUD_CONNECTED_SCHEMA_PENDING', 'databaseConfigured': True, 'cloudConnected': True,
+                    'companyFound': False, 'schemaReady': False, **(local_registration or {})}
+        except Exception as exc:
+            print(f'[installation-status] Beverage cloud check failed: {type(exc).__name__}')
+            return {'state': 'CLOUD_UNAVAILABLE', 'databaseConfigured': True, 'cloudConnected': False,
+                    'companyFound': False, 'schemaReady': False, **(local_registration or {})}
     try:
         ensure_school_cloud_schema(cloud_url)
         import psycopg
