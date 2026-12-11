@@ -663,7 +663,13 @@ window.webContents.on('console-message', (...args) => {
   const activePackage = workspaces.active()?.industryId === independentIndustry
     ? pairedRuntime?.ready ? await resolveIndustryEntry(independentIndustry) : null
     : app.isPackaged ? await getActiveIndustryEntry() : null;
-  if (activePackage) {
+  if (activePackage && workspaces.active()?.industryId === independentIndustry && !(await readStoredCloudConfig())) {
+    if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
+      const url = new URL(process.env.ELECTRON_RENDERER_URL);
+      url.searchParams.set('configureIndustry', independentIndustry);
+      await window.loadURL(url.toString());
+    } else await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: independentIndustry } });
+  } else if (activePackage) {
     await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: '1' } } : undefined);
   } else if (process.env.ELECTRON_RENDERER_URL) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -768,10 +774,7 @@ async function switchOrganizationWorkspace(industryId: IndustryId): Promise<bool
     process.env.LOCAL_API_PORT = String(localApiPort);
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) throw new Error('The application window is unavailable.');
-    if (industryId === independentIndustry) {
-      if (!entry) throw new Error('Beverage renderer unavailable.');
-      await window.loadFile(entry.entryPoint);
-    } else if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
+    if (app.isPackaged) await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: industryId } });
     else if (process.env.ELECTRON_RENDERER_URL) {
       const url = new URL(process.env.ELECTRON_RENDERER_URL);
       url.searchParams.set('configureIndustry', industryId);
