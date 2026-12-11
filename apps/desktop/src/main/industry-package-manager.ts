@@ -4,7 +4,7 @@ import { mkdir, open, readFile, readdir, realpath, rename, rm, stat, statfs, wri
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import * as tar from 'tar';
-import { resolveVerifiedBackend, type BackendDescriptor } from './industry-backend-package';
+import { isBackendDescriptor, resolveVerifiedBackend } from './industry-backend-package';
 import { compare, version } from './update-protocol.mjs';
 import {
   industryRegistryReleaseApi,
@@ -29,13 +29,13 @@ const SERVER_INDUSTRIES = {
   BEVERAGE_WATER_MANUFACTURING: ['drinks-manufacturing', 'Beverage and Water Manufacturing', '0002_delivery'],
 } as const;
 
-function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnvelope']>, industryId: keyof typeof SERVER_INDUSTRIES): IndustryReleaseManifest | null {
+function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnvelope']>, industryId: keyof typeof SERVER_INDUSTRIES, publicKey = SERVER_KEY): IndustryReleaseManifest | null {
   try {
     const m = envelope.manifest;
     const sig = envelope.signature;
     const [packageName, industryName, migrationVersion] = SERVER_INDUSTRIES[industryId];
     if (sig.algorithm !== 'Ed25519' || sig.keyId !== SERVER_KEY_ID ||
-        !verifySignature(null, Buffer.from(canonicalIndustryJson(m)), SERVER_KEY, Buffer.from(sig.value, 'base64')) ||
+        !verifySignature(null, Buffer.from(canonicalIndustryJson(m)), publicKey, Buffer.from(sig.value, 'base64')) ||
         m.schemaVersion !== 1 || m.environment !== 'staging' || m.application !== 'business-suite' ||
         m.industry !== (industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'water-drinks-manufacturing' : packageName) || !/^[a-f0-9]{32}$/.test(String(m.id)) ||
         typeof m.version !== 'string' || !isSemver(m.version) ||
@@ -45,6 +45,8 @@ function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnv
         typeof m.filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz$/.test(m.filename) ||
         typeof m.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(m.sha256) ||
         typeof m.size !== 'number' || !Number.isSafeInteger(m.size) || m.size < 1 || m.size > MAX_PACKAGE_BYTES) return null;
+    if (industryId === 'BEVERAGE_WATER_MANUFACTURING' &&
+        !isBackendDescriptor(m.backendRuntime, m.os === 'windows' ? 'win32' : 'darwin', m.arch)) return null;
     return { schemaVersion: 1, industryId, industryName, description: typeof m.notes === 'string' ? m.notes : '', packageName,
       version: m.version, minimumCoreVersion: m.minimumCoreVersion, releaseDate: '',
       releaseChannel: m.channel === 'beta' ? 'preview' : 'stable', availability: 'available', migrationVersion,
@@ -83,6 +85,8 @@ type PackageManagerOptions = {
   onProgress: (snapshot: PackageTransferSnapshot) => void;
   releaseApiUrl?: string;
   trustedKeys?: Record<string, string>;
+  /** Main-process dependency for isolated staging fixtures. The application uses the pinned key. */
+  stagingPublicKey?: string;
   allowedDownloadHosts?: ReadonlySet<string>;
   /** Uses Electron's network stack in production so proxy, DNS and certificate settings match the desktop app. */
   fetchImpl?: typeof fetch;
@@ -139,7 +143,7 @@ export class IndustryPackageManager {
         console.info(`[industry-discovery] ${industryId}: ${status}`);
         return null;
       }
-      const manifest = serverManifest(body.update, industryId);
+      const manifest = serverManifest(body.update, industryId, this.options.stagingPublicKey);
       if (!manifest) {
         statuses[industryId] = { status: 'verification-failed', message: 'Signature or release metadata verification failed.' };
         throw new Error('Invalid signed industry release: signature or metadata verification failed.');
@@ -186,7 +190,7 @@ export class IndustryPackageManager {
         if (!response.ok) throw new Error(`Industry update service request failed (HTTP ${response.status}).`);
         const body = JSON.parse((await readBoundedResponse(response, MAX_MANIFEST_BYTES)).toString('utf8'));
         if (body.update === null) continue;
-        if (!serverManifest(body.update, industryId)) {
+        if (!serverManifest(body.update, industryId, this.options.stagingPublicKey)) {
           return { status: 'verification-failed', message: 'A release exists, but its signature or metadata could not be verified.' };
         }
         return { status: 'incompatible', message: 'A release exists, but it does not support this Suite version or platform.' };
@@ -261,7 +265,8 @@ export class IndustryPackageManager {
     const descriptor = manifest.serverEnvelope?.manifest.backendRuntime;
     if (descriptor === undefined) return undefined;
     if (!this.verifyManifest(manifest)) throw new Error('Backend release signature verification failed.');
-    return resolveVerifiedBackend(directory, descriptor as BackendDescriptor, this.options.platform, this.options.architecture);
+    if (!isBackendDescriptor(descriptor, this.options.platform, this.options.architecture)) throw new Error('Invalid backend descriptor');
+    return resolveVerifiedBackend(directory, descriptor, this.options.platform, this.options.architecture);
   }
 
   async resolveInstalledBackend(industryId: IndustryId): Promise<string | undefined> {
@@ -501,12 +506,13 @@ export class IndustryPackageManager {
 
   private verifyManifest(manifest: IndustryReleaseManifest) {
     if (manifest?.serverEnvelope) {
-      const expected = serverManifest(manifest.serverEnvelope, manifest.industryId);
+      const expected = serverManifest(manifest.serverEnvelope, manifest.industryId, this.options.stagingPublicKey);
       return expected !== null && canonicalIndustryJson(expected) === canonicalIndustryJson(manifest);
     }
     if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || !manifest.signature?.value) return false;
+    if (manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING') return false;
     const expectedPackage = manifest.industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
-      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : manifest.industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
+      : manifest.industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : manifest.industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : null;
     if (!expectedPackage || manifest.packageName !== expectedPackage || !isSemver(manifest.version)
       || !isSemver(manifest.minimumCoreVersion) || manifest.entryPoint !== 'index.html'
       || typeof manifest.backendEntryPoint !== 'string' || manifest.backendEntryPoint.length > 200) return false;

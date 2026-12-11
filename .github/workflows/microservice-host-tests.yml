@@ -31,3 +31,52 @@ jobs:
       - run: python -m compileall -q services/local-api/app
       - run: python -m pytest -v tests/test_industry_sessions.py tests/test_industry_identity.py
         working-directory: services/local-api
+  beverage-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, artifact: windows-x64, executable: runtime.exe }
+          - { os: macos-15-intel, artifact: macos-x64, executable: runtime }
+          - { os: macos-latest, artifact: macos-arm64, executable: runtime }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: FerochiDenarius/BeverageManufacturing
+          ref: 37860d1d90690926b59375eae6c349f2f3810844
+          path: beverage-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            beverage-source/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+        working-directory: beverage-source
+      - run: npm run build
+        working-directory: beverage-source
+      - run: python -m pip install -r requirements.txt pyinstaller==6.11.1
+        working-directory: beverage-source/backend
+      - run: python -m PyInstaller --noconfirm runtime_entry.spec
+        working-directory: beverage-source/backend
+      - run: python tests/packaged_smoke.py dist/${{ matrix.executable }}
+        working-directory: beverage-source/backend
+      - run: npm run test:desktop -- src/main/beverage-installed-runtime.test.ts
+        env:
+          BEVERAGE_RUNTIME_PATH: ${{ github.workspace }}/beverage-source/backend/dist/${{ matrix.executable }}
+          BEVERAGE_FRONTEND_PATH: ${{ github.workspace }}/beverage-source/dist
+          BEVERAGE_ARCHIVE_OUTPUT: ${{ runner.temp }}/beverage-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beverage-package-${{ matrix.artifact }}
+          path: ${{ runner.temp }}/beverage-package/drinks-manufacturing-*
+          if-no-files-found: error

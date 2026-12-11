@@ -11,22 +11,27 @@ export interface BackendDescriptor {
   sha256: string;
 }
 
+export function isBackendDescriptor(value: unknown, platform: string, architecture: string): value is BackendDescriptor {
+  if (!value || typeof value !== 'object') return false;
+  const descriptor = value as Partial<BackendDescriptor>;
+  return (platform === 'win32' && architecture === 'x64' || platform === 'darwin' && ['x64', 'arm64'].includes(architecture)) &&
+    descriptor.kind === 'executable-v1' && descriptor.platform === platform && descriptor.architecture === architecture &&
+    descriptor.entryPoint === (platform === 'win32' ? 'backend/runtime.exe' : 'backend/runtime') &&
+    typeof descriptor.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(descriptor.sha256);
+}
+
 /** Descriptor must originate from authenticated release content, not a mutable installed JSON file. */
 export async function resolveVerifiedBackend(
   packageRoot: string, descriptor: BackendDescriptor,
   platform: NodeJS.Platform, architecture: string,
 ): Promise<string> {
-  if (!descriptor || descriptor.kind !== 'executable-v1' ||
-      !['win32', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(architecture) ||
-      descriptor.platform !== platform || descriptor.architecture !== architecture) {
+  if (descriptor?.platform !== platform || descriptor.architecture !== architecture) {
     throw new Error('Incompatible backend runtime');
   }
-  const expected = platform === 'win32' ? 'backend/runtime.exe' : 'backend/runtime';
-  if (descriptor.entryPoint !== expected || typeof descriptor.sha256 !== 'string' ||
-      !/^[a-f0-9]{64}$/i.test(descriptor.sha256)) throw new Error('Invalid backend descriptor');
+  if (!isBackendDescriptor(descriptor, platform, architecture)) throw new Error('Invalid backend descriptor');
   const root = await realpath(resolve(packageRoot));
   const directory = join(root, 'backend');
-  const executable = join(root, ...expected.split('/'));
+  const executable = join(root, ...descriptor.entryPoint.split('/'));
   const dirInfo = await lstat(directory);
   const fileInfo = await lstat(executable);
   if (!dirInfo.isDirectory() || dirInfo.isSymbolicLink() ||
