@@ -307,6 +307,7 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
     assert applied_migrations == {
         '0001_school_cloud', '0002_account_recovery',
         '0003_school_profile_abbreviation', '0004_school_fee_ledger',
+        '0005_workspace_identity',
     }
     assert 'NeverReturned' not in response.text
 

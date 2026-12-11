@@ -19,6 +19,11 @@ EXPECTED_TABLES = {
     'school_fee_payment_reversals', 'school_fee_receipt_sequences',
     'school_fee_collection_authorities', 'school_fee_assignment_keys',
 }
+EXPECTED_MIGRATIONS = {
+    '0001_school_cloud', '0002_account_recovery',
+    '0003_school_profile_abbreviation', '0004_school_fee_ledger',
+    '0005_workspace_identity',
+}
 
 
 class MigrationDatabase:
@@ -96,6 +101,10 @@ def test_standalone_migrations_define_all_eighteen_tables_and_fee_security():
     assert 'ENABLE ROW LEVEL SECURITY' in fee_sql
     assert 'WITH CHECK' in fee_sql
     assert 'ON CONFLICT (fee_record_id) DO NOTHING' in fee_sql
+    identity_sql = (migration_dir / '0005_workspace_identity.sql').read_text(encoding='utf-8')
+    assert 'ADD COLUMN IF NOT EXISTS workspace_id' in identity_sql
+    assert 'SET workspace_id = id::text' in identity_sql
+    assert 'CREATE UNIQUE INDEX IF NOT EXISTS uq_companies_workspace_id' in identity_sql
     abbreviation = (migration_dir / '0003_school_profile_abbreviation.sql').read_text(encoding='utf-8')
     assert 'ADD COLUMN IF NOT EXISTS school_abbreviation VARCHAR(12)' in abbreviation
 
@@ -105,11 +114,8 @@ def test_fresh_cloud_database_runs_all_sql_migrations(monkeypatch):
     monkeypatch.setattr(psycopg, 'connect', database.connect)
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'initialized'
-    assert database.applied == {
-        '0001_school_cloud', '0002_account_recovery',
-        '0003_school_profile_abbreviation', '0004_school_fee_ledger',
-    }
-    assert len(database.executed_migrations) == 4
+    assert database.applied == EXPECTED_MIGRATIONS
+    assert len(database.executed_migrations) == 5
 
 
 def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
@@ -117,17 +123,13 @@ def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
     monkeypatch.setattr(psycopg, 'connect', database.connect)
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'upgraded'
-    assert database.applied == {
-        '0001_school_cloud', '0002_account_recovery',
-        '0003_school_profile_abbreviation', '0004_school_fee_ledger',
-    }
-    assert len(database.executed_migrations) == 3
+    assert database.applied == EXPECTED_MIGRATIONS
+    assert len(database.executed_migrations) == 4
 
 
 def test_completed_cloud_migrations_are_not_replayed(monkeypatch):
     database = MigrationDatabase(has_companies=True, applied={
-        '0001_school_cloud', '0002_account_recovery',
-        '0003_school_profile_abbreviation', '0004_school_fee_ledger',
+        *EXPECTED_MIGRATIONS,
     })
     monkeypatch.setattr(psycopg, 'connect', database.connect)
 

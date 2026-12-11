@@ -1,0 +1,79 @@
+from pathlib import Path
+import sys
+
+import pytest
+from sqlalchemy import create_engine, text
+
+LOCAL_API = Path(__file__).parents[2] / 'services' / 'local-api'
+sys.path.insert(0, str(LOCAL_API))
+
+from app.workspace_recovery import (  # noqa: E402
+    RecoveryCounts,
+    WorkspaceIdentity,
+    WorkspaceMismatch,
+    require_matching_workspaces,
+    validate_recovery,
+)
+
+
+def test_matching_workspace_requires_organization_workspace_and_industry_identity():
+    matching = WorkspaceIdentity('org-1', 'workspace-1', 'SCHOOL_MANAGEMENT')
+    require_matching_workspaces(matching, matching)
+
+    for cloud in (
+        WorkspaceIdentity('org-2', 'workspace-1', 'SCHOOL_MANAGEMENT'),
+        WorkspaceIdentity('org-1', 'workspace-2', 'SCHOOL_MANAGEMENT'),
+        WorkspaceIdentity('org-1', 'workspace-1', 'BLOCK_FACTORY_MANUFACTURING'),
+        WorkspaceIdentity('', 'workspace-1', 'SCHOOL_MANAGEMENT'),
+    ):
+        with pytest.raises(WorkspaceMismatch):
+            require_matching_workspaces(matching, cloud)
+
+
+def test_recovery_counts_are_stable_and_reject_negative_values():
+    source = RecoveryCounts.from_counts({'users': 4, 'students': 9})
+    recovered = RecoveryCounts.from_counts({'students': 9, 'users': 4})
+    assert source.matches(recovered)
+    assert not source.matches(RecoveryCounts.from_counts({'students': 8, 'users': 4}))
+    with pytest.raises(ValueError):
+        RecoveryCounts.from_counts({'students': -1})
+
+
+class Adapter:
+    def __init__(self, counts):
+        self.counts = counts
+
+    def validate(self, _staging, _expected):
+        return self.counts
+
+
+def test_recovery_validation_fails_closed_when_staging_counts_differ():
+    expected = RecoveryCounts.from_counts({'users': 1, 'students': 2})
+    validate_recovery(Adapter(expected), object(), expected)
+    with pytest.raises(ValueError, match='counts do not match'):
+        validate_recovery(Adapter(RecoveryCounts.from_counts({'users': 1, 'students': 1})), object(), expected)
+
+
+def test_legacy_local_company_receives_workspace_identity_without_record_changes(tmp_path, monkeypatch):
+    import app.main as main_module
+
+    database_path = tmp_path / 'legacy.sqlite'
+    engine = create_engine(f'sqlite:///{database_path}')
+    with engine.begin() as connection:
+        connection.execute(text('CREATE TABLE companies (id INTEGER PRIMARY KEY, registered_name TEXT NOT NULL)'))
+        connection.execute(text("INSERT INTO companies (id, registered_name) VALUES (7, 'Existing school')"))
+    monkeypatch.setattr(main_module, 'engine', engine)
+    monkeypatch.setattr(main_module.settings, 'local_database_url', f'sqlite:///{database_path}')
+    monkeypatch.setenv('YENKASA_WORKSPACE_ID', 'suite-workspace-7')
+
+    main_module.ensure_company_columns()
+    with engine.connect() as connection:
+        company = connection.execute(text('SELECT id, registered_name, workspace_id FROM companies')).one()
+    assert tuple(company) == (7, 'Existing school', 'suite-workspace-7')
+
+    monkeypatch.setenv('YENKASA_WORKSPACE_ID', 'different-workspace')
+    main_module.ensure_company_columns()
+    with engine.connect() as connection:
+        company = connection.execute(text('SELECT id, registered_name, workspace_id FROM companies')).one()
+    assert tuple(company) == (7, 'Existing school', 'suite-workspace-7')
+    engine.dispose()

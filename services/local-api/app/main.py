@@ -264,6 +264,7 @@ class Base(DeclarativeBase): pass
 class Company(Base):
     __tablename__ = 'companies'
     id: Mapped[int] = mapped_column(primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), default=lambda: os.getenv('YENKASA_WORKSPACE_ID', '').strip() or str(uuid4()), index=True, unique=True)
     registered_name: Mapped[str] = mapped_column(String(200))
     trading_name: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(100))
@@ -1546,6 +1547,7 @@ def ensure_company_columns() -> None:
     columns = {column['name'] for column in inspect(engine).get_columns('companies')}
     with engine.begin() as connection:
         additions = {
+            'workspace_id': 'VARCHAR(36)',
             'ui_theme': "VARCHAR(20) DEFAULT 'light'",
             'workspace_colours_json': "TEXT DEFAULT '{}'",
             'ui_font_scale': 'FLOAT DEFAULT 1.0',
@@ -1557,6 +1559,13 @@ def ensure_company_columns() -> None:
         for name, definition in additions.items():
             if name not in columns:
                 connection.execute(text(f'ALTER TABLE companies ADD COLUMN {name} {definition}'))
+        rows = connection.execute(text("SELECT id FROM companies WHERE workspace_id IS NULL OR workspace_id = ''")).fetchall()
+        requested_workspace_id = os.getenv('YENKASA_WORKSPACE_ID', '').strip()
+        for row in rows:
+            connection.execute(text('UPDATE companies SET workspace_id = :workspace_id WHERE id = :id'), {
+                'workspace_id': requested_workspace_id or str(uuid4()), 'id': row[0],
+            })
+        connection.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS uq_companies_workspace_id ON companies (workspace_id)'))
 
 def ensure_school_profile_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'school_profiles' not in inspect(engine).get_table_names():
@@ -7118,10 +7127,12 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                       (id, registered_name, trading_name, category, email, phone, country,
                        address, currency, timezone, brand_color, tagline, logo_ref,
                        secondary_color, accent_color, document_templates_json,
+                       workspace_id,
                        created_at, updated_at, record_version, sync_status, origin_device_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
                     ON CONFLICT (id) DO UPDATE SET
+                      workspace_id = COALESCE(NULLIF(companies.workspace_id, ''), EXCLUDED.workspace_id),
                       registered_name = EXCLUDED.registered_name,
                       trading_name = EXCLUDED.trading_name,
                       category = EXCLUDED.category,
@@ -7147,6 +7158,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         company.address, company.currency, company.timezone, company.brand_color,
                         company.tagline, company.logo_ref, company.secondary_color,
                         company.accent_color, company.document_templates_json,
+                        company.workspace_id,
                     ),
                 )
             for entry in entries:
