@@ -103,7 +103,9 @@ async function decryptCloudPassword(config: StoredCloudConfig | null): Promise<s
 }
 
 async function cloudApiRequest(path: string, payload: CloudConfigInput, testOnly = false) {
-  const response = await fetch(`http://127.0.0.1:${localApiPort}${path}`, {
+  const response = workspaces.active()?.industryId === independentIndustry && path === '/api/cloud/test'
+    ? await (() => { if (!pairedRuntime?.ready) throw new Error('Beverage authority unavailable'); return pairedRuntime.testCloudConnection(payload); })()
+    : await fetch(`http://127.0.0.1:${localApiPort}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -136,8 +138,8 @@ ipcMain.handle('cloud:get-config', async () => {
 });
 
 ipcMain.handle('cloud:test-config', async (_event, input: CloudConfigInput) => {
-  await testCloudConfig(input);
-  return { ok: true };
+  const result = await testCloudConfig(input);
+  return { ...result, ok: true };
 });
 
 ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput) => {
