@@ -361,6 +361,8 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
       YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
+      YENKASA_BEVERAGE_LICENSE_BINDING: workspaces.active()?.industryId === independentIndustry
+        ? (process.env.YENKASA_BEVERAGE_LICENSE_BINDING ?? '') : '',
       YENKASA_IDENTITY_AUTHORITY_TOKEN: authorityCredential ?? '',
       YENKASA_APP_VERSION: app.getVersion(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()!) : join(suiteDataPath, 'launcher'), 'data'),

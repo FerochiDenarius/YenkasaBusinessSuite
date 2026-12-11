@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from app.beverage_entitlement import read_beverage_entitlement
 
 
 MAX_EVIDENCE_BYTES = 5 * 1024 * 1024
@@ -197,8 +198,8 @@ def beverage_billing_router(require_owner):
 
     @router.get('/entitlement')
     async def entitlement(request: Request):
-        require_owner(request)
-        raise HTTPException(503, 'Control Center entitlement verification is not available yet')
+        device = require_owner(request)
+        return await read_beverage_entitlement(device)
 
     @router.post('/quote')
     async def quote(request: Request):

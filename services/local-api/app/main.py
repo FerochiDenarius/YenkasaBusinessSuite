@@ -13,6 +13,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
+from app.beverage_entitlement import EnrolledDevice
 from app.subscription_billing import school_billing_router, beverage_billing_router
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -8779,6 +8780,16 @@ def require_beverage_billing_owner(request: Request):
     principal = authority.introspect(token)
     if principal is None or not principal['account_id'].startswith('OWNER:'):
         raise HTTPException(403, 'Owner authentication required')
+    with Session(engine) as session:
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == int(principal['company_id']),
+            DeviceActivation.installation_id == installation,
+            DeviceActivation.branch_id.in_(principal['branch_ids']), DeviceActivation.active == True,
+            DeviceActivation.registration_status == 'REGISTERED', DeviceActivation.validity == 'Permanent',
+        ))
+        if device is None:
+            raise HTTPException(403, 'Verified Developer Console enrollment required')
+        return EnrolledDevice(workspace, installation, device.branch_id)
 
 app.include_router(beverage_billing_router(require_beverage_billing_owner))
 
