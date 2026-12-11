@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -34,4 +34,30 @@ it('rejects corrupt registry and directory traversal instead of resetting organi
   expect(() => new WorkspaceManager(path)).toThrow();
   writeFileSync(join(path, 'workspaces.json'), JSON.stringify({schemaVersion: 1, activeId: null, workspaces:[{id:'a',industryId:'SCHOOL_MANAGEMENT',directory:'../escape'}]}));
   expect(() => new WorkspaceManager(path)).toThrow(/directory/);
+});
+
+it('preserves the databases and persisted cloud configurations across all three workspaces', () => {
+  const path = root();
+  let manager = new WorkspaceManager(path);
+  const industries = ['SCHOOL_MANAGEMENT', 'BUILDERS_STOCK_MANAGEMENT', 'BEVERAGE_WATER_MANUFACTURING'];
+  const fixtures = industries.map(industry => {
+    const workspace = manager.ensure(industry);
+    const directory = manager.path(workspace);
+    const database = join(directory, 'data', 'yenkasa-local.db');
+    const config = join(directory, 'cloud-database-config.json');
+    const contents = JSON.stringify({ projectRef: industry, encryptedPassword: 'fixture' });
+    mkdirSync(join(directory, 'data'));
+    writeFileSync(database, workspace.id);
+    writeFileSync(config, contents);
+    return { industry, workspace, database, config, contents };
+  });
+  for (const fixture of [...fixtures, fixtures[0], fixtures[1]]) {
+    manager.activate(manager.ensure(fixture.industry));
+    manager = new WorkspaceManager(path);
+    expect(manager.active()?.id).toBe(fixture.workspace.id);
+    for (const original of fixtures) {
+      expect(readFileSync(original.database, 'utf8')).toBe(original.workspace.id);
+      expect(readFileSync(original.config, 'utf8')).toBe(original.contents);
+    }
+  }
 });

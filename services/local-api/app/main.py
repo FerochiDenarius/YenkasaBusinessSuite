@@ -97,6 +97,14 @@ ROLE_DEFAULTS = {
     'ADMISSIONS_OFFICER': ['students_view', 'students_manage', 'admissions_view', 'admissions_manage'],
     'EXAMINATION_OFFICER': ['students_view', 'examinations_view', 'examinations_manage', 'timetable_view'],
 }
+BEVERAGE_ROLES = (
+    'BRANCH_MANAGER', 'SALES_OFFICER', 'CASHIER', 'STOCK_MANAGER', 'SALES_CASHIER',
+    'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER',
+)
+BEVERAGE_PERMISSIONS = frozenset(
+    permission for role in BEVERAGE_ROLES for permission in ROLE_DEFAULTS[role]
+    if not permission.startswith('school_') and permission != 'block_release'
+)
 SCHOOL_USER_ROLES = {
     'HEADMASTER',
     'SCHOOL_ADMINISTRATOR',
@@ -8591,14 +8599,15 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
                 DeviceActivation.company_id == company.id, DeviceActivation.installation_id == installation,
                 DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
                 DeviceActivation.validity == 'Permanent', DeviceActivation.branch_id.in_(branches)))
-            beverage_roles = ('BRANCH_MANAGER', 'SALES_OFFICER', 'CASHIER', 'STOCK_MANAGER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER')
-            owner_permissions = tuple(sorted({permission for role in beverage_roles for permission in ROLE_DEFAULTS[role] if not permission.startswith('school_') and permission != 'block_release'}))
             return AccountSnapshot(account_id, str(company.id), workspace, installation, workspace_industry,
-                                   owner.password_version, 1, True, device is not None, branches, owner_permissions)
+                                   owner.password_version, 1, True, device is not None, branches,
+                                   tuple(sorted(BEVERAGE_PERMISSIONS)))
         user = session.get(UserAccount, account_id)
         if (company is None or company.industry_profile != workspace_industry
                 or identity is None or identity.installation_id != installation
                 or user is None or user.company_id != company.id or not user.active):
+            return None
+        if user.role in ROLE_DEFAULTS and user.role not in BEVERAGE_ROLES:
             return None
         branch = session.scalar(select(Branch).where(
             Branch.id == user.branch_id, Branch.company_id == company.id, Branch.status == 'Active'))
@@ -8608,9 +8617,10 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
             DeviceActivation.company_id == company.id, DeviceActivation.branch_id == branch.id,
             DeviceActivation.installation_id == installation, DeviceActivation.active == True,
             DeviceActivation.registration_status == 'REGISTERED', DeviceActivation.validity == 'Permanent'))
+        permissions = tuple(sorted(BEVERAGE_PERMISSIONS.intersection(permissions_for(user, branch))))
         return AccountSnapshot(user.id, str(company.id), workspace, installation, workspace_industry,
                                user.password_version, user.active_version, bool(user.active),
-                               device is not None, (branch.id,), tuple(permissions_for(user, branch)))
+                               device is not None, (branch.id,), permissions)
 
 class IndustryIntrospectionPayload(BaseModel):
     token: str = Field(min_length=1, max_length=128)
@@ -8846,5 +8856,4 @@ def beverage_diagnostic(payload: BeverageDiagnosticPayload, request: Request):
 def beverage_setup_roles(request: Request):
     _require_industry_authority(request)
     require_hq(request)
-    roles = ('BRANCH_MANAGER', 'SALES_OFFICER', 'CASHIER', 'STOCK_MANAGER', 'SALES_CASHIER', 'PRODUCTION_MANAGER', 'QUALITY_CONTROL_OFFICER', 'DISPATCH_OFFICER')
-    return [{'role': role, 'permissions': [p for p in ROLE_DEFAULTS[role] if not p.startswith('school_') and p != 'block_release']} for role in roles]
+    return [{'role': role, 'permissions': [p for p in ROLE_DEFAULTS[role] if p in BEVERAGE_PERMISSIONS]} for role in BEVERAGE_ROLES]

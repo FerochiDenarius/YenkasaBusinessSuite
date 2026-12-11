@@ -1,0 +1,213 @@
+"""Exercise the real Suite authority, optionally through the native Beverage gateway."""
+import json
+import os
+from pathlib import Path
+from queue import Queue
+import secrets
+import socket
+import subprocess
+from threading import Thread
+import time
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+import uvicorn
+
+from app.industry_sessions import IndustrySessions
+
+
+INDUSTRY = 'BEVERAGE_WATER_MANUFACTURING'
+WORKSPACE = 'beverage-acceptance'
+SETUP_ROUTES = {
+    'company': ('PUT', 'company'), 'owner': ('PUT', 'owner'),
+    'owner-security': ('PUT', 'owner-security'), 'owner-login': ('POST', 'owner-login'),
+    'create-branch': ('POST', 'branches'), 'device': ('POST', 'devices'),
+}
+
+
+@pytest.fixture
+def authority(tmp_path, monkeypatch):
+    token = secrets.token_hex(32)
+    monkeypatch.setenv('APP_ENV', 'testing')
+    monkeypatch.setenv('DEVICE_ACTIVATION_REQUIRED', 'true')
+    monkeypatch.setenv('YENKASA_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('YENKASA_WORKSPACE_INDUSTRY', INDUSTRY)
+    monkeypatch.setenv('YENKASA_WORKSPACE_ID', WORKSPACE)
+    monkeypatch.setenv('YENKASA_IDENTITY_AUTHORITY_TOKEN', token)
+
+    from app import main
+
+    assert main.engine.url.database == str(tmp_path / 'yenkasa-local.db')
+    clock = [0]
+    monkeypatch.setattr(main, 'industry_sessions', IndustrySessions(ttl=10, clock=lambda: clock[0]))
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        port = listener.getsockname()[1]
+        monkeypatch.setenv('LOCAL_API_PORT', str(port))
+        server = uvicorn.Server(uvicorn.Config(main.app, log_level='error', loop='asyncio'))
+        thread = Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
+        thread.start()
+        try:
+            _wait(lambda: server.started, 15, 'Suite authority readiness')
+            yield main, port, token, clock
+        finally:
+            server.should_exit = True
+            thread.join(15)
+            assert not thread.is_alive()
+            main.engine.dispose()
+
+
+def _wait(predicate, timeout, label):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.1)
+    raise AssertionError(f'Timed out waiting for {label}')
+
+
+@pytest.fixture
+def gateway(tmp_path, authority):
+    _, authority_port, authority_token, _ = authority
+    native = os.getenv('BEVERAGE_RUNTIME_PATH')
+    with httpx.Client(timeout=15, trust_env=False) as client:
+        if not native:
+            yield client, authority_port, authority_token, False
+            return
+        token = secrets.token_hex(32)
+        env = dict(os.environ, YENKASA_IDENTITY_AUTHORITY_TOKEN=authority_token,
+                   YENKASA_IDENTITY_AUTHORITY_PORT=str(authority_port), YENKASA_INTERNAL_TOKEN=token)
+        with (tmp_path / 'runtime.log').open('w+', encoding='utf-8') as log:
+            process = subprocess.Popen([str(Path(native).resolve(strict=True))], cwd=tmp_path, env=env,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True)
+            ports = Queue()
+            Thread(target=lambda: ports.put(process.stdout.readline()), daemon=True).start()
+            try:
+                line = ports.get(timeout=180)
+                assert line, 'Beverage runtime exited before announcing readiness'
+                port = json.loads(line)['port']
+
+                def ready():
+                    try:
+                        result = client.get(f'http://127.0.0.1:{port}/health', headers={'Authorization': 'Bearer ' + token})
+                        return result.status_code == 200 and result.json()['workspaceId'] == WORKSPACE
+                    except httpx.TransportError:
+                        return False
+
+                _wait(ready, 30, 'Beverage runtime readiness')
+                yield client, port, token, True
+            finally:
+                process.stdin.close()
+                try:
+                    process.wait(timeout=120)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise
+                finally:
+                    process.stdout.close()
+                if process.returncode:
+                    log.seek(0)
+                    pytest.fail(f'Beverage runtime exited with {process.returncode}\n{log.read()}')
+
+
+def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
+    main, authority_port, authority_token, clock = authority
+    client, port, token, native = gateway
+
+    def call(group, operation, payload, *, expected=200, owner='', credential=token):
+        headers = {'Authorization': 'Bearer ' + credential, 'X-Owner-Session': owner}
+        if native:
+            method, path = 'POST', f'/internal/{group}/{operation}'
+        elif group == 'auth':
+            method, path = 'POST', f'/internal/industry/identity/{operation}'
+        else:
+            method, endpoint = SETUP_ROUTES[operation]
+            path = '/internal/industry/setup/' + endpoint
+        result = client.request(method, f'http://127.0.0.1:{port}{path}', headers=headers, json=payload)
+        assert result.status_code == expected, (group, operation, result.status_code, result.text)
+        return result.json()
+
+    password = secrets.token_urlsafe(18)
+    profile = {'registeredName': 'Acceptance Beverage', 'tradingName': 'Acceptance Beverage',
+               'category': 'Drinks', 'phone': '0200000000', 'country': 'Ghana', 'address': 'Test site',
+               'currency': 'GHS', 'timezone': 'Africa/Accra', 'brandColor': '#123456',
+               'email': 'owner@example.org', 'industryProfile': INDUSTRY}
+    owner_credentials = {'username': 'owner', 'password': password}
+    assert client.get(f'http://127.0.0.1:{authority_port}/internal/industry/identity/health').status_code == 401
+    call('auth', 'owner-login', owner_credentials, expected=401, credential='wrong')
+    call('auth', 'login', {'username': 'worker'}, expected=422)
+    call('setup', 'company', {**profile, 'industryProfile': 'SCHOOL_MANAGEMENT'}, expected=409)
+    call('setup', 'company', profile)
+    call('setup', 'owner', {'fullName': 'Test Owner', 'role': 'Owner', 'phone': profile['phone'], 'email': profile['email']})
+    recovery = call('setup', 'owner-security', {**owner_credentials, 'email': profile['email']})
+    assert recovery['recoveryCodes']
+    setup = call('setup', 'owner-login', owner_credentials)['token']
+    branch_details = {'name': 'Plant', 'location': 'Test site', 'code': 'PLANT', 'manager': 'Test Staff'}
+    branch = call('setup', 'create-branch', {**branch_details, 'managerUsername': 'worker', 'managerPassword': password}, owner=setup)
+    other = call('setup', 'create-branch', {**branch_details, 'code': 'OTHER'}, owner=setup)
+    call('setup', 'create-branch', branch_details, owner=setup, expected=409)
+    staff = {'username': 'worker', 'password': password, 'branchId': branch['id']}
+    call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+    call('auth', 'owner-login', owner_credentials, expected=403)
+    call('auth', 'login', staff, expected=403)
+    call('auth', 'login', {**staff, 'branchId': other['id']}, expected=401)
+    call('auth', 'introspect', {'token': ''}, expected=422)
+    assert call('auth', 'introspect', {'token': setup}) is None
+
+    with Session(main.engine) as session, session.begin():
+        # Represent an approved device in this isolated test database. The
+        # real Developer Console's enrollment handshake is a separate check.
+        device = session.scalar(select(main.DeviceActivation))
+        assert device.registration_status == 'PENDING'
+        device.registration_status = 'REGISTERED'
+        account = session.scalar(select(main.UserAccount).where(main.UserAccount.username == 'worker'))
+        # A branch-manager's role resolves permissions from the branch.
+        session.get(main.Branch, branch['id']).permissions_json = json.dumps({
+            'inventory_view': True, 'school_setup_manage': True, 'students_view': True, 'block_release': True,
+        })
+        account_id = account.id
+
+    owner_token = call('auth', 'owner-login', owner_credentials)['token']
+    staff_result = call('auth', 'login', staff)
+    assert set(staff_result['permissions']) == {'inventory_view', 'staff_management'}
+    staff_token = staff_result['token']
+    staff_scope = call('auth', 'introspect', {'token': staff_token})
+    assert staff_scope['branch_ids'] == [branch['id']]
+    assert staff_scope['company_id'] == '1' and staff_scope['workspace_id'] == WORKSPACE
+    assert staff_scope['industry'] == INDUSTRY and staff_scope['installation_id']
+    owner_scope = call('auth', 'introspect', {'token': owner_token})
+    assert set(owner_scope['branch_ids']) == {branch['id'], other['id']}
+    assert 'production_confirm' in owner_scope['permissions'] and 'school_setup_manage' not in owner_scope['permissions']
+
+    with monkeypatch.context() as context:
+        context.setenv('YENKASA_WORKSPACE_ID', 'another-workspace')
+        assert call('auth', 'introspect', {'token': staff_token}) is None
+    assert call('auth', 'introspect', {'token': staff_token}) == staff_scope
+    call('auth', 'logout', {'token': staff_token})
+    assert call('auth', 'introspect', {'token': staff_token}) is None
+    clock[0] += 10
+    assert call('auth', 'introspect', {'token': owner_token}) is None
+
+    staff_token = call('auth', 'login', staff)['token']
+    with Session(main.engine) as session, session.begin():
+        session.get(main.UserAccount, account_id).company_id = 2
+    assert call('auth', 'introspect', {'token': staff_token}) is None
+    call('auth', 'login', staff, expected=401)
+    with Session(main.engine) as session, session.begin():
+        account = session.get(main.UserAccount, account_id)
+        account.company_id = 1
+        account.role = 'TEACHER'
+    call('auth', 'login', staff, expected=403)
+    assert call('auth', 'introspect', {'token': staff_token}) is None
+
+    owner_token = call('auth', 'owner-login', owner_credentials)['token']
+    with Session(main.engine) as session, session.begin():
+        session.scalar(select(main.DeviceActivation)).active = False
+    assert call('auth', 'introspect', {'token': owner_token}) is None
+    call('auth', 'owner-login', owner_credentials, expected=403)
+    assert client.post(f'http://127.0.0.1:{authority_port}/api/owner/login', json=owner_credentials).status_code == 401
+    assert client.post(f'http://127.0.0.1:{authority_port}/internal/industry/identity/login',
+                       headers={'Authorization': 'Bearer ' + authority_token}, json=staff).status_code == 403

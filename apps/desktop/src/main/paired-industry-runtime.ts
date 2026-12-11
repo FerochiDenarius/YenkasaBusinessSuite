@@ -8,7 +8,10 @@ export class PairedIndustryRuntime implements IndustryRuntime {
   private context?: IndustryAuthorityContext;
   private authority?: IndustryRuntime;
   private runtime?: IndustryRuntime;
+  private active = false;
   constructor(private readonly authorityFactory: Factory, private readonly runtimeFactory: Factory) {}
+
+  get ready(): boolean { return this.active; }
 
   async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
     if (this.context) throw new Error('Runtime pair already owned');
@@ -23,6 +26,7 @@ export class PairedIndustryRuntime implements IndustryRuntime {
       const result = await this.runtime.start(workspace);
       assertRuntimeEndpoint(result, workspace);
       if (result.port === endpoint.port) throw new Error('Runtime port collision');
+      this.active = true;
       return result;
     } catch (error) {
       try { await this.stop(); }
@@ -50,6 +54,7 @@ export class PairedIndustryRuntime implements IndustryRuntime {
   }
 
   async stop(): Promise<void> {
+    this.active = false;
     if (this.runtime) {
       await this.runtime.stop();
       this.runtime = undefined;

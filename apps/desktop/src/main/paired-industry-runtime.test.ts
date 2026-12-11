@@ -14,7 +14,9 @@ describe('paired runtime', () => {
       return runtime;
     });
     expect(await pair.start(workspace)).toEqual(endpoint(1235));
+    expect(pair.ready).toBe(true);
     await pair.stop();
+    expect(pair.ready).toBe(false);
     expect(calls).toEqual(['authority start', 'runtime start', 'runtime stop', 'authority stop']);
   });
   it('cleans up failed startup', async () => {
@@ -23,6 +25,19 @@ describe('paired runtime', () => {
     const pair = new PairedIndustryRuntime(() => authority, () => runtime);
     await expect(pair.start(workspace)).rejects.toThrow('failed');
     expect(runtime.stop).toHaveBeenCalledOnce();
+    expect(authority.stop).toHaveBeenCalledOnce();
+  });
+  it('retains an unsuccessful child until cleanup can be retried', async () => {
+    const authority = { start: async () => endpoint(1234), stop: vi.fn(async () => {}) };
+    const runtime = { start: async () => { throw new Error('failed'); },
+      stop: vi.fn(async () => {}).mockRejectedValueOnce(new Error('busy')) };
+    const pair = new PairedIndustryRuntime(() => authority, () => runtime);
+    await expect(pair.start(workspace)).rejects.toThrow('startup and cleanup failed');
+    expect(pair.ready).toBe(false);
+    expect(authority.stop).not.toHaveBeenCalled();
+    await expect(pair.start(workspace)).rejects.toThrow('already owned');
+    await pair.stop();
+    expect(runtime.stop).toHaveBeenCalledTimes(2);
     expect(authority.stop).toHaveBeenCalledOnce();
   });
 });

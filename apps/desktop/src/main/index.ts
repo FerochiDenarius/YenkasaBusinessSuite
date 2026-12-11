@@ -495,20 +495,20 @@ const independentRuntimeEnabled = true;
 let pairedRuntime: PairedIndustryRuntime | undefined;
 ipcMain.handle('beverage:setup', async (event, operation: string, payload: unknown, ownerSession: string) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
-  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');
   if (typeof ownerSession !== 'string' || ownerSession.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid setup request');
   return pairedRuntime.setup(operation, payload, ownerSession);
 });
 ipcMain.handle('beverage:subscription', async (event, operation: string, payload: unknown, session: string) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
-  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');
   if (typeof session !== 'string' || !session.length || session.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid subscription request');
   if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 8 * 1024 * 1024) throw new Error('Subscription payload too large');
   return pairedRuntime.subscription(operation, payload, session);
 });
 ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
-  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime) throw new Error('Beverage workspace unavailable');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');
   if (!['login', 'owner-login', 'logout', 'introspect'].includes(operation) || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid authentication request');
   if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 16384) throw new Error('Authentication payload too large');
   return pairedRuntime.auth(operation, payload);
@@ -520,9 +520,15 @@ async function startWorkspaceBackend(): Promise<void> {
     if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
     if (pairedRuntime) throw new Error('Independent runtime already owned.');
     const runtime = createIndependentRuntime();
-    await runtime.start({ id: workspace.id, industryId: workspace.industryId,
-      dataDirectory: join(workspaces.path(workspace), 'data') });
     pairedRuntime = runtime;
+    try {
+      await runtime.start({ id: workspace.id, industryId: workspace.industryId,
+        dataDirectory: join(workspaces.path(workspace), 'data') });
+    } catch (error) {
+      try { await stopWorkspaceBackend(); }
+      catch (cleanup) { throw new AggregateError([error, cleanup], 'Independent runtime startup and cleanup failed.'); }
+      throw error;
+    }
     return;
   }
   await startLocalApi();
@@ -644,8 +650,8 @@ window.webContents.on('console-message', (...args) => {
 });
 
 
-  const activePackage = workspaces.active()?.industryId === independentIndustry && pairedRuntime
-    ? await resolveIndustryEntry(independentIndustry)
+  const activePackage = workspaces.active()?.industryId === independentIndustry
+    ? pairedRuntime?.ready ? await resolveIndustryEntry(independentIndustry) : null
     : app.isPackaged ? await getActiveIndustryEntry() : null;
   if (activePackage) {
     await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: '1' } } : undefined);
@@ -826,7 +832,13 @@ app.whenReady().then(async () => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);
     },
   });
-  await startWorkspaceBackend();
+  let beverageStartupFailed = false;
+  try { await startWorkspaceBackend(); }
+  catch (error) {
+    if (activeWorkspace?.industryId !== independentIndustry) throw error;
+    beverageStartupFailed = true;
+    console.error('[beverage] workspace startup failed', error);
+  }
   if (activeWorkspace && activeWorkspace.industryId !== independentIndustry) {
     const selection = await fetch(`http://127.0.0.1:${localApiPort}/api/industry/selection`).then(response => response.json()) as { industryProfile?: string };
     if (selection.industryProfile && selection.industryProfile !== activeWorkspace.industryId) throw new Error('Workspace database industry does not match its registry.');
@@ -837,6 +849,9 @@ app.whenReady().then(async () => {
   }
   process.env.LOCAL_API_PORT = String(localApiPort);
   await createWindow();
+  if (beverageStartupFailed) {
+    dialog.showErrorBox('Beverage workspace unavailable', 'Check the verified package in the launcher before retrying, or choose another workspace.');
+  }
   void updater.startup();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();

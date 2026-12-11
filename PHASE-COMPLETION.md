@@ -13,15 +13,22 @@ The development branches below are the integration baseline. Run acceptance in p
 
 | Task | Acceptance | Status |
 | --- | --- | --- |
-| T4 | Deterministic frontend build, Python 3.12 native runtime, signed manifests, compatible archives, discovery, installation, activation and service communication | In progress. Baseline builds and offline archive/manifest tests passed. The commit-pinned npm install, packaged service delivery and Suite installer acceptance are being validated. |
-| T5 | Real Suite owner and staff login, device gating, role permissions, expiry, revocation, workspace/branch/company isolation, and rejection of unauthorized or malformed requests | In progress. Existing session unit tests and packaged negative authentication checks pass. End-to-end account and scope cases need repeatable coverage. |
-| T6 | Workspace switching, failure recovery, process shutdown and restart, backup and restore, preserved configurations, School and Builders Stock regression checks, and platform compatibility | In progress. Existing runtime and workspace tests cover lifecycle ordering and startup failure. Record additional process, persistence, and macOS/Windows evidence here. |
+| T4 | Deterministic frontend build, Python 3.12 native runtime, signed manifests, compatible archives, discovery, installation, activation and service communication | Automated acceptance passed on Windows x64, macOS Intel and macOS Apple Silicon. An ephemeral Ed25519 key was used for the isolated feed. The packaged runtime delivered a production outbox event to the inventory worker's inbox. |
+| T5 | Real Suite owner and staff login, device gating, role permissions, expiry, revocation, workspace/branch/company isolation, and rejection of unauthorized or malformed requests | Local real Suite authority plus packaged Beverage gateway passed. The test first verifies that pending device enrollment rejects operational login, then exercises issued sessions against a provisioned record in the disposable test database. Native results are pending. |
+| T6 | Workspace switching, failure recovery, process shutdown and restart, backup and restore, preserved configurations, School and Builders Stock regression checks, and platform compatibility | Runtime recovery and preservation regressions are being validated. The tests operate on isolated fixture data and verify persistence after restart and backup restore. |
 
 ### Baseline workflow evidence
 
 - Beverage `4e9d248` installed dependencies with `npm install` because the lockfile was absent. All three jobs failed on unused imports and the ES2020-incompatible `String.replaceAll`. `935f07f` fixed the compiler errors, and `b638a09` passed on Windows x64, macOS Intel, and macOS Apple Silicon. [Failure logs](https://github.com/FerochiDenarius/BeverageManufacturing/actions/runs/48672537822) · [Passing baseline](https://github.com/FerochiDenarius/BeverageManufacturing/actions/runs/48675732897)
 - Suite host and platform CI passed on `afcb678`. [Host validation](https://github.com/FerochiDenarius/YenkasaBusinessSuite/actions/runs/48676116751) · [Suite CI](https://github.com/FerochiDenarius/YenkasaBusinessSuite/actions/runs/48676116648)
 - Update Server tests passed on `856c235`. The signed Update Server identifier is `water-drinks-manufacturing`. The archive directory is `drinks-manufacturing`. [Update Server validation](https://github.com/FerochiDenarius/YenkasaUpdateServer/actions/runs/48671962875)
+
+### Current validation
+
+- Beverage `37860d1d90690926b59375eae6c349f2f3810844` commits the npm lockfile, uses `npm ci`, and verifies packaged outbox delivery on Windows x64, macOS Intel, and macOS Apple Silicon. [Beverage native build](https://github.com/FerochiDenarius/BeverageManufacturing/actions/runs/48743565598)
+- Suite `61c71cb627a738193576b2a609b65823dec90508` verifies signed Beverage discovery, archive installation and binary startup in native CI. The archive and runtime digest are generated from the pinned Beverage revision. [Suite host validation](https://github.com/FerochiDenarius/YenkasaBusinessSuite/actions/runs/48743978612)
+- The Python 3.12 authentication run passed 14 tests locally, including real Suite and packaged gateway scope checks. The disposable fixture contains no staging or customer data.
+- Beverage `35be77f0df21e441e5537b4c56b24e44e6edefd2` keeps a failed worker eligible for bounded recovery and verifies the restored outbox record. All 32 backend tests and the frozen executable smoke test passed locally.
 
 ## Phase 2 — Suite services and domain workflows
 
