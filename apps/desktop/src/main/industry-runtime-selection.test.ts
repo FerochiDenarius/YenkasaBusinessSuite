@@ -12,6 +12,18 @@ describe('runtime selection', () => {
     expect(legacy).toHaveBeenCalledTimes(3);
     expect(executable).not.toHaveBeenCalled();
   });
+  it('keeps school and builders stock on legacy runtime even when Beverage is enabled', () => {
+    const legacyRuntime = { start: vi.fn(), stop: vi.fn() };
+    const beverageRuntime = { start: vi.fn(), stop: vi.fn() };
+    const legacy = vi.fn(() => legacyRuntime), executable = vi.fn(() => beverageRuntime);
+    const select = createRuntimeFactory(legacy, executable, true);
+    expect(select(workspace('SCHOOL_MANAGEMENT'))).toBe(legacyRuntime);
+    expect(select(workspace(independentIndustry))).toBe(beverageRuntime);
+    expect(select(workspace('BUILDERS_STOCK_MANAGEMENT'))).toBe(legacyRuntime);
+    expect(select(workspace('SCHOOL_MANAGEMENT'))).toBe(legacyRuntime);
+    expect(executable).toHaveBeenCalledTimes(1);
+    expect(legacy).toHaveBeenCalledTimes(3);
+  });
   it('refuses independent runtime when disabled', () => {
     const legacy = vi.fn(() => runtime), executable = vi.fn(() => runtime);
     expect(() => createRuntimeFactory(legacy, executable, false)(workspace(independentIndustry))).toThrow('not enabled');
