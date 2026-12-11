@@ -35,6 +35,16 @@ export class PairedIndustryRuntime implements IndustryRuntime {
     }
   }
 
+  async testCloudConnection(payload: unknown): Promise<Response> {
+    if (!this.active || !this.context) throw new Error('Identity authority unavailable');
+    const env = this.context.runtimeEnvironment(this.context.workspaceId);
+    return fetch('http://127.0.0.1:' + env.YENKASA_IDENTITY_AUTHORITY_PORT + '/api/cloud/test', {
+      method: 'POST', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + env.YENKASA_IDENTITY_AUTHORITY_TOKEN, 'X-Cloud-Test': 'true' },
+      body: JSON.stringify(payload),
+    });
+  }
+
   async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
     const runtime = this.runtime as (IndustryRuntime & { auth?: (operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => Promise<unknown> }) | undefined;
     if (!runtime?.auth) throw new Error('Authentication runtime unavailable');
