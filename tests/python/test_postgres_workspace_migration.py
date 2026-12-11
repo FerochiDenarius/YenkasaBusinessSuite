@@ -18,6 +18,16 @@ from test_cloud_schema_migrations import main_module  # noqa: E402
 )
 def test_postgres_workspace_identity_migration_is_idempotent_and_preserves_orgs():
     database_url = os.environ['YENKASA_RECOVERY_TEST_DATABASE_URL']
+    # The cloud migrations target Supabase PostgreSQL and use its API roles in
+    # GRANT/REVOKE statements. GitHub Actions runs an isolated vanilla
+    # PostgreSQL service, so create those roles there before applying them.
+    # The test URL is provisioned with a disposable superuser in the workflow.
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        for role in ('anon', 'authenticated', 'service_role'):
+            if connection.execute(
+                "SELECT 1 FROM pg_roles WHERE rolname = %s", (role,),
+            ).fetchone() is None:
+                connection.execute(f'CREATE ROLE {role}')
     assert main_module.ensure_school_cloud_schema(database_url) in {'initialized', 'upgraded', 'verified'}
     organization_id = str(uuid.uuid4())
     with psycopg.connect(database_url) as connection:
