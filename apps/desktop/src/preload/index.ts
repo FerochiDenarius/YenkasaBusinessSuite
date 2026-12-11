@@ -8,6 +8,7 @@ const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: s
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   beverage: {
+    catalog: (operation: string, branchId: string, payload: Record<string, unknown>, session: string) => ipcRenderer.invoke('beverage:catalog', operation, branchId, payload, session),
     subscription: (operation: string, payload: Record<string, unknown>, session: string) => ipcRenderer.invoke('beverage:subscription', operation, payload, session),
     setup: (operation: string, payload: Record<string, unknown>, ownerSession = '') => ipcRenderer.invoke('beverage:setup', operation, payload, ownerSession),
     auth: (operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: Record<string, unknown>) => ipcRenderer.invoke('beverage:auth', operation, payload),

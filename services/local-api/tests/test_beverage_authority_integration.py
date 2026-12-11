@@ -117,8 +117,9 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     main, authority_port, authority_token, clock = authority
     client, port, token, native = gateway
 
-    def call(group, operation, payload, *, expected=200, owner='', credential=token):
-        headers = {'Authorization': 'Bearer ' + credential, 'X-Owner-Session': owner}
+    def call(group, operation, payload, *, expected=200, owner='', industry_session='', credential=token):
+        headers = {'Authorization': 'Bearer ' + credential, 'X-Owner-Session': owner,
+                   'X-Industry-Session': industry_session}
         if native:
             method, path = 'POST', f'/internal/{group}/{operation}'
         elif group == 'auth':
@@ -181,6 +182,31 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     owner_scope = call('auth', 'introspect', {'token': owner_token})
     assert set(owner_scope['branch_ids']) == {branch['id'], other['id']}
     assert 'production_confirm' in owner_scope['permissions'] and 'school_setup_manage' not in owner_scope['permissions']
+
+    with monkeypatch.context() as context:
+        async def entitlement(device):
+            assert device.workspace_id == WORKSPACE and device.branch_id == branch['id']
+            return {'valid': enabled[0]}
+
+        enabled = [False]
+        context.setattr(main, 'read_beverage_entitlement', entitlement)
+        if native:
+            item = {'branchId': branch['id'], 'payload': {'name': 'Fixture Water', 'category': 'Water',
+                    'size': '500 ml', 'unit': 'Bottle', 'price': 1.25}}
+            call('catalog', 'create-product', item, industry_session=owner_token, expected=403)
+            enabled[0] = True
+            call('catalog', 'create-product', item, industry_session=staff_token, expected=403)
+            catalog_item = call('catalog', 'create-product', item, industry_session=owner_token)
+            assert call('catalog', 'list-products', {'branchId': branch['id'], 'payload': {}},
+                        industry_session=staff_token) == [catalog_item]
+            call('catalog', 'list-products', {'branchId': other['id'], 'payload': {}},
+                 industry_session=staff_token, expected=403)
+            call('catalog', 'list-products', {'branchId': other['id'], 'payload': {}},
+                 industry_session=owner_token, expected=403)
+        else:
+            call('auth', 'operation-session', {'token': owner_token}, expected=403)
+            enabled[0] = True
+            assert call('auth', 'operation-session', {'token': staff_token}) == staff_scope
 
     with monkeypatch.context() as context:
         context.setenv('YENKASA_WORKSPACE_ID', 'another-workspace')

@@ -508,6 +508,14 @@ ipcMain.handle('beverage:subscription', async (event, operation: string, payload
   if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 8 * 1024 * 1024) throw new Error('Subscription payload too large');
   return pairedRuntime.subscription(operation, payload, session);
 });
+ipcMain.handle('beverage:catalog', async (event, operation: string, branchId: string, payload: unknown, session: string) => {
+  if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
+  if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');
+  if (typeof branchId !== 'string' || !branchId || branchId.length > 36 || typeof session !== 'string' || !session ||
+      session.length > 128 || !payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      Buffer.byteLength(JSON.stringify(payload), 'utf8') > 16384) throw new Error('Invalid catalog request');
+  return pairedRuntime.catalog(operation, branchId, payload, session);
+});
 ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
   if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');

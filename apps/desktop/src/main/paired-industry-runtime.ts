@@ -53,6 +53,12 @@ export class PairedIndustryRuntime implements IndustryRuntime {
     return runtime.subscription(operation, payload, session);
   }
 
+  async catalog(operation: string, branchId: string, payload: unknown, session: string): Promise<unknown> {
+    const runtime = this.runtime as (IndustryRuntime & { catalog?: (op: string, branch: string, data: unknown, token: string) => Promise<unknown> }) | undefined;
+    if (!this.ready || !runtime?.catalog) throw new Error('Catalog runtime unavailable');
+    return runtime.catalog(operation, branchId, payload, session);
+  }
+
   async stop(): Promise<void> {
     this.active = false;
     if (this.runtime) {

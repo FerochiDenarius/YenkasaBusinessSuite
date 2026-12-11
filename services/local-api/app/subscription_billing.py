@@ -199,7 +199,7 @@ def beverage_billing_router(require_owner):
     @router.get('/entitlement')
     async def entitlement(request: Request):
         device = require_owner(request)
-        return await read_beverage_entitlement(device)
+        return {**await read_beverage_entitlement(device), 'branchId': device.branch_id}
 
     @router.post('/quote')
     async def quote(request: Request):

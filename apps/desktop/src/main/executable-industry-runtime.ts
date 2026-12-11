@@ -101,6 +101,23 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     return response.json();
   }
 
+  async catalog(operation: string, branchId: string, payload: unknown, session: string): Promise<unknown> {
+    const connection = this.connection;
+    if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
+    if (!['list-products', 'create-product', 'list-materials', 'create-material', 'list-movements', 'adjust-stock'].includes(operation)) {
+      throw new Error('Invalid Beverage catalog operation');
+    }
+    const response = await fetch(`http://127.0.0.1:${connection.port}/internal/catalog/${operation}`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Industry-Session': session },
+      body: JSON.stringify({ branchId, payload }), redirect: 'error', signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      const message = await response.json().catch(() => null) as { detail?: unknown } | null;
+      throw new Error(typeof message?.detail === 'string' ? message.detail : `Catalog request failed (${response.status})`);
+    }
+    return response.json();
+  }
+
   async stop(): Promise<void> {
     this.connection = undefined;
     const child = this.child;
