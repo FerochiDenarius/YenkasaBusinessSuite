@@ -1275,6 +1275,7 @@ class DevicePayload(BaseModel):
     validity: str = 'Permanent'
     installationId: str = ''
     deviceRole: str = 'Branch Workstation'
+    enrollmentToken: str = ''
 
 class FeedbackPayload(BaseModel):
     branchId: str = ''
@@ -4315,6 +4316,8 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
         _require_industry_authority(request)
         if payload.validity.strip() != 'Permanent':
             raise HTTPException(422, 'Permanent installation registration required')
+        if not payload.enrollmentToken.strip():
+            raise HTTPException(422, 'Developer Console enrollment token is required')
     if not payload.deviceRole.strip(): raise HTTPException(422, 'Device role is required')
     with Session(engine) as session:
         branch = session.scalar(select(Branch).where(Branch.company_id == 1, Branch.id == payload.branchId, Branch.status == 'Active'))
@@ -4340,7 +4343,7 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             existing.updated_at = now_iso()
             session.commit(); session.refresh(existing)
             try:
-                registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info)
+                registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
             except Exception as error:
                 registered = False
                 print(f'[telemetry] installation update deferred: {type(error).__name__}')
@@ -4354,7 +4357,7 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
         device = DeviceActivation(id=str(uuid4()), company_id=1, branch_id=branch.id, device_name=info.hostname, activation_code=code, device_type=payload.deviceRole.strip(), validity=payload.validity.strip(), active=True, created_at=now_iso(), installation_id=info.installation_id, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, network_interface=info.network_interface, mac_address=info.mac_address, local_ip_address=info.local_ip_address, application_version=info.application_version, updated_at=now_iso())
         session.add(device); session.commit(); session.refresh(device)
         try:
-            registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info)
+            registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
         except Exception as error:
             registered = False
             print(f'[telemetry] installation registration deferred: {type(error).__name__}')
