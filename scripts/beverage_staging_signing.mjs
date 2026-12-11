@@ -9,6 +9,8 @@ export const BEVERAGE_ID = 'BEVERAGE_WATER_MANUFACTURING';
 export const BEVERAGE_NAME = 'Beverage and Water Manufacturing';
 export const BEVERAGE_PACKAGE = 'drinks-manufacturing';
 export const TRUSTED_KEY_ID = 'yenkasa-industry-2026-01';
+const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_EXTRACTED_BYTES = 3 * 1024 * 1024 * 1024;
 
 export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -30,16 +32,22 @@ export async function verifyBeverageArtifacts(directory) {
     const archivePath = join(directory, archiveName);
     const sidecarPath = join(directory, descriptorName);
     const [archiveInfo, sidecar] = await Promise.all([stat(archivePath), readFile(sidecarPath, 'utf8').then(JSON.parse)]);
-    if (!archiveInfo.isFile() || archiveInfo.size < 1) throw new Error(`Missing or empty package archive: ${archiveName}`);
+    if (!archiveInfo.isFile() || archiveInfo.size < 1 || archiveInfo.size > MAX_ARCHIVE_BYTES) throw new Error(`Missing, empty, or oversized package archive: ${archiveName}`);
     const descriptor = validateRuntimeDescriptor(sidecar, platform, architecture);
     const scratch = await mkdtemp(join(tmpdir(), 'beverage-artifact-'));
     try {
       const entries = [];
+      let extractedBytes = 0;
       await tar.t({ file: archivePath, strict: true, onentry: (entry) => {
         if (!['File', 'Directory'].includes(entry.type) || entry.path.startsWith('/') || entry.path.split('/').includes('..')) {
           throw new Error(`Unsafe package archive entry in ${archiveName}`);
         }
+        if (entry.path !== BEVERAGE_PACKAGE && !entry.path.startsWith(`${BEVERAGE_PACKAGE}/`)) throw new Error(`Unexpected path in package archive ${archiveName}`);
         entries.push(entry.path);
+        extractedBytes += entry.size;
+        if (entries.length > 100_000 || extractedBytes > MAX_EXTRACTED_BYTES || entry.size > 512 * 1024 * 1024) {
+          throw new Error(`Package archive exceeds safe extraction limits: ${archiveName}`);
+        }
       } });
       if (!entries.includes(`${BEVERAGE_PACKAGE}/industry-package.json`) || !entries.includes(`${BEVERAGE_PACKAGE}/index.html`) ||
           !entries.includes(`${BEVERAGE_PACKAGE}/${descriptor.entryPoint}`)) throw new Error(`Archive metadata is incomplete: ${archiveName}`);

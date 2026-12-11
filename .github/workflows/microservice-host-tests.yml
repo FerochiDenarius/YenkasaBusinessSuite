@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p apps/desktop/tsconfig.json
       - run: node scripts/test_beverage_package.mjs
+      - run: node scripts/test_signed_beverage_registry.mjs
       - run: npm run test:desktop
       - run: npm run build:desktop
   authority:
