@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: FerochiDenarius/BeverageManufacturing
-          ref: 56eae8b1643270745ed5b15e1034180723dc6559
+          ref: d488a9f8100097746118cddc9e33070cbf60610b
           path: beverage-source
           persist-credentials: false
       - uses: actions/setup-node@v4
