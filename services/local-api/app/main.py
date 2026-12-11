@@ -4339,7 +4339,7 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
         if existing is not None:
             if existing.branch_id != branch.id:
                 raise HTTPException(409, 'This installation is already activated for another branch')
-            if not existing.active:
+            if not existing.active or (workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and existing.registration_status == 'REVOKED'):
                 raise HTTPException(409, 'This installation is revoked and must be reactivated by an authorized administrator')
             existing.device_name = info.hostname
             existing.device_type = payload.deviceRole.strip()
@@ -4354,7 +4354,7 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             existing.updated_at = now_iso()
             session.commit(); session.refresh(existing)
             try:
-                registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
+                registered = (workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and existing.registration_status == 'REGISTERED') or sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
             except Exception as error:
                 registered = False
                 print(f'[telemetry] installation update deferred: {type(error).__name__}')
