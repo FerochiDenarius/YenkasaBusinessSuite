@@ -14,7 +14,7 @@ from yenkasa_telemetry import (
 )
 from yenkasa_telemetry.exceptions import TelemetryPermanentError, TelemetryTransportError
 from yenkasa_telemetry.security import FileCredentialStore
-from yenkasa_telemetry.transport import Transport
+from yenkasa_telemetry.transport import RejectRedirects, Transport
 
 
 class SdkRegressionTests(unittest.TestCase):
@@ -102,6 +102,19 @@ class SdkRegressionTests(unittest.TestCase):
                 Transport("https://telemetry.example.test", 2).post(
                     "/v1/telemetry", {"event_id": "event-1"}, "event-1"
                 )
+
+    def test_scoped_transport_requires_https_and_rejects_redirects(self):
+        with patch("urllib.request.build_opener") as opener:
+            with self.assertRaises(TelemetryPermanentError):
+                Transport("http://telemetry.example.test", 2, require_https=True).post("/v1/telemetry", {}, "event-1")
+            opener.assert_not_called()
+
+        request = urllib.request.Request("https://telemetry.example.test/v1/telemetry")
+        handler = RejectRedirects()
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                self.assertIsNone(handler.redirect_request(request, None, status, "redirect", {},
+                                                            "https://unapproved.example.test/"))
 
     def test_permanent_client_error_is_not_retried(self):
         error = urllib.error.HTTPError(

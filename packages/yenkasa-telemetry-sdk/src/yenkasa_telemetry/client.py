@@ -15,7 +15,8 @@ class TelemetryClient:
         self.config = config
         self.queue = EventQueue(config.queue_path)
         self.credentials = credential_store or FileCredentialStore(config.queue_path.with_name("credentials.json"))
-        self.transport = Transport(config.normalized_url(), config.request_timeout_seconds, config.extra_headers)
+        self.transport = Transport(config.normalized_url(), config.request_timeout_seconds, config.extra_headers,
+                                   require_https=config.require_https)
         self.installation_key = self.credentials.get("installation_key")
         self.installation_id = self.credentials.get("installation_id")
         self._refresh_transport_auth()

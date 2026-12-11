@@ -16,6 +16,7 @@ class TelemetryConfig:
     telemetry_enabled: bool = True
     retry_base_seconds: int = 15
     extra_headers: dict[str, str] = field(default_factory=dict)
+    require_https: bool = False
 
     def normalized_url(self) -> str:
         return self.api_base_url.rstrip('/')

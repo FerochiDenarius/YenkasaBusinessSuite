@@ -8,6 +8,7 @@ import socket
 import subprocess
 from threading import Thread
 import time
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -24,6 +25,7 @@ SETUP_ROUTES = {
     'company': ('PUT', 'company'), 'owner': ('PUT', 'owner'),
     'owner-security': ('PUT', 'owner-security'), 'owner-login': ('POST', 'owner-login'),
     'create-branch': ('POST', 'branches'), 'device': ('POST', 'devices'),
+    'list-staff': ('GET', 'staff'), 'create-staff': ('POST', 'staff'),
 }
 
 
@@ -150,6 +152,17 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     branch = call('setup', 'create-branch', {**branch_details, 'managerUsername': 'worker', 'managerPassword': password}, owner=setup)
     other = call('setup', 'create-branch', {**branch_details, 'code': 'OTHER'}, owner=setup)
     call('setup', 'create-branch', branch_details, owner=setup, expected=409)
+    cashier_details = {'username': 'beverage-cashier', 'password': password, 'branchId': branch['id'],
+                       'fullName': 'Acceptance Cashier', 'role': 'CASHIER'}
+    call('setup', 'list-staff', {}, expected=403)
+    call('setup', 'create-staff', {**cashier_details, 'role': 'TEACHER'}, owner=setup, expected=422)
+    call('setup', 'create-staff', {**cashier_details, 'permissions': ['students_view']}, owner=setup, expected=422)
+    call('setup', 'create-staff', {**cashier_details, 'branchId': 'unknown'}, owner=setup, expected=422)
+    cashier = call('setup', 'create-staff', cashier_details, owner=setup)
+    assert cashier['branchId'] == branch['id'] and cashier['branchName'] == branch['name']
+    assert 'payments' in cashier['permissions'] and 'password' not in cashier
+    assert cashier in call('setup', 'list-staff', {}, owner=setup)
+    call('setup', 'create-staff', cashier_details, owner=setup, expected=409)
     staff = {'username': 'worker', 'password': password, 'branchId': branch['id']}
     call('setup', 'device', {'branchId': branch['id']}, owner=setup)
     call('auth', 'owner-login', owner_credentials, expected=403)
@@ -158,12 +171,23 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     call('auth', 'introspect', {'token': ''}, expected=422)
     assert call('auth', 'introspect', {'token': setup}) is None
 
-    with Session(main.engine) as session, session.begin():
-        # Represent an approved device in this isolated test database. The
-        # real Developer Console's enrollment handshake is a separate check.
+    sdk = Mock()
+    sdk.config.api_base_url = 'https://developer-console.test'
+    sdk.installation_key = 'synthetic-enrolled-device'
+    with Session(main.engine) as session:
         device = session.scalar(select(main.DeviceActivation))
         assert device.registration_status == 'PENDING'
-        device.registration_status = 'REGISTERED'
+        sdk.installation_id = device.installation_id
+    with monkeypatch.context() as context:
+        context.delenv('PYTEST_CURRENT_TEST', raising=False)
+        context.setattr(main, 'telemetry_feedback_client', lambda *_: sdk)
+        sdk.event_status.return_value = 'PENDING'
+        call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+        call('auth', 'owner-login', owner_credentials, expected=403)
+        sdk.event_status.return_value = 'SENT'
+        call('setup', 'device', {'branchId': branch['id']}, owner=setup)
+    with Session(main.engine) as session, session.begin():
+        assert session.scalar(select(main.DeviceActivation)).registration_status == 'REGISTERED'
         account = session.scalar(select(main.UserAccount).where(main.UserAccount.username == 'worker'))
         # A branch-manager's role resolves permissions from the branch.
         session.get(main.Branch, branch['id']).permissions_json = json.dumps({
@@ -172,6 +196,10 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         account_id = account.id
 
     owner_token = call('auth', 'owner-login', owner_credentials)['token']
+    cashier_credentials = {key: cashier_details[key] for key in ('username', 'password', 'branchId')}
+    cashier_session = call('auth', 'login', cashier_credentials)
+    assert 'payments' in cashier_session['permissions'] and 'stock_adjustments' not in cashier_session['permissions']
+    call('setup', 'list-staff', {}, owner=cashier_session['token'], expected=403)
     staff_result = call('auth', 'login', staff)
     assert set(staff_result['permissions']) == {'inventory_view', 'staff_management'}
     staff_token = staff_result['token']

@@ -4163,6 +4163,7 @@ def telemetry_feedback_client(info, enrollment_token_override: str = '') -> Tele
         application_version=info.application_version,
         queue_path=data_root / 'telemetry-outbox.sqlite',
         enrollment_token=enrollment_token_override.strip() or enrollment_token or None,
+        require_https=workspace_industry == 'BEVERAGE_WATER_MANUFACTURING',
     ))
 
 def ensure_developer_console_enrollment(client: TelemetryClient, company: Company, branch: Optional[Branch], info) -> bool:
@@ -4177,6 +4178,10 @@ def ensure_developer_console_enrollment(client: TelemetryClient, company: Compan
         if not client.config.enrollment_token:
             return False
         client.enroll(company_identity, branch_identity, installation)
+    if company.industry_profile == 'BEVERAGE_WATER_MANUFACTURING' and (
+        not client.installation_key or client.installation_id != info.installation_id
+    ):
+        return False
     client.update_company(company_identity)
     if branch_identity:
         client.update_branch(branch_identity)
@@ -4288,8 +4293,10 @@ def sync_installation_to_developer_console(company: Company, branch: Optional[Br
     source_company_id = developer_console_source_company_id(company.id)
     platform_name = 'macos' if info.operating_system.lower() in {'darwin', 'macos'} else 'windows' if info.operating_system.lower().startswith('win') else info.operating_system.lower()
     installation = TelemetryInstallationIdentity(installation_id=info.installation_id, platform=platform_name, platform_version=info.operating_system_version, company_id=source_company_id, branch_id=branch.id if branch else None, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, activation_status='ACTIVE')
-    client.send_heartbeat(installation)
+    heartbeat = client.send_heartbeat(installation)
     client.flush_pending_events()
+    if company.industry_profile == 'BEVERAGE_WATER_MANUFACTURING':
+        return client.event_status(heartbeat) == 'SENT'
     return True
 
 @app.get('/api/device-information')
@@ -8877,3 +8884,28 @@ def beverage_setup_roles(request: Request):
     _require_industry_authority(request)
     require_hq(request)
     return [{'role': role, 'permissions': [p for p in ROLE_DEFAULTS[role] if p in BEVERAGE_PERMISSIONS]} for role in BEVERAGE_ROLES]
+
+
+@app.get('/internal/industry/setup/staff')
+def beverage_setup_staff(request: Request):
+    _require_industry_authority(request)
+    return [row for row in list_company_users(request) if row['role'] in BEVERAGE_ROLES]
+
+
+@app.post('/internal/industry/setup/staff')
+def beverage_setup_create_staff(payload: CompanyUserCreatePayload, request: Request):
+    _require_industry_authority(request)
+    require_hq(request)
+    if payload.role not in BEVERAGE_ROLES or not payload.username.strip() or not payload.fullName.strip():
+        raise HTTPException(422, 'An operational role, username and full name are required')
+    with Session(engine) as session:
+        branch = session.scalar(select(Branch.id).where(Branch.id == payload.branchId,
+            Branch.company_id == 1, Branch.status == 'Active'))
+        if branch is None:
+            raise HTTPException(422, 'An active branch is required')
+    permissions = payload.permissions if payload.permissions is not None else [
+        p for p in ROLE_DEFAULTS[payload.role] if p in BEVERAGE_PERMISSIONS
+    ]
+    if not BEVERAGE_PERMISSIONS.issuperset(permissions):
+        raise HTTPException(422, 'One or more permissions are unavailable to Beverage staff')
+    return create_company_user(payload.model_copy(update={'permissions': permissions}), request)
