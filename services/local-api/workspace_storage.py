@@ -274,9 +274,24 @@ def discover_cloud_workspace(config: dict) -> dict:
                 }
                 if not company.get('workspace_id') or industry not in known_industries:
                     return {'available': True, 'compatible': False, 'databaseName': database_name, 'reason': 'workspace_identity_invalid'}
+                association_status = None
+                if industry == 'BEVERAGE_WATER_MANUFACTURING':
+                    cursor.execute("SELECT to_regclass('beverage_cloud_associations') AS relation")
+                    if cursor.fetchone()['relation'] is None:
+                        association_status = 'not_provisioned'
+                    else:
+                        cursor.execute("""SELECT count(*) AS total,
+                            count(*) FILTER (WHERE workspace_id = %s AND company_id = %s) AS matching
+                            FROM beverage_cloud_associations""",
+                            (str(company['workspace_id']), str(company['id'])))
+                        association_counts = cursor.fetchone()
+                        association_status = ('matching' if association_counts['matching'] > 0
+                            and association_counts['matching'] == association_counts['total']
+                            else 'empty' if association_counts['total'] == 0 else 'identity_mismatch')
                 return {
+                    'beverageAssociationStatus': association_status,
                     'available': True,
-                    'compatible': True,
+                    'compatible': association_status != 'identity_mismatch',
                     'databaseName': database_name,
                     'organizationId': str(company.get('id') or ''),
                     'workspaceId': str(company.get('workspace_id')),
