@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from app.beverage_entitlement import read_beverage_entitlement
+from app.beverage_entitlement import control_center_url, read_beverage_entitlement
 
 
 MAX_EVIDENCE_BYTES = 5 * 1024 * 1024
@@ -168,12 +168,10 @@ class BeverageQuotePayload(BillingPayload):
 
 
 async def beverage_catalog():
-    endpoint = urlsplit(os.getenv('YENKASA_CONTROL_CENTER_URL', 'https://yenkasa-license-server.enkasa-ontrol-enter.workers.dev').rstrip('/'))
-    if endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
-        raise HTTPException(503, 'Control Center configuration invalid')
+    endpoint = control_center_url()
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
-            response = await client.get(endpoint.geturl() + '/api/v1/plans')
+            response = await client.get(endpoint + '/api/v1/plans')
             response.raise_for_status()
             result = response.json()
         if not isinstance(result, dict) or not isinstance(result.get('plans'), list):

@@ -14,6 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from app.beverage_entitlement import EnrolledDevice, read_beverage_entitlement
+from app.licensing_store import open_licensing_store
+from sqlalchemy.exc import IntegrityError
 from app.subscription_billing import school_billing_router, beverage_billing_router
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -9093,6 +9095,10 @@ def beverage_setup_status(request: Request):
         info = detect_device_information(settings.yenkasa_app_version, installation_id)
         owner_authorized = bool(owner and _industry_device_account_allowed(
             session, owner.company_id, installation_id, f'OWNER:{owner.id}', ''))
+        setup_complete = bool(owner_authorized and device and device.active and
+            device.registration_status == 'REGISTERED' and session.scalar(select(AuditLog.id).where(
+                AuditLog.company_id == 1, AuditLog.action == 'beverage_setup_completed',
+                AuditLog.target_user_id == installation_id).limit(1)))
         return {'workspaceId': workspace, 'industryId': workspace_industry,
                 'organisationConfigured': configured, 'activeBranchCount': len(branches),
                 'ownerConfigured': bool(owner and owner.password_hash),
@@ -9106,7 +9112,7 @@ def beverage_setup_status(request: Request):
                 'activatedBranchId': device.branch_id if device else '',
                 'deviceScope': device.device_scope if device else 'HEADQUARTERS',
                 'identityConfigured': True,
-                'subscriptionVerified': False, 'setupComplete': False}
+                'subscriptionVerified': False, 'setupComplete': setup_complete}
 
 
 def require_beverage_billing_owner(request: Request):
@@ -9166,9 +9172,13 @@ def beverage_enrolled_device(principal, requested_branch_id=''):
             raise HTTPException(403, 'No active branch is available for subscription verification')
         info = detect_device_information(settings.yenkasa_app_version, principal['installation_id'])
         client = telemetry_feedback_client(info)
+        licensing_store = open_licensing_store(Path(os.environ.get('YENKASA_DATA_DIR', 'data')),
+                                               os.environ.get('YENKASA_BEVERAGE_STORAGE_KEY', ''))
         return EnrolledDevice(principal['workspace_id'], principal['installation_id'], entitlement_branch_id,
-            licensing_store=client.credentials if client.installation_id == principal['installation_id'] else None,
-            installation_key=client.installation_key or '' if client.installation_id == principal['installation_id'] else '')
+            licensing_store=licensing_store,
+            installation_key=(client.installation_key or '') if client.installation_id == principal['installation_id'] else '',
+            source_company_id=developer_console_source_company_id(int(principal['company_id'])),
+            source_branch_id=None if headquarters_account else entitlement_branch_id)
 
 
 @app.post('/internal/industry/identity/operation-session')
@@ -9182,7 +9192,34 @@ async def beverage_operation_session(payload: IndustryDeviceActivationPayload, r
         raise HTTPException(403, 'An active Beverage entitlement is required')
     return {**principal, 'branch_ids': [device.branch_id]}
 
+async def complete_beverage_setup(request: Request):
+    device = require_beverage_billing_owner(request)
+    if device.source_branch_id is not None:
+        raise HTTPException(403, 'Use the registered Headquarters workstation to complete setup.')
+    entitlement = await read_beverage_entitlement(device)
+    if not entitlement['valid']:
+        raise HTTPException(403, 'An active Beverage entitlement is required')
+    status = beverage_setup_status(request)
+    if not (status['ownerConfigured'] and status['organisationConfigured'] and status['activeBranchCount']
+            and status['deviceActivated']):
+        raise HTTPException(409, 'Complete business, owner, branch and device setup first.')
+    from uuid import NAMESPACE_URL, uuid5
+    marker = str(uuid5(NAMESPACE_URL, f'yenkasa:beverage:setup:{device.workspace_id}:{device.installation_id}'))
+    with Session(engine) as session:
+        if session.get(AuditLog, marker) is None:
+            session.add(AuditLog(id=marker, company_id=1, action='beverage_setup_completed',
+                                 target_user_id=device.installation_id, created_at=now_iso()))
+            try:
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                if session.get(AuditLog, marker) is None:
+                    raise
+    return {**entitlement, 'branchId': device.branch_id}
+
+
 app.include_router(beverage_billing_router(require_beverage_billing_owner, require_beverage_entitlement_device))
+app.add_api_route('/internal/industry/subscription/complete-setup', complete_beverage_setup, methods=['POST'])
 
 
 # Explicit setup bridge: reuse existing validation, storage and owner bootstrap.

@@ -135,6 +135,12 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         assert result.status_code == expected, (group, operation, result.status_code, result.text)
         return result.json()
 
+    def legacy_branch_device(payload, *, owner, expected=200):
+        result = client.post(f'http://127.0.0.1:{authority_port}/api/devices', json=payload,
+                             headers={'Authorization': 'Bearer ' + authority_token, 'X-Owner-Session': owner})
+        assert result.status_code == expected, result.text
+        return result.json()
+
     password = secrets.token_urlsafe(18)
     profile = {'registeredName': 'Acceptance Beverage', 'tradingName': 'Acceptance Beverage',
                'category': 'Drinks', 'phone': '0200000000', 'country': 'Ghana', 'address': 'Test site',
@@ -186,6 +192,24 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         hq_operation = call('auth', 'operation-session', {'token': hq_activation['token'], 'branchId': branch['id']})
         assert hq_operation['branch_ids'] == [branch['id']]
         call('auth', 'operation-session', {'token': hq_activation['token'], 'branchId': 'unknown'}, expected=403)
+    async def setup_entitlement(device):
+        assert device.source_branch_id is None and device.source_company_id == WORKSPACE + ':1'
+        return {'valid': setup_entitlement.active, 'status': 'TRIAL'}
+    setup_entitlement.active = False
+    with monkeypatch.context() as context:
+        context.setattr(main, 'read_beverage_entitlement', setup_entitlement)
+        def finish(session):
+            path = '/internal/subscription/complete-setup' if native else '/internal/industry/subscription/complete-setup'
+            return client.post(f'http://127.0.0.1:{port}{path}', json={'branchId': branch['id']},
+                               headers={'Authorization': 'Bearer ' + token, 'X-Industry-Session': session,
+                                        'X-Branch-Id': branch['id']})
+        assert finish(hq_owner_session['token']).status_code == 403
+        setup_entitlement.active = True
+        assert finish(hq_activation['token']).status_code == 403
+        assert finish(hq_owner_session['token']).status_code == 200
+        assert finish(hq_owner_session['token']).status_code == 200
+    with Session(main.engine) as session:
+        assert len(session.scalars(select(main.AuditLog).where(main.AuditLog.action == 'beverage_setup_completed')).all()) == 1
     with Session(main.engine) as session, session.begin():
         hq = session.scalar(select(main.DeviceActivation))
         assert hq.device_scope == 'HEADQUARTERS' and hq.branch_id == ''
@@ -209,7 +233,10 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     staff = {'username': 'worker', 'password': password}
     call('setup', 'device', {'branchId': branch['id']}, owner=setup, expected=422)
     call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup, expected=422)
-    pending_device = call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+    if native:
+        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'},
+             owner=setup, expected=422)
+    pending_device = legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
     assert pending_device['registrationStatus'] == 'PENDING'
     call('auth', 'owner-login', owner_credentials, expected=403)
     pending_staff = call('auth', 'login', staff)
@@ -244,7 +271,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         context.delenv('PYTEST_CURRENT_TEST', raising=False)
         context.setattr(main, 'telemetry_feedback_client', lambda *_: rejected)
         for rejected_token in ('invalid-test-token', 'expired-test-token'):
-            call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': rejected_token}, owner=setup, expected=422)
+            legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': rejected_token}, owner=setup, expected=422)
             call('auth', 'owner-login', owner_credentials, expected=403)
         assert rejected.enroll.call_count == 2
     with Session(main.engine) as session:
@@ -263,15 +290,15 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     with monkeypatch.context() as context:
         context.delenv('PYTEST_CURRENT_TEST', raising=False)
         context.setattr(main, 'telemetry_feedback_client', lambda *_: sdk)
-        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup)
+        legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup)
         sdk.event_status.return_value = 'PENDING'
-        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+        legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
         call('auth', 'owner-login', owner_credentials, expected=403)
         sdk.event_status.return_value = 'SENT'
-        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+        legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
     with monkeypatch.context() as context:
         context.setattr(main, 'sync_installation_to_developer_console', Mock(return_value=True))
-        call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+        legacy_branch_device({'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
         context_target = main.sync_installation_to_developer_console
         context_target.assert_called_once()
     with Session(main.engine) as session, session.begin():

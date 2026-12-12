@@ -99,7 +99,7 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
   async subscription(operation: string, payload: unknown, session: string): Promise<unknown> {
     const connection = this.connection;
     if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
-    if (!['plans','history','entitlement','quote','evidence'].includes(operation)) throw new Error('Invalid subscription operation');
+    if (!['plans','history','entitlement','complete-setup','quote','evidence'].includes(operation)) throw new Error('Invalid subscription operation');
     const branchId = payload && typeof payload === 'object' && 'branchId' in payload && typeof payload.branchId === 'string'
       ? payload.branchId : '';
     const response = await fetch(`http://127.0.0.1:${connection.port}/internal/subscription/${operation}`, {
@@ -107,7 +107,10 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
         ...(branchId ? { 'X-Branch-ID': branchId } : {}) },
       body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(35000),
     });
-    if (!response.ok) throw new Error(`Subscription request failed (${response.status})`);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+      throw new Error(typeof body?.detail === 'string' ? body.detail : 'Subscription verification failed. Try again.');
+    }
     return response.json();
   }
 

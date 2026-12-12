@@ -3,6 +3,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { randomBytes } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
 import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-registry';
@@ -487,6 +488,24 @@ async function findAvailableLocalApiPort(): Promise<number> {
   throw new Error('No local port is available for the Yenkasa backend.');
 }
 
+async function licensingStorageKey(): Promise<string> {
+  if (!safeStorage.isEncryptionAvailable() ||
+      (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) return '';
+  const path = join(suiteDataPath, 'beverage-licensing-key');
+  try {
+    return safeStorage.decryptString(await readFile(path));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return '';
+  }
+  const key = randomBytes(32).toString('base64');
+  try {
+    await writeFile(path, safeStorage.encryptString(key), { mode: 0o600, flag: 'wx' });
+    return key;
+  } catch {
+    return '';
+  }
+}
+
 async function startLocalApi(reusePort = false, authorityCredential?: string): Promise<void> {
   // Never open an independent industry's workspace with the legacy business API.
   // Paired runtime activation remains disabled until its shared setup contract is ready.
@@ -524,6 +543,7 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
       ];
 
   if (isPackaged && !existsSync(python)) throw new Error('The packaged local backend is missing.');
+  const licenseKey = authorityCredential ? await licensingStorageKey() : '';
   localApi = spawn(python, args, {
     cwd: servicePath,
     env: {
@@ -543,9 +563,10 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
       YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
       ...cloudEnvironment(),
       ...telemetryEnvironment(),
-      YENKASA_BEVERAGE_LICENSE_BINDING: workspaces.active()?.industryId === independentIndustry
+      YENKASA_BEVERAGE_LICENSE_BINDING: !isPackaged && workspaces.active()?.industryId === independentIndustry
         ? (process.env.YENKASA_BEVERAGE_LICENSE_BINDING ?? '') : '',
       YENKASA_IDENTITY_AUTHORITY_TOKEN: authorityCredential ?? '',
+      YENKASA_BEVERAGE_STORAGE_KEY: licenseKey,
       YENKASA_APP_VERSION: app.getVersion(),
       YENKASA_DATA_DIR: join(workspaces.active() ? workspaces.path(workspaces.active()!) : join(suiteDataPath, 'launcher'), 'data'),
     },
