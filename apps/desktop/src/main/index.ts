@@ -63,10 +63,10 @@ function cloudConfigPath(): string {
   return join(workspace ? workspaces.path(workspace) : join(suiteDataPath, 'launcher'), 'cloud-database-config.json');
 }
 
-function readStoredCloudConfig(): StoredCloudConfig | null {
+function readStoredCloudConfig(path = cloudConfigPath()): StoredCloudConfig | null {
   try {
-    const raw = JSON.parse(readFileSync(cloudConfigPath(), 'utf8')) as LegacyStoredCloudConfig;
-    if (raw.databaseHost && raw.databaseUser && raw.databaseName && raw.encryptedPassword) {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as LegacyStoredCloudConfig;
+    if (raw.databaseHost && raw.databaseUser && raw.databaseName) {
       return {
         projectUrl: raw.projectUrl ?? '',
         projectRef: raw.projectRef ?? '',
@@ -74,10 +74,10 @@ function readStoredCloudConfig(): StoredCloudConfig | null {
         databasePort: Number(raw.databasePort ?? 5432),
         databaseName: raw.databaseName,
         databaseUser: raw.databaseUser,
-        encryptedPassword: raw.encryptedPassword,
+        encryptedPassword: raw.encryptedPassword ?? '',
       };
     }
-    if (!raw.databaseUrl || !raw.encryptedPassword) return null;
+    if (!raw.databaseUrl) return null;
     const parsed = new URL(raw.databaseUrl.replace('postgresql+psycopg://', 'postgresql://'));
     return {
       projectUrl: raw.projectUrl ?? '',
@@ -118,14 +118,27 @@ async function cloudApiRequest(path: string, payload: CloudConfigInput, testOnly
   return body;
 }
 
-async function testCloudConfig(input: CloudConfigInput) {
-  const current = await readStoredCloudConfig();
+async function testCloudConfig(input: CloudConfigInput, id?: string) {
+  const current = readStoredCloudConfig(selectedCloudPath(id));
   const password = input.databasePassword?.trim() || await decryptCloudPassword(current);
+  if (id) {
+    const service = app.isPackaged ? join(process.resourcesPath, 'local-api') : join(__dirname, '../../../..', 'services/local-api');
+    const executable = app.isPackaged ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api') : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+    const result = JSON.parse(execFileSync(executable, app.isPackaged ? ['--discover-cloud'] : [join(service, 'entrypoint.py'), '--discover-cloud'], { encoding: 'utf8', timeout: 15000, input: JSON.stringify({ ...input, databasePassword: password }) }));
+    if (!result.available || !result.compatible) throw new Error('Connection or workspace verification failed: ' + String(result.reason ?? 'unknown').replaceAll('_', ' '));
+    return result;
+  }
   return cloudApiRequest('/api/cloud/test', { ...input, databasePassword: password }, true);
 }
 
-ipcMain.handle('cloud:get-config', async () => {
-  const config = await readStoredCloudConfig();
+function selectedCloudPath(id?: string): string {
+  if (!id) return cloudConfigPath();
+  const path = discoveredCloudPaths.get(id);
+  if (!path) throw new Error('Refresh and select a saved cloud connection.');
+  return path;
+}
+ipcMain.handle('cloud:get-config', async (_event, id?: string) => {
+  const config = readStoredCloudConfig(selectedCloudPath(id));
   return {
     projectUrl: config?.projectUrl ?? '',
     projectRef: config?.projectRef ?? '',
@@ -137,17 +150,18 @@ ipcMain.handle('cloud:get-config', async () => {
   };
 });
 
-ipcMain.handle('cloud:test-config', async (_event, input: CloudConfigInput) => {
-  const result = await testCloudConfig(input);
+ipcMain.handle('cloud:test-config', async (_event, input: CloudConfigInput, id?: string) => {
+  const result = await testCloudConfig(input, id);
   return { ...result, ok: true };
 });
 
-ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput) => {
+ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput, id?: string) => {
   if (savingCloudConfig || switchingWorkspace || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
   savingCloudConfig = true;
   try {
-    const current = await readStoredCloudConfig();
-    await testCloudConfig(input);
+    const current = readStoredCloudConfig(selectedCloudPath(id));
+    if (id && current && (input.databaseName.trim() !== current.databaseName || input.databaseHost.trim() !== current.databaseHost || input.databaseUser.trim() !== current.databaseUser || Number(input.databasePort) !== current.databasePort)) throw new Error('Repair must retain the saved database identity.');
+    await testCloudConfig(input, id);
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('The operating-system credential store is unavailable on this device.');
     }
@@ -162,14 +176,14 @@ ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput) => {
       databaseUser: input.databaseUser.trim(),
       encryptedPassword: safeStorage.encryptString(password).toString('base64'),
     };
-    const configPath = cloudConfigPath();
+    const configPath = selectedCloudPath(id);
     await mkdir(join(configPath, '..'), { recursive: true });
     const temporaryPath = `${configPath}.tmp`;
     await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 });
     await chmod(temporaryPath, 0o600);
     await rename(temporaryPath, configPath);
-    await chmod(cloudConfigPath(), 0o600);
-    await restartLocalApi();
+    await chmod(configPath, 0o600);
+    if (!id || configPath === cloudConfigPath()) await restartLocalApi();
     return { ok: true, passwordConfigured: true };
   } finally { savingCloudConfig = false; }
 });
@@ -278,6 +292,7 @@ ipcMain.handle('workspace:current', () => {
   return active ? { ...active, databaseConfigured: existsSync(activeIndustryPath()) } : null;
 });
 ipcMain.handle('workspace:list', () => workspaces.list());
+const discoveredCloudPaths = new Map<string, string>();
 const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string }>();
 ipcMain.handle('database:discover', async () => {
   type Metadata = {
@@ -290,6 +305,7 @@ ipcMain.handle('database:discover', async () => {
   const executable = app.isPackaged
     ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api')
     : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  discoveredCloudPaths.clear();
   const workspaceRecords = workspaces.list();
   const locations = new Set<string>([...workspaceRecords.map(workspace => workspaces.path(workspace)), join(suiteDataPath, '.')]);
   for (const parentName of ['workspaces', 'organizations']) {
@@ -321,14 +337,14 @@ ipcMain.handle('database:discover', async () => {
     if (!existsSync(configPath)) continue;
     try {
       const stored = JSON.parse(readFileSync(configPath, 'utf8')) as LegacyStoredCloudConfig;
-      if (!stored.encryptedPassword) continue;
+
       let cloudConfig: StoredCloudConfig;
       if (stored.databaseHost && stored.databaseName && stored.databaseUser) {
         cloudConfig = {
           projectUrl: stored.projectUrl ?? '', projectRef: stored.projectRef ?? '',
           databaseHost: stored.databaseHost, databasePort: Number(stored.databasePort ?? 5432),
           databaseName: stored.databaseName, databaseUser: stored.databaseUser,
-          encryptedPassword: stored.encryptedPassword,
+          encryptedPassword: stored.encryptedPassword ?? '',
         };
       } else if (stored.databaseUrl) {
         const parsed = new URL(stored.databaseUrl.replace('postgresql+psycopg://', 'postgresql://'));
@@ -336,7 +352,7 @@ ipcMain.handle('database:discover', async () => {
           projectUrl: stored.projectUrl ?? '', projectRef: stored.projectRef ?? '',
           databaseHost: parsed.hostname, databasePort: Number(parsed.port || 6543),
           databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, '')),
-          databaseUser: decodeURIComponent(parsed.username), encryptedPassword: stored.encryptedPassword,
+          databaseUser: decodeURIComponent(parsed.username), encryptedPassword: stored.encryptedPassword ?? '',
         };
       } else continue;
       const password = await decryptCloudPassword(cloudConfig);
@@ -393,12 +409,14 @@ ipcMain.handle('database:discover', async () => {
   }
   for (const cloud of cloudRows) {
     if (usedCloud.has(cloud.key)) continue;
+    const repairId = `cloud:${cloud.location}`;
+    discoveredCloudPaths.set(repairId, join(cloud.location, 'cloud-database-config.json'));
     const matchingLocal = localRows.find(local => local.metadata.workspaceId && cloud.metadata.workspaceId
       && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
     const identityMismatch = Boolean(matchingLocal) || Boolean(cloud.metadata.available && cloud.metadata.compatible && localRows.some(local => local.location === cloud.location && local.metadata.compatible
       && (local.metadata.workspaceId !== cloud.metadata.workspaceId || local.metadata.industryId !== cloud.metadata.industryId)));
     results.push({
-      id: cloud.key, organizationName: cloud.metadata.organizationName ?? null,
+      id: repairId, organizationName: cloud.metadata.organizationName ?? null,
       organizationId: cloud.metadata.organizationId ?? null, workspaceId: cloud.metadata.workspaceId ?? null,
       industryId: cloud.metadata.industryId ?? cloud.workspace?.industryId ?? cloud.configuredIndustry,
       databaseName: cloud.metadata.databaseName ?? null, createdAt: cloud.metadata.createdAt ?? null,
