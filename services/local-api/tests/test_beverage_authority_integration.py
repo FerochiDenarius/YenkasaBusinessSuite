@@ -205,7 +205,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     assert 'payments' in cashier['permissions'] and 'password' not in cashier
     assert cashier in call('setup', 'list-staff', {}, owner=setup)
     call('setup', 'create-staff', cashier_details, owner=setup, expected=409)
-    staff = {'username': 'worker', 'password': password, 'branchId': branch['id']}
+    staff = {'username': 'worker', 'password': password}
     call('setup', 'device', {'branchId': branch['id']}, owner=setup, expected=422)
     call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup, expected=422)
     call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
@@ -227,7 +227,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         activated_staff = call('auth', 'activate-device', {'token': pending_staff['token'],
             'enrollmentToken': 'synthetic-branch-enrollment-token'})
     assert activated_staff['dashboardAllowed'] is True and activated_staff['branchId'] == branch['id']
-    call('auth', 'login', {**staff, 'branchId': other['id']}, expected=401)
+    call('auth', 'login', {**staff, 'branchId': other['id']}, expected=422)
     call('auth', 'introspect', {'token': ''}, expected=422)
     assert call('auth', 'introspect', {'token': setup}) is None
 
@@ -298,7 +298,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     assert activation_status['deviceInformation']['architecture']
 
     call('auth', 'owner-login', owner_credentials, expected=403)
-    cashier_credentials = {key: cashier_details[key] for key in ('username', 'password', 'branchId')}
+    cashier_credentials = {key: cashier_details[key] for key in ('username', 'password')}
     cashier_session = call('auth', 'login', cashier_credentials)
     assert cashier_session['activationRequired'] is True
     with monkeypatch.context() as context:

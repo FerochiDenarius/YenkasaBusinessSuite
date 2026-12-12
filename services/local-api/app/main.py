@@ -8802,11 +8802,11 @@ def login_industry_session(payload: IndustryLoginPayload, request: Request):
         username = payload.username.strip().lower()
         if not username:
             raise HTTPException(401, 'Incorrect credentials')
+        if payload.branchId.strip():
+            raise HTTPException(422, 'Branch identity is determined by the authenticated account')
         query = select(UserAccount).where(
             UserAccount.company_id == company.id, UserAccount.active == True,
             or_(UserAccount.username == username, UserAccount.email == username))
-        if payload.branchId.strip():
-            query = query.where(UserAccount.branch_id == payload.branchId.strip())
         users = session.scalars(query).all()
         if len(users) != 1 or not verify_password(payload.password, users[0].password_hash):
             raise HTTPException(401, 'Incorrect credentials')
