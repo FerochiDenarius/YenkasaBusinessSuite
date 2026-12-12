@@ -15,7 +15,8 @@
     "test:beverage-activation-ui": "npm run build --prefix ../BeverageManufacturing && node scripts/test_beverage_activation_ui.mjs",
     "test": "npm run test:desktop && python3 -m pytest tests/python",
     "lint": "npm --workspace apps/desktop run lint",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "demo:beverage": "node scripts/run_beverage_demo.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.1",
