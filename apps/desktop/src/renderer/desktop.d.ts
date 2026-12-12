@@ -40,7 +40,7 @@ declare global {
         } | null>;
       };
       cloud: {
-        getConfig: () => Promise<{
+        getConfig: (id?: string) => Promise<{
           projectUrl: string;
           projectRef: string;
           databaseHost: string;
@@ -57,7 +57,7 @@ declare global {
           databaseName: string;
           databaseUser: string;
           databasePassword?: string;
-        }) => Promise<{ ok: boolean }>;
+        }, id?: string) => Promise<{ ok: boolean }>;
         saveConfig: (payload: {
           projectUrl: string;
           projectRef: string;
@@ -66,7 +66,7 @@ declare global {
           databaseName: string;
           databaseUser: string;
           databasePassword?: string;
-        }) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
+        }, id?: string) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
       };
       industry: {
         available: () => Promise<IndustryDiscoveryResult>;
