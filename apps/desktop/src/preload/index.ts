@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     } | null>,
   },
   cloud: {
-    getConfig: () => ipcRenderer.invoke('cloud:get-config'),
+    getConfig: (id?: string) => ipcRenderer.invoke('cloud:get-config', id),
     testConfig: (payload: {
       projectUrl: string;
       projectRef: string;
@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
       databaseName: string;
       databaseUser: string;
       databasePassword?: string;
-    }) => ipcRenderer.invoke('cloud:test-config', payload),
+    }, id?: string) => ipcRenderer.invoke('cloud:test-config', payload, id),
     saveConfig: (payload: {
       projectUrl: string;
       projectRef: string;
@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
       databaseName: string;
       databaseUser: string;
       databasePassword?: string;
-    }) => ipcRenderer.invoke('cloud:save-config', payload),
+    }, id?: string) => ipcRenderer.invoke('cloud:save-config', payload, id),
   },
   workspace: {
     current: () => ipcRenderer.invoke('workspace:current'),
