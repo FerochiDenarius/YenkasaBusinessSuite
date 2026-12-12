@@ -85,3 +85,15 @@ def test_desktop_startup_does_not_recreate_a_missing_selected_database(tmp_path)
                           env={**os.environ, 'YENKASA_DATA_DIR': str(tmp_path), 'YENKASA_LOCAL_DATABASE_NAME': 'missing.db'})
     assert proc.returncode != 0
     assert not (tmp_path / 'missing.db').exists()
+
+
+def test_desktop_startup_does_not_populate_an_unrelated_selected_file(tmp_path):
+    script = Path(__file__).resolve().parents[1] / 'entrypoint.py'
+    database = tmp_path / 'unrelated.db'
+    with sqlite3.connect(database) as connection:
+        connection.execute('CREATE TABLE external_records(id int)')
+    original = database.read_bytes()
+    proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=15,
+                          env={**os.environ, 'YENKASA_DATA_DIR': str(tmp_path), 'YENKASA_LOCAL_DATABASE_NAME': database.name})
+    assert proc.returncode != 0
+    assert database.read_bytes() == original

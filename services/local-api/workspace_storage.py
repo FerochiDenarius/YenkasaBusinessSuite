@@ -33,6 +33,19 @@ def open_database(path, mode='ro'):
     return sqlite3.connect(path.as_uri() + '?mode=' + mode, uri=True, timeout=4)
 
 
+def validate_desktop_database(database, expected_industry):
+    """Refuse an empty, unrelated, or damaged file before startup can change it."""
+    with closing(open_database(database)) as source:
+        columns = {row[1] for row in source.execute('PRAGMA table_info(companies)')}
+        if not {'id', 'registered_name'}.issubset(columns):
+            raise ValueError('The saved database does not contain a Suite organization schema.')
+        if expected_industry and 'industry_profile' in columns:
+            industries = {row[0] for row in source.execute(
+                'SELECT DISTINCT industry_profile FROM companies WHERE industry_profile IS NOT NULL')}
+            if industries - {expected_industry}:
+                raise ValueError('The saved database belongs to a different industry.')
+
+
 def record_counts(connection):
     return {
         table: connection.execute('SELECT count(*) FROM "' + table.replace('"', '""') + '"').fetchone()[0]
@@ -113,7 +126,8 @@ def migrate_local_database(directory, old_name, new_name, username, password):
         registered = lock.execute('SELECT EXISTS(SELECT 1 FROM companies)').fetchone()[0]
         if owners or registered:
             name = username.strip().lower()
-            matches = [record for record in owners if name and name in (record[0].lower(), record[1].lower())]
+            matches = [record for record in owners
+                       if name and name in (str(record[0] or '').lower(), str(record[1] or '').lower())]
             if len(matches) != 1 or not verify_password(password, matches[0][2]):
                 raise ValueError('Sign in with the existing workspace owner credentials to rename the database.')
         counts = backup_database(database, backup, record_counts(lock))

@@ -18,7 +18,7 @@ from app.beverage_entitlement import EnrolledDevice, read_beverage_entitlement
 from app.licensing_store import open_licensing_store
 from app.passwords import verify_password
 from app.school_cloud_schema import ensure_school_cloud_schema
-from workspace_storage import backup_database, database_file
+from workspace_storage import backup_database, database_file, validate_desktop_database
 from sqlalchemy.exc import IntegrityError
 from app.subscription_billing import school_billing_router, beverage_billing_router
 from fastapi import FastAPI, HTTPException, Request
@@ -265,6 +265,8 @@ if settings.local_database_url.startswith('sqlite:///./'):
     Path('data').mkdir(exist_ok=True)
 engine_options = {'connect_args': {'check_same_thread': False} if settings.local_database_url.startswith('sqlite') else {}}
 if selected_local_database and os.getenv('YENKASA_LOCAL_DATABASE_NAME'):
+    if os.getenv('YENKASA_INITIALIZING_LOCAL_DB') != '1':
+        validate_desktop_database(selected_local_database, os.getenv('YENKASA_WORKSPACE_INDUSTRY'))
     # The desktop must explicitly create or adopt a database before launching.
     # mode=rw also protects the gap between validation and opening the file.
     engine_options['creator'] = lambda: sqlite3.connect(

@@ -21,7 +21,7 @@ def upgrade():
     op.create_index('ix_product_catalog_items_inventory_class', 'product_catalog_items', ['inventory_class'])
     for name, column_type, default in [
         ('unit', sa.String(40), 'Piece'), ('previous_balance', sa.Numeric(14, 3), '0'), ('new_balance', sa.Numeric(14, 3), '0'),
-        ('source_reference', sa.String(120), ''), ('idempotency_key', sa.String(160), ''), ('sync_status', sa.String(30), 'PENDING'),
+        ('source_reference', sa.String(120), ''), ('idempotency_key', sa.String(160), ''),
     ]:
         op.add_column('stock_movements', sa.Column(name, column_type, nullable=False, server_default=sa.text(repr(default))))
     op.create_index('uq_stock_movement_idempotency', 'stock_movements', ['idempotency_key'], unique=True, postgresql_where=sa.text("idempotency_key <> ''"))
@@ -41,7 +41,8 @@ def downgrade():
     op.drop_index('ix_inventory_config_company_branch', table_name='inventory_configurations')
     op.drop_table('inventory_configurations')
     op.drop_index('uq_stock_movement_idempotency', table_name='stock_movements')
-    for name in ['unit', 'previous_balance', 'new_balance', 'source_reference', 'idempotency_key', 'sync_status']:
+    # Revision 0001 owns the stock movement sync_status column.
+    for name in ['unit', 'previous_balance', 'new_balance', 'source_reference', 'idempotency_key']:
         op.drop_column('stock_movements', name)
     op.drop_index('ix_product_catalog_items_inventory_class', table_name='product_catalog_items')
     for name in ['inventory_class', 'purchase_cost', 'reorder_level', 'reserved_stock', 'supplier', 'dimensions', 'block_type', 'unit_conversion_json', 'production_batch_ref', 'production_date', 'processing_stage', 'expected_completion_date', 'damaged_quantity', 'inventory_status']:
