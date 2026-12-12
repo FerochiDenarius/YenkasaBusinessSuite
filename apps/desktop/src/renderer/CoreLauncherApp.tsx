@@ -1,5 +1,6 @@
 import './suite-dark-welcome.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { AvailableDatabasesPage } from './AvailableDatabasesPage';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import { IndustryLauncherPage, type LauncherIndustry } from './IndustryLauncherPage';
 import {
@@ -29,6 +30,7 @@ export function CoreLauncherApp() {
   const [selectedIndustry, setSelectedIndustry] = useState<
     IndustryProfile | ''
   >('');
+  const [databasePicker, setDatabasePicker] = useState(false);
   const [databaseStage, setDatabaseStage] = useState(false);
   const [cloudConfigured, setCloudConfigured] = useState(false);
   const [organizationConfigured, setOrganizationConfigured] = useState(false);
@@ -78,7 +80,7 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  const selectIndustry = async (industry: LauncherIndustry) => {
+  const openIndustry = async (industry: LauncherIndustry) => {
     if (selectionInProgress.current) return;
     selectionInProgress.current = true;
     ++initialProbeGeneration.current;
@@ -140,6 +142,7 @@ export function CoreLauncherApp() {
   const returnToBusinessSuiteWelcome = () => {
     setIndustryLaunched(false);
     setDatabaseStage(false);
+    setDatabasePicker(false);
     setSelectedIndustry('');
     setError('');
   };
@@ -173,7 +176,11 @@ export function CoreLauncherApp() {
 
   return (
     <>
-      {databaseStage && selectedIndustry ? (
+      {databasePicker && selectedIndustry ? (
+        <main className="industry-database-stage">
+          <AvailableDatabasesPage industryFilter={selectedIndustry} onBack={returnToBusinessSuiteWelcome} onConfigureNew={() => { setDatabasePicker(false); void openIndustry(selectedIndustry); }} onSelected={async () => { setDatabasePicker(false); const [config, selection, status] = await Promise.all([window.desktopBridge!.cloud.getConfig(), industryApi.selection(), installationApi.status()]); setCloudConfigured(Boolean(config.passwordConfigured)); setOrganizationConfigured(selection.organizationConfigured); setInstallationStatus(status); setDatabaseStage(true); }} />
+        </main>
+      ) : databaseStage && selectedIndustry ? (
         <IndustryDatabaseConfigurationPage
           industry={selectedIndustry}
           cloudConfigured={cloudConfigured}
@@ -198,7 +205,7 @@ export function CoreLauncherApp() {
         <IndustryLauncherPage
           selectedIndustry={selectedIndustry}
           online={online}
-          onContinue={selectIndustry}
+          onContinue={async (industry) => { setSelectedIndustry(industry); setDatabasePicker(true); }}
           onHelp={() =>
             window.alert(
               'Select an industry package, install it, then configure this computer.',
