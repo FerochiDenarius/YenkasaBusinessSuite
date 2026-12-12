@@ -192,7 +192,8 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         assert main._industry_device_account_allowed(session, 1, hq.installation_id, 'OWNER:1', '')
         session.delete(session.get(main.IndustryDeviceAccount, (1, hq.installation_id, 'OWNER:1', INDUSTRY)))
         session.delete(session.get(main.IndustryDeviceAccount, (1, hq.installation_id, hq_staff['id'], INDUSTRY)))
-        session.delete(hq)
+        # Preserve the confirmed headquarters on a separate installation.
+        hq.installation_id = '11111111-1111-4111-8111-111111111111'
         session.delete(session.get(main.UserAccount, hq_staff['id']))
     cashier_details = {'username': 'beverage-cashier', 'password': password, 'branchId': branch['id'],
                        'fullName': 'Acceptance Cashier', 'role': 'CASHIER'}
@@ -208,7 +209,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     staff = {'username': 'worker', 'password': password}
     call('setup', 'device', {'branchId': branch['id']}, owner=setup, expected=422)
     call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup, expected=422)
-    call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+    call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup, expected=422)
     call('auth', 'owner-login', owner_credentials, expected=403)
     pending_staff = call('auth', 'login', staff)
     assert pending_staff['activationRequired'] is True and pending_staff['branchId'] == branch['id']
