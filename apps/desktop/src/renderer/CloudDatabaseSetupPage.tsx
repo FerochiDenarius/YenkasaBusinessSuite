@@ -40,7 +40,7 @@ export function CloudDatabaseSetupPage({ onSaved, onWorkspaceSelected, onBack }:
   return <CloudDatabaseConnectionForm onSaved={onSaved} onBack={() => setView('available')} />;
 }
 
-function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void; onBack: () => void }) {
+export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId }: { onSaved?: () => void; onBack: () => void; connectionId?: string }) {
   const [form, setForm] = useState<CloudForm>(initialForm);
   const [passwordConfigured, setPasswordConfigured] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -58,7 +58,7 @@ function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void
       return;
     }
     cloud
-      .getConfig()
+      .getConfig(connectionId)
       .then((config) => {
         setForm({
           projectUrl: config.projectUrl,
@@ -72,7 +72,7 @@ function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void
         setPasswordConfigured(config.passwordConfigured);
       })
       .catch(() => setError('Unable to load the saved cloud configuration.'));
-  }, []);
+  }, [connectionId]);
 
   const update = (key: keyof CloudForm, value: string) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -112,7 +112,7 @@ function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void
     setError('');
     setMessage('Testing the Supabase connection securely…');
     try {
-      await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) });
+      await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
       setTested(true);
       setStatus('Connection verified');
       setMessage('PostgreSQL is reachable. You can now save this configuration. Industry schema readiness is checked separately.');
@@ -137,7 +137,7 @@ function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void
     setSaving(true);
     setError('');
     try {
-      await window.desktopBridge.cloud.saveConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) });
+      await window.desktopBridge.cloud.saveConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
       setPasswordConfigured(true);
       setForm((current) => ({ ...current, databasePassword: '' }));
       setMessage('Cloud configuration saved securely on this computer.');
@@ -157,7 +157,7 @@ function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void
       <section className="setup-title">
         <div className="setup-title-icon"><Cloud size={31} /></div>
         <div>
-          <h2>Connect to Supabase</h2>
+          <h2>{connectionId ? 'Edit Saved Connection' : 'Connect to Supabase'}</h2>
           <p>Connect this organization to its own PostgreSQL database. Your local SQLite workspace remains available offline.</p>
         </div>
       </section>
