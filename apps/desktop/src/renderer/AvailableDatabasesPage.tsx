@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Blocks, Building2, Check, Cloud, Database, Factory, GraduationCap, RefreshCw } from 'lucide-react';
+import { CloudDatabaseConnectionForm } from './CloudDatabaseSetupPage';
 import type { IndustryProfile } from './api';
 import type { DiscoveredWorkspace } from './database-discovery-types';
 
@@ -7,7 +8,7 @@ const industryNames: Record<IndustryProfile, string> = {
   SCHOOL_MANAGEMENT: 'School Management',
   BUILDERS_STOCK_MANAGEMENT: 'Builders Stock',
   BLOCK_FACTORY_MANUFACTURING: 'Block Factory',
-  BEVERAGE_WATER_MANUFACTURING: 'Beverage and Water Manufacturing',
+  BEVERAGE_WATER_MANUFACTURING: 'Drinks & Water',
 };
 const industryIcons: Record<IndustryProfile, typeof GraduationCap> = {
   SCHOOL_MANAGEMENT: GraduationCap,
@@ -42,6 +43,7 @@ export function AvailableDatabasesPage({
   onBack?: () => void;
   industryFilter?: IndustryProfile;
 }) {
+  const [repair, setRepair] = useState<string | null>(null);
   const [rows, setRows] = useState<DiscoveredWorkspace[]>([]);
   const [selected, setSelected] = useState('');
   const [loading, setLoading] = useState(true);
@@ -82,6 +84,8 @@ export function AvailableDatabasesPage({
     }
   };
 
+  const repairable = (row: DiscoveredWorkspace) => row.id.startsWith('cloud:') && row.status !== 'identity_mismatch';
+  if (repair) return <CloudDatabaseConnectionForm connectionId={repair} onBack={() => setRepair(null)} onSaved={() => { setRepair(null); void refresh(); }} />;
   return <section className="available-databases-page" aria-labelledby="available-databases-title">
     {onBack && <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back</button>}
     <header className="available-databases-heading">
@@ -99,9 +103,9 @@ export function AvailableDatabasesPage({
           {!loading && rows.map((row) => {
             const industry = row.industryId ? industryNames[row.industryId] : 'Unknown industry';
             const Icon = row.industryId ? industryIcons[row.industryId] : Database;
-            return <tr key={row.id} className={`${selected === row.id ? 'selected' : ''} ${row.selectable ? 'selectable' : ''}`} onClick={() => row.selectable && setSelected(row.id)}>
-              <td><div className="available-db-org"><input aria-label={`Select ${row.organizationName ?? row.databaseName ?? 'organization'}`} type="radio" checked={selected === row.id} disabled={!row.selectable} onChange={() => setSelected(row.id)} /><span className={`available-db-industry-icon ${row.industryId?.toLowerCase() ?? ''}`}><Icon size={25} /></span><span><strong>{row.organizationName ?? (row.status === 'cloud_unavailable' ? 'Saved cloud workspace' : 'Organization name unavailable')}</strong><small>{row.organizationId ?? 'Organization ID unavailable'}</small></span></div></td>
-              <td>{row.databaseName ?? '—'}</td>
+            return <tr key={row.id} className={`${selected === row.id ? 'selected' : ''} ${row.selectable ? 'selectable' : ''}`} onClick={() => (row.selectable || repairable(row)) && setSelected(row.id)}>
+              <td><div className="available-db-org"><input aria-label={`Select ${row.organizationName ?? row.databaseName ?? 'organization'}`} type="radio" checked={selected === row.id} disabled={!row.selectable && !repairable(row)} onChange={() => setSelected(row.id)} /><span className={`available-db-industry-icon ${row.industryId?.toLowerCase() ?? ''}`}><Icon size={25} /></span><span><strong>{row.organizationName ?? (row.status === 'cloud_unavailable' ? 'Saved cloud workspace' : 'Organization name unavailable')}</strong><small>{row.organizationId ?? 'Organization ID unavailable'}</small></span></div></td>
+              <td style={{ overflowWrap: 'anywhere', maxWidth: 210 }}>{row.databaseName ?? '—'}</td>
               <td><span className={`available-db-industry-pill ${row.industryId?.toLowerCase() ?? ''}`}>{industry}</span></td>
               <td>{createdLabel(row.createdAt)}</td>
               <td><span className={`available-db-status ${row.status}`}>
@@ -114,7 +118,7 @@ export function AvailableDatabasesPage({
     </div>
     <footer className="available-db-actions">
       <button className="available-db-button outline" type="button" disabled={loading} onClick={() => void refresh()}><RefreshCw size={19} />Refresh</button>
-      <div><button className="available-db-button outline" type="button" onClick={onConfigureNew}>Configure New Database</button><button className="available-db-button primary" type="button" disabled={!rows.some((row) => row.id === selected && row.selectable) || using || loading} onClick={() => void useSelected()}>{using ? 'Opening…' : 'Use Selected Database'}<span>→</span></button></div>
+      <div>{rows.some(row => row.id === selected && repairable(row)) && <button className="available-db-button outline" type="button" onClick={() => setRepair(selected)}>Edit Connection</button>}<button className="available-db-button outline" type="button" onClick={onConfigureNew}>Configure New Database</button><button className="available-db-button primary" type="button" disabled={!rows.some((row) => row.id === selected && row.selectable) || using || loading} onClick={() => void useSelected()}>{using ? 'Opening…' : 'Use Selected Database'}<span>→</span></button></div>
     </footer>
   </section>;
 }
