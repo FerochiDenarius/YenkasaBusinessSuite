@@ -382,12 +382,12 @@ ipcMain.handle('database:discover', async () => {
   const usedCloud = new Set<string>();
   for (const local of localRows) {
     const matching = cloudRows.find(cloud => !usedCloud.has(cloud.key) && local.metadata.compatible && cloud.metadata.compatible
-      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+      && Boolean(local.metadata.organizationId && local.metadata.workspaceId && local.metadata.industryId) && local.metadata.organizationId === cloud.metadata.organizationId && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
     if (matching) usedCloud.add(matching.key);
     const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
     const mismatch = duplicateIdentity || Boolean(associatedCloud && (local.metadata.workspaceId !== associatedCloud.metadata.workspaceId || local.metadata.industryId !== associatedCloud.metadata.industryId));
-    const canSelect = Boolean(local.metadata.compatible && !mismatch && local.metadata.industryId && local.metadata.workspaceId);
+    const canSelect = Boolean(local.metadata.compatible && !mismatch && local.metadata.organizationId && local.metadata.industryId && local.metadata.workspaceId);
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
       directory: local.location,
       industryId: local.metadata.industryId!,
@@ -414,9 +414,9 @@ ipcMain.handle('database:discover', async () => {
     const repairId = `cloud:${cloud.location}`;
     discoveredCloudPaths.set(repairId, join(cloud.location, 'cloud-database-config.json'));
     const matchingLocal = localRows.find(local => local.metadata.workspaceId && cloud.metadata.workspaceId
-      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+      && Boolean(local.metadata.organizationId && local.metadata.workspaceId && local.metadata.industryId) && local.metadata.organizationId === cloud.metadata.organizationId && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
     const identityMismatch = Boolean(matchingLocal) || Boolean(cloud.metadata.available && cloud.metadata.compatible && localRows.some(local => local.location === cloud.location && local.metadata.compatible
-      && (local.metadata.workspaceId !== cloud.metadata.workspaceId || local.metadata.industryId !== cloud.metadata.industryId)));
+      && (!local.metadata.organizationId || !local.metadata.workspaceId || !local.metadata.industryId || local.metadata.organizationId !== cloud.metadata.organizationId || local.metadata.workspaceId !== cloud.metadata.workspaceId || local.metadata.industryId !== cloud.metadata.industryId)));
     results.push({
       id: repairId, organizationName: cloud.metadata.organizationName ?? null,
       organizationId: cloud.metadata.organizationId ?? null, workspaceId: cloud.metadata.workspaceId ?? null,
