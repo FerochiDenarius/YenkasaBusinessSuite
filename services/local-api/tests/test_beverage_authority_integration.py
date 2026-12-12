@@ -208,6 +208,16 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         assert finish(hq_activation['token']).status_code == 403
         assert finish(hq_owner_session['token']).status_code == 200
         assert finish(hq_owner_session['token']).status_code == 200
+        # Continue checks device status with the operational owner token.
+        owner_status = call('auth', 'activation-status', {'token': hq_owner_session['token']})
+        assert owner_status['dashboardAllowed'] is True
+        assert owner_status['deviceScope'] == 'HEADQUARTERS' and owner_status['role'] == 'OWNER'
+        assert {item['id'] for item in owner_status['authorizedBranches']} == {branch['id'], other['id']}
+        assert call('auth', 'operation-session', {
+            'token': hq_owner_session['token'], 'branchId': branch['id'],
+        })['branch_ids'] == [branch['id']]
+        call('auth', 'operation-session', {'token': hq_owner_session['token'], 'branchId': 'unknown'}, expected=403)
+        call('auth', 'activate-device', {'token': hq_owner_session['token']}, expected=401)
     with Session(main.engine) as session:
         assert len(session.scalars(select(main.AuditLog).where(main.AuditLog.action == 'beverage_setup_completed')).all()) == 1
     with Session(main.engine) as session, session.begin():

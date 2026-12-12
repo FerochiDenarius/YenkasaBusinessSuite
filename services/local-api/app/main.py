@@ -8935,9 +8935,27 @@ def logout_industry_session(payload: IndustryIntrospectionPayload, request: Requ
 @app.post('/internal/industry/identity/activation-status')
 def beverage_device_activation_status(payload: IndustryIntrospectionPayload, request: Request):
     workspace = _require_industry_authority(request)
-    activation_payload = IndustryDeviceActivationPayload(token=payload.token)
-    installation, company_id, account_id, role, _, _, branch_id, _, company_name, branch_name, scope = _activation_user(activation_payload, workspace)
+    # Review Setup asks for status with an operational owner session. Resolve
+    # it through the same authority used by billing and workspace operations.
     with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+    binding = industry_sessions.resolve(payload.token, workspace, identity.installation_id) if identity else None
+    owner = None
+    if binding and binding.account_id.startswith('OWNER:'):
+        owner = introspect_industry_session(payload, request)
+        if owner is None:
+            raise HTTPException(403, 'Owner device authorization required')
+        scope, branch_id, branch_name, role = 'HEADQUARTERS', '', 'Headquarters', 'OWNER'
+        installation, company_id, account_id = owner['installation_id'], int(owner['company_id']), owner['account_id']
+    else:
+        activation_payload = IndustryDeviceActivationPayload(token=payload.token)
+        installation, company_id, account_id, role, _, _, branch_id, _, company_name, branch_name, scope = _activation_user(activation_payload, workspace)
+    with Session(engine) as session:
+        if owner:
+            company = session.get(Company, company_id)
+            if company is None:
+                raise HTTPException(403, 'Organisation and installation setup required')
+            company_name = company.trading_name or company.registered_name
         device = session.scalar(select(DeviceActivation).where(
             DeviceActivation.company_id == company_id, DeviceActivation.installation_id == installation))
         account_allowed = _industry_device_account_allowed(session, company_id, installation, account_id, branch_id)
@@ -8946,7 +8964,8 @@ def beverage_device_activation_status(payload: IndustryIntrospectionPayload, req
             authorized_branches = [{'id': item.id, 'name': item.name, 'location': item.location,
                                     'code': item.code, 'status': item.status}
                 for item in session.scalars(select(Branch).where(
-                    Branch.company_id == company_id, Branch.status == 'Active').order_by(Branch.name)).all()]
+                    Branch.company_id == company_id, Branch.status == 'Active').order_by(Branch.name)).all()
+                if owner is None or item.id in owner['branch_ids']]
         else:
             authorized_branches = [{'id': branch_id, 'name': branch_name, 'location': '', 'code': '', 'status': 'Active'}]
         return {'installationId': installation, 'deviceInformation': info.local_record(),
@@ -8956,7 +8975,8 @@ def beverage_device_activation_status(payload: IndustryIntrospectionPayload, req
                 'accountAuthorized': account_allowed,
                 'authorizedBranches': authorized_branches,
                 'dashboardAllowed': bool(device and device.active and device.registration_status == 'REGISTERED' and account_allowed
-                                         and device.device_scope == scope and device.branch_id == branch_id)}
+                                         and device.device_scope == scope and device.branch_id == branch_id
+                                         and (owner is None or device.validity == 'Permanent'))}
 
 
 @app.post('/internal/industry/identity/activate-device')
