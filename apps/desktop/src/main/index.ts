@@ -398,7 +398,7 @@ ipcMain.handle('database:discover', async () => {
       organizationId: local.metadata.organizationId ?? matching?.metadata.organizationId ?? null,
       workspaceId: local.metadata.workspaceId ?? matching?.metadata.workspaceId ?? null,
       industryId: local.metadata.industryId ?? matching?.metadata.industryId ?? local.workspace?.industryId ?? null,
-      databaseName: matching?.metadata.databaseName ?? local.location.split(/[\\/]/).filter(Boolean).at(-1) ?? 'Local workspace',
+      databaseName: matching?.metadata.databaseName ?? local.metadata.databaseName ?? 'yenkasa-local.db',
       createdAt: local.metadata.createdAt ?? matching?.metadata.createdAt ?? null,
       localAvailable: true, cloudAvailable: Boolean(matching?.metadata.available && matching.metadata.compatible),
       compatibility: local.metadata.compatible ? 'compatible' : 'incompatible',
