@@ -35,10 +35,12 @@ export function AvailableDatabasesPage({
   onConfigureNew,
   onSelected,
   onBack,
+  industryFilter,
 }: {
   onConfigureNew: () => void;
   onSelected: (industryId: IndustryProfile) => void | Promise<void>;
   onBack?: () => void;
+  industryFilter?: IndustryProfile;
 }) {
   const [rows, setRows] = useState<DiscoveredWorkspace[]>([]);
   const [selected, setSelected] = useState('');
@@ -52,14 +54,15 @@ export function AvailableDatabasesPage({
     try {
       const found = await window.desktopBridge?.workspace.discoverDatabases();
       if (!found) throw new Error('Database discovery is available in the desktop application.');
-      setRows(found);
-      setSelected((current) => found.some((row) => row.id === current && row.selectable) ? current : found.find((row) => row.selectable)?.id ?? '');
+      const visible = industryFilter ? found.filter(row => row.industryId === industryFilter) : found;
+      setRows(visible);
+      setSelected((current) => visible.some((row) => row.id === current && row.selectable) ? current : visible.find((row) => row.selectable)?.id ?? '');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to discover saved workspaces.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [industryFilter]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -70,6 +73,7 @@ export function AvailableDatabasesPage({
     setError('');
     try {
       const opened = await window.desktopBridge?.workspace.useDiscovered(row.id);
+      if (opened === undefined) throw new Error('Workspace service is unavailable.');
       if (opened === false) await onSelected(row.industryIdForSelection);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to open the selected workspace.');
@@ -79,7 +83,7 @@ export function AvailableDatabasesPage({
   };
 
   return <section className="available-databases-page" aria-labelledby="available-databases-title">
-    {onBack && <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back to Database Configuration</button>}
+    {onBack && <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back</button>}
     <header className="available-databases-heading">
       <span><Database size={32} /></span>
       <div><h1 id="available-databases-title">Available Databases</h1><p>Select an existing organization to use as your workspace.</p></div>
