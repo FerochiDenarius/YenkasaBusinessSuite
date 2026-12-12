@@ -1,5 +1,5 @@
 """Read the Control Center entitlement for the currently enrolled Beverage device."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import os
 from urllib.parse import urlsplit
@@ -19,6 +19,8 @@ class EnrolledDevice:
     workspace_id: str
     installation_id: str
     branch_id: str
+    licensing_store: object = field(default=None, repr=False, compare=False)
+    installation_key: str = field(default='', repr=False, compare=False)
 
 
 class LicensingBinding(BaseModel):
@@ -35,7 +37,10 @@ class LicensingBinding(BaseModel):
 
 def configured_binding(device: EnrolledDevice):
     try:
-        binding = LicensingBinding.model_validate_json(os.getenv('YENKASA_BEVERAGE_LICENSE_BINDING', ''))
+        raw = os.getenv('YENKASA_BEVERAGE_LICENSE_BINDING', '')
+        if not raw and device.licensing_store is not None:
+            raw = device.licensing_store.get('beverage_license_binding') or ''
+        binding = LicensingBinding.model_validate_json(raw)
         if (binding.workspaceId, binding.installationId, binding.localBranchId) != (
             device.workspace_id, device.installation_id, device.branch_id,
         ):
@@ -50,7 +55,33 @@ def configured_binding(device: EnrolledDevice):
 
 
 async def read_beverage_entitlement(device: EnrolledDevice, *, transport=None):
-    binding, endpoint = configured_binding(device)
+    try:
+        binding, endpoint = configured_binding(device)
+    except HTTPException:
+        if os.getenv('YENKASA_BEVERAGE_LICENSE_BINDING') or device.licensing_store is None or not device.installation_key:
+            raise
+        endpoint = os.getenv('YENKASA_CONTROL_CENTER_URL', '').rstrip('/')
+        parsed = urlsplit(endpoint)
+        if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path:
+            raise HTTPException(503, 'Control Center URL is unavailable') from None
+        try:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False, transport=transport) as client:
+                response = await client.post(endpoint + '/api/v1/licensing/exchange', headers={
+                    'Authorization': 'Bearer ' + device.installation_key,
+                    'X-Installation-Id': device.installation_id,
+                })
+                if response.status_code in (401, 403):
+                    raise HTTPException(403, 'Control Center has not authorized this installation')
+                response.raise_for_status()
+                record = response.json()
+                if record.get('productCode') != PRODUCT:
+                    raise ValueError('Unmatched product')
+                binding = LicensingBinding(workspaceId=device.workspace_id, installationId=device.installation_id,
+                    localBranchId=device.branch_id, companyId=record['companyId'], branchId=record['branchId'],
+                    deviceId=record['deviceId'], credential=record['credential'])
+                device.licensing_store.set('beverage_license_binding', binding.model_dump_json())
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OSError):
+            raise HTTPException(503, 'Control Center licensing exchange failed') from None
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False, transport=transport) as client:
             response = await client.get(endpoint + '/api/v1/entitlements/' + PRODUCT, headers={
