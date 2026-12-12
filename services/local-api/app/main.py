@@ -4362,6 +4362,19 @@ def device_information(request: Request) -> dict:
     info = detect_device_information(settings.yenkasa_app_version, installation_id)
     return info.local_record()
 
+def require_beverage_headquarters_registration(session: Session, company_id: int) -> None:
+    headquarters = session.scalar(select(DeviceActivation.id).where(
+        DeviceActivation.company_id == company_id,
+        DeviceActivation.device_scope == 'HEADQUARTERS',
+        DeviceActivation.branch_id == '',
+        DeviceActivation.active == True,
+        DeviceActivation.registration_status == 'REGISTERED',
+        DeviceActivation.validity == 'Permanent',
+    ).limit(1))
+    if headquarters is None:
+        raise HTTPException(409, 'Activate the headquarters workstation before activating a branch workstation')
+
+
 @app.post('/api/devices')
 def create_device(payload: DevicePayload, request: Request) -> dict:
     require_hq(request)
@@ -4376,6 +4389,8 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             raise HTTPException(422, 'A branch workstation requires its assigned branch')
     if not payload.deviceRole.strip(): raise HTTPException(422, 'Device role is required')
     with Session(engine) as session:
+        if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and device_scope == 'BRANCH':
+            require_beverage_headquarters_registration(session, 1)
         if device_scope == 'HEADQUARTERS':
             branch = None
             registered_branch_id = ''
@@ -8926,6 +8941,8 @@ def beverage_activate_branch_device(payload: IndustryDeviceActivationPayload, re
     installation, company_id, account_id, role, password_version, active_version, branch_id, _, _, _, scope = _activation_user(payload, workspace)
     info = detect_device_information(settings.yenkasa_app_version, installation)
     with Session(engine) as session:
+        if scope == 'BRANCH':
+            require_beverage_headquarters_registration(session, company_id)
         device = session.scalar(select(DeviceActivation).where(
             DeviceActivation.company_id == company_id, DeviceActivation.installation_id == installation))
         if device and (not device.active or device.registration_status == 'REVOKED'):
