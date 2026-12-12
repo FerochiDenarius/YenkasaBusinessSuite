@@ -125,7 +125,7 @@ async function testCloudConfig(input: CloudConfigInput, id?: string) {
     const service = app.isPackaged ? join(process.resourcesPath, 'local-api') : join(__dirname, '../../../..', 'services/local-api');
     const executable = app.isPackaged ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api') : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
     const result = JSON.parse(execFileSync(executable, app.isPackaged ? ['--discover-cloud'] : [join(service, 'entrypoint.py'), '--discover-cloud'], { encoding: 'utf8', timeout: 15000, input: JSON.stringify({ ...input, databasePassword: password }) }));
-    if (!result.available || !result.compatible) throw new Error('Connection or workspace verification failed: ' + String(result.reason ?? 'unknown').replaceAll('_', ' '));
+    if (!result.available) throw new Error('Database connection failed: ' + String(result.reason ?? 'unknown').replaceAll('_', ' '));
     return result;
   }
   return cloudApiRequest('/api/cloud/test', { ...input, databasePassword: password }, true);
@@ -161,7 +161,8 @@ ipcMain.handle('cloud:save-config', async (_event, input: CloudConfigInput, id?:
   try {
     const current = readStoredCloudConfig(selectedCloudPath(id));
     if (id && current && (input.databaseName.trim() !== current.databaseName || input.databaseHost.trim() !== current.databaseHost || input.databaseUser.trim() !== current.databaseUser || Number(input.databasePort) !== current.databasePort)) throw new Error('Repair must retain the saved database identity.');
-    await testCloudConfig(input, id);
+    const verification = await testCloudConfig(input, id);
+    if (id && !verification.compatible) throw new Error('Connection successful, but workspace verification failed: ' + String(verification.reason ?? 'unknown').replaceAll('_', ' ') + '. Existing configuration was not changed.');
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error('The operating-system credential store is unavailable on this device.');
     }
