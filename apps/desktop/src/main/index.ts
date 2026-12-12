@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, Menu, net } from 'electron';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
 import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-registry';
 import { compare, version } from './update-protocol.mjs';
@@ -278,6 +278,167 @@ ipcMain.handle('workspace:current', () => {
   return active ? { ...active, databaseConfigured: existsSync(activeIndustryPath()) } : null;
 });
 ipcMain.handle('workspace:list', () => workspaces.list());
+const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string }>();
+ipcMain.handle('database:discover', async () => {
+  type Metadata = {
+    available: boolean; compatible: boolean; reason?: string; detail?: string;
+    organizationId?: string; workspaceId?: string; industryId?: IndustryId;
+    organizationName?: string | null; createdAt?: string | null; databaseName?: string;
+    schemaVersion?: string; recordCounts?: Record<string, number>;
+  };
+  const service = app.isPackaged ? join(process.resourcesPath, 'local-api') : join(__dirname, '../../../..', 'services/local-api');
+  const executable = app.isPackaged
+    ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api')
+    : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const workspaceRecords = workspaces.list();
+  const locations = new Set<string>([...workspaceRecords.map(workspace => workspaces.path(workspace)), join(suiteDataPath, '.')]);
+  for (const parentName of ['workspaces', 'organizations']) {
+    const parent = join(suiteDataPath, parentName);
+    if (!existsSync(parent)) continue;
+    for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (entry.isDirectory()) locations.add(join(parent, entry.name));
+    }
+  }
+  const localRows: Array<{ key: string; location: string; metadata: Metadata; workspace?: (typeof workspaceRecords)[number] }> = [];
+  const cloudRows: Array<{ key: string; location: string; workspace?: (typeof workspaceRecords)[number]; metadata: Metadata; configuredIndustry: IndustryId | null }> = [];
+  for (const location of locations) {
+    const databasePath = join(location, 'data', 'yenkasa-local.db');
+    const workspace = workspaceRecords.find(item => resolve(workspaces.path(item)) === resolve(location));
+    let local: Metadata = { available: false, compatible: false, reason: 'database_missing' };
+    if (existsSync(databasePath)) {
+      try {
+        local = JSON.parse(execFileSync(executable, app.isPackaged
+          ? ['--discover-workspace', location]
+          : [join(service, 'entrypoint.py'), '--discover-workspace', location],
+        { encoding: 'utf8', timeout: 15000 })) as Metadata;
+      } catch {
+        local = { available: true, compatible: false, reason: 'database_inspection_failed' };
+      }
+    }
+    if (local.available) localRows.push({ key: `local:${local.workspaceId ?? resolve(location)}`, location, metadata: local, workspace });
+
+    const configPath = join(location, 'cloud-database-config.json');
+    if (!existsSync(configPath)) continue;
+    try {
+      const stored = JSON.parse(readFileSync(configPath, 'utf8')) as LegacyStoredCloudConfig;
+      if (!stored.encryptedPassword) continue;
+      let cloudConfig: StoredCloudConfig;
+      if (stored.databaseHost && stored.databaseName && stored.databaseUser) {
+        cloudConfig = {
+          projectUrl: stored.projectUrl ?? '', projectRef: stored.projectRef ?? '',
+          databaseHost: stored.databaseHost, databasePort: Number(stored.databasePort ?? 5432),
+          databaseName: stored.databaseName, databaseUser: stored.databaseUser,
+          encryptedPassword: stored.encryptedPassword,
+        };
+      } else if (stored.databaseUrl) {
+        const parsed = new URL(stored.databaseUrl.replace('postgresql+psycopg://', 'postgresql://'));
+        cloudConfig = {
+          projectUrl: stored.projectUrl ?? '', projectRef: stored.projectRef ?? '',
+          databaseHost: parsed.hostname, databasePort: Number(parsed.port || 6543),
+          databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, '')),
+          databaseUser: decodeURIComponent(parsed.username), encryptedPassword: stored.encryptedPassword,
+        };
+      } else continue;
+      const password = await decryptCloudPassword(cloudConfig);
+      if (!password) {
+        cloudRows.push({ key: `cloud:${cloudConfig.databaseName}:${workspace?.industryId ?? 'UNKNOWN'}`, location, workspace, configuredIndustry: (workspace?.industryId ?? null) as IndustryId | null, metadata: { available: false, compatible: false, databaseName: cloudConfig.databaseName, reason: 'credentials_unavailable' } });
+        continue;
+      }
+      const payload = JSON.stringify({ ...cloudConfig, databasePassword: password });
+      const cloud = JSON.parse(execFileSync(executable, app.isPackaged
+        ? ['--discover-cloud']
+        : [join(service, 'entrypoint.py'), '--discover-cloud'],
+      { encoding: 'utf8', timeout: 12000, input: payload })) as Metadata;
+      cloudRows.push({ key: `cloud:${cloud.workspaceId ?? cloudConfig.databaseName}`, location, workspace, configuredIndustry: (workspace?.industryId ?? cloud.industryId ?? null) as IndustryId | null, metadata: cloud });
+    } catch {
+      const stored = (() => { try { return JSON.parse(readFileSync(configPath, 'utf8')) as LegacyStoredCloudConfig; } catch { return {}; } })();
+      cloudRows.push({ key: `cloud:${stored.databaseName ?? 'unknown'}:${workspace?.industryId ?? 'UNKNOWN'}`, location, workspace, configuredIndustry: (workspace?.industryId ?? null) as IndustryId | null, metadata: { available: false, compatible: false, databaseName: stored.databaseName, reason: 'cloud_unavailable' } });
+    }
+  }
+  const results: Array<Record<string, unknown>> = [];
+  discoveredLocalWorkspaces.clear();
+  const identityCounts = new Map<string, number>();
+  for (const local of localRows) {
+    if (local.metadata.workspaceId) identityCounts.set(local.metadata.workspaceId, (identityCounts.get(local.metadata.workspaceId) ?? 0) + 1);
+  }
+  const usedCloud = new Set<string>();
+  for (const local of localRows) {
+    const matching = cloudRows.find(cloud => !usedCloud.has(cloud.key) && local.metadata.compatible && cloud.metadata.compatible
+      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+    if (matching) usedCloud.add(matching.key);
+    const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
+    const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
+    const mismatch = duplicateIdentity || Boolean(associatedCloud && (local.metadata.workspaceId !== associatedCloud.metadata.workspaceId || local.metadata.industryId !== associatedCloud.metadata.industryId));
+    const canSelect = Boolean(local.metadata.compatible && !mismatch && local.metadata.industryId && local.metadata.workspaceId);
+    if (canSelect) discoveredLocalWorkspaces.set(local.key, {
+      directory: local.location,
+      industryId: local.metadata.industryId!,
+      workspaceId: local.metadata.workspaceId!,
+    });
+    results.push({
+      id: local.key, organizationName: local.metadata.organizationName ?? matching?.metadata.organizationName ?? null,
+      organizationId: local.metadata.organizationId ?? matching?.metadata.organizationId ?? null,
+      workspaceId: local.metadata.workspaceId ?? matching?.metadata.workspaceId ?? null,
+      industryId: local.metadata.industryId ?? matching?.metadata.industryId ?? local.workspace?.industryId ?? null,
+      databaseName: matching?.metadata.databaseName ?? local.location.split(/[\\/]/).filter(Boolean).at(-1) ?? 'Local workspace',
+      createdAt: local.metadata.createdAt ?? matching?.metadata.createdAt ?? null,
+      localAvailable: true, cloudAvailable: Boolean(matching?.metadata.available && matching.metadata.compatible),
+      compatibility: local.metadata.compatible ? 'compatible' : 'incompatible',
+      status: mismatch ? 'identity_mismatch' : !local.metadata.compatible ? 'incompatible' : matching?.metadata.compatible ? 'local_and_cloud' : associatedCloud ? 'cloud_unavailable' : 'local_only',
+      schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
+      selectable: canSelect,
+      industryIdForSelection: canSelect ? local.metadata.industryId : null,
+      details: duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
+    });
+  }
+  for (const cloud of cloudRows) {
+    if (usedCloud.has(cloud.key)) continue;
+    const matchingLocal = localRows.find(local => local.metadata.workspaceId && cloud.metadata.workspaceId
+      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+    const identityMismatch = Boolean(matchingLocal) || Boolean(cloud.metadata.available && cloud.metadata.compatible && localRows.some(local => local.location === cloud.location && local.metadata.compatible
+      && (local.metadata.workspaceId !== cloud.metadata.workspaceId || local.metadata.industryId !== cloud.metadata.industryId)));
+    results.push({
+      id: cloud.key, organizationName: cloud.metadata.organizationName ?? null,
+      organizationId: cloud.metadata.organizationId ?? null, workspaceId: cloud.metadata.workspaceId ?? null,
+      industryId: cloud.metadata.industryId ?? cloud.workspace?.industryId ?? cloud.configuredIndustry,
+      databaseName: cloud.metadata.databaseName ?? null, createdAt: cloud.metadata.createdAt ?? null,
+      localAvailable: false, cloudAvailable: Boolean(cloud.metadata.available && cloud.metadata.compatible),
+      compatibility: cloud.metadata.compatible ? 'compatible' : 'unknown',
+      status: identityMismatch ? 'identity_mismatch' : cloud.metadata.compatible ? 'cloud_only' : ['cloud_unavailable', 'credentials_unavailable'].includes(cloud.metadata.reason ?? '') ? 'cloud_unavailable' : 'incompatible',
+      schemaVersion: null, recordCounts: {}, selectable: false, industryIdForSelection: null,
+      details: cloud.metadata.reason ?? (cloud.metadata.compatible ? 'Cloud record discovery is available, but local data restoration is not implemented for this database.' : null),
+    });
+  }
+  return results;
+});
+ipcMain.handle('database:use', async (_event, id: string) => {
+  const discovered = discoveredLocalWorkspaces.get(id);
+  if (!discovered) throw new Error('Refresh the workspace list and select a compatible local database.');
+  const directory = resolve(discovered.directory);
+  const relativeDirectory = relative(suiteDataPath, directory);
+  if (!relativeDirectory || relativeDirectory === '.' || relativeDirectory.startsWith('..') || relativeDirectory.startsWith('/')) {
+    throw new Error('This workspace location cannot be safely registered.');
+  }
+  const registered = workspaces.list().find(item => resolve(workspaces.path(item)) === directory);
+  if (!registered) {
+    if (workspaces.list().some(item => item.industryId === discovered.industryId)) {
+      throw new Error(`A different ${discovered.industryId} workspace is already registered. Neither database was changed.`);
+    }
+    const service = app.isPackaged ? join(process.resourcesPath, 'local-api') : join(__dirname, '../../../..', 'services/local-api');
+    const executable = app.isPackaged
+      ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api')
+      : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+    const inspected = JSON.parse(execFileSync(executable, app.isPackaged
+      ? ['--inspect-workspace', directory]
+      : [join(service, 'workspace_storage.py'), directory],
+    { encoding: 'utf8', timeout: 30000 })) as { industryId?: string; backupPath?: string };
+    if (inspected.industryId !== discovered.industryId || !inspected.backupPath) {
+      throw new Error('The database identity changed after discovery. Refresh and review it before opening.');
+    }
+    workspaces.adopt(discovered.industryId, relativeDirectory, inspected.backupPath);
+  }
+  return switchOrganizationWorkspace(discovered.industryId);
+});
 ipcMain.handle('workspace:open', async (_event, industryId: IndustryId) => switchOrganizationWorkspace(industryId));
 ipcMain.handle('industry:rollback', async (event, industryId: IndustryId) => {
   if (workspaces.active()?.industryId !== industryId) throw new Error('Open this industry workspace before changing its package version.');

@@ -809,6 +809,10 @@ const selectIndustry = async (profile: LauncherIndustry) => {
           </section>
         ) : active === 'Cloud Database' ? (
           <CloudDatabaseSetupPage
+            onWorkspaceSelected={async () => {
+              setActive('Installation Welcome');
+              try { setInstallationStatus(await installationApi.status()); } catch { /* the welcome view reports a connection issue */ }
+            }}
             onSaved={() => {
               setInstallationStatus((current) => ({
                 state: 'CLOUD_CONNECTED_SCHEMA_PENDING',

@@ -4,6 +4,7 @@ import type { IndustryId } from '@yenkasa/industry-registry';
 import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
+import type { DiscoveredWorkspace } from './database-discovery-types';
 
 declare global {
   interface Window {
@@ -23,6 +24,8 @@ declare global {
         current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean } | null>;
         list: () => Promise<Array<{ id: string; industryId: IndustryId }>>;
         open: (industryId: IndustryId) => Promise<boolean>;
+        discoverDatabases: () => Promise<DiscoveredWorkspace[]>;
+        useDiscovered: (workspaceId: string) => Promise<boolean>;
       };
       print: () => Promise<boolean>;
       exportPdf: (

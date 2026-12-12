@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Cloud, Eye, EyeOff, KeyRound, Save, ShieldCheck, TestTube2 } from 'lucide-react';
 import { ProductLogo } from './ProductLogo';
+import { AvailableDatabasesPage } from './AvailableDatabasesPage';
+import type { IndustryProfile } from './api';
 
 type CloudForm = {
   projectUrl: string;
@@ -28,7 +30,17 @@ function normalizeProjectUrl(value: string): string {
   return parsed.origin;
 }
 
-export function CloudDatabaseSetupPage({ onSaved }: { onSaved?: () => void }) {
+export function CloudDatabaseSetupPage({ onSaved, onWorkspaceSelected, onBack }: { onSaved?: () => void; onWorkspaceSelected?: (industryId: IndustryProfile) => void | Promise<void>; onBack?: () => void }) {
+  const [view, setView] = useState<'available' | 'configure'>('available');
+  if (view === 'available') return <div className="cloud-setup-page"><AvailableDatabasesPage
+    onConfigureNew={() => setView('configure')}
+    onSelected={async (industryId) => { await onWorkspaceSelected?.(industryId); }}
+    onBack={onBack}
+  /></div>;
+  return <CloudDatabaseConnectionForm onSaved={onSaved} onBack={() => setView('available')} />;
+}
+
+function CloudDatabaseConnectionForm({ onSaved, onBack }: { onSaved?: () => void; onBack: () => void }) {
   const [form, setForm] = useState<CloudForm>(initialForm);
   const [passwordConfigured, setPasswordConfigured] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -140,6 +152,7 @@ export function CloudDatabaseSetupPage({ onSaved }: { onSaved?: () => void }) {
   return (
     <div className="cloud-setup-page">
       <ProductLogo className="cloud-setup-product-logo" />
+      <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back to Available Databases</button>
       <div className="setup-breadcrumb">⌂ &nbsp;›&nbsp; Installation &nbsp;›&nbsp; <strong>Cloud Database (Supabase)</strong></div>
       <section className="setup-title">
         <div className="setup-title-icon"><Cloud size={31} /></div>

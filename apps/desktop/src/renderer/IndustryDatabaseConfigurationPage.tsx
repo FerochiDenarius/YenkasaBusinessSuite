@@ -36,7 +36,7 @@ export function IndustryDatabaseConfigurationPage({
 
   if (configureCloud) return <main className="industry-database-stage">
     <button className="industry-stage-back" type="button" onClick={() => setConfigureCloud(false)}><ArrowLeft size={18} /> Back to {info.name} Welcome</button>
-    <CloudDatabaseSetupPage onSaved={() => { setConfigureCloud(false); onCloudSaved(); }} />
+    <CloudDatabaseSetupPage onSaved={() => { setConfigureCloud(false); onCloudSaved(); }} onWorkspaceSelected={async () => { setConfigureCloud(false); onCloudSaved(); onContinue(); }} />
   </main>;
 
   return <main className="industry-database-stage">

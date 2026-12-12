@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, Blocks, Building2, Check, Cloud, Database, Factory, GraduationCap, RefreshCw } from 'lucide-react';
+import type { IndustryProfile } from './api';
+import type { DiscoveredWorkspace } from './database-discovery-types';
+
+const industryNames: Record<IndustryProfile, string> = {
+  SCHOOL_MANAGEMENT: 'School Management',
+  BUILDERS_STOCK_MANAGEMENT: 'Builders Stock',
+  BLOCK_FACTORY_MANUFACTURING: 'Block Factory',
+  BEVERAGE_WATER_MANUFACTURING: 'Beverage and Water Manufacturing',
+};
+const industryIcons: Record<IndustryProfile, typeof GraduationCap> = {
+  SCHOOL_MANAGEMENT: GraduationCap,
+  BUILDERS_STOCK_MANAGEMENT: Blocks,
+  BLOCK_FACTORY_MANUFACTURING: Factory,
+  BEVERAGE_WATER_MANUFACTURING: Building2,
+};
+
+function createdLabel(value: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
+}
+
+function statusLabel(row: DiscoveredWorkspace): string {
+  if (row.status === 'local_and_cloud') return 'Local & Cloud';
+  if (row.status === 'local_only') return 'Local Only';
+  if (row.status === 'cloud_only') return 'Cloud Only';
+  if (row.status === 'cloud_unavailable') return 'Cloud Unavailable';
+  if (row.status === 'identity_mismatch') return 'Identity Mismatch';
+  return row.compatibility === 'incompatible' ? 'Incompatible' : 'Needs Review';
+}
+
+export function AvailableDatabasesPage({
+  onConfigureNew,
+  onSelected,
+  onBack,
+}: {
+  onConfigureNew: () => void;
+  onSelected: (industryId: IndustryProfile) => void | Promise<void>;
+  onBack?: () => void;
+}) {
+  const [rows, setRows] = useState<DiscoveredWorkspace[]>([]);
+  const [selected, setSelected] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [using, setUsing] = useState(false);
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const found = await window.desktopBridge?.workspace.discoverDatabases();
+      if (!found) throw new Error('Database discovery is available in the desktop application.');
+      setRows(found);
+      setSelected((current) => found.some((row) => row.id === current && row.selectable) ? current : found.find((row) => row.selectable)?.id ?? '');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to discover saved workspaces.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const useSelected = async () => {
+    const row = rows.find((item) => item.id === selected);
+    if (!row?.selectable || !row.industryIdForSelection) return;
+    setUsing(true);
+    setError('');
+    try {
+      const opened = await window.desktopBridge?.workspace.useDiscovered(row.id);
+      if (opened === false) await onSelected(row.industryIdForSelection);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to open the selected workspace.');
+    } finally {
+      setUsing(false);
+    }
+  };
+
+  return <section className="available-databases-page" aria-labelledby="available-databases-title">
+    {onBack && <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back to Database Configuration</button>}
+    <header className="available-databases-heading">
+      <span><Database size={32} /></span>
+      <div><h1 id="available-databases-title">Available Databases</h1><p>Select an existing organization to use as your workspace.</p></div>
+    </header>
+
+    {error && <div className="available-db-message error" role="alert"><AlertCircle size={18} />{error}</div>}
+    <div className="available-db-table-wrap">
+      <table className="available-db-table">
+        <thead><tr><th scope="col">Organization</th><th scope="col">Database</th><th scope="col">Industry</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          {loading && <tr><td colSpan={5} className="available-db-empty">Checking saved local workspaces and configured cloud databases…</td></tr>}
+          {!loading && rows.length === 0 && <tr><td colSpan={5} className="available-db-empty">No compatible organization databases were found on this device.</td></tr>}
+          {!loading && rows.map((row) => {
+            const industry = row.industryId ? industryNames[row.industryId] : 'Unknown industry';
+            const Icon = row.industryId ? industryIcons[row.industryId] : Database;
+            return <tr key={row.id} className={`${selected === row.id ? 'selected' : ''} ${row.selectable ? 'selectable' : ''}`} onClick={() => row.selectable && setSelected(row.id)}>
+              <td><div className="available-db-org"><input aria-label={`Select ${row.organizationName ?? row.databaseName ?? 'organization'}`} type="radio" checked={selected === row.id} disabled={!row.selectable} onChange={() => setSelected(row.id)} /><span className={`available-db-industry-icon ${row.industryId?.toLowerCase() ?? ''}`}><Icon size={25} /></span><span><strong>{row.organizationName ?? (row.status === 'cloud_unavailable' ? 'Saved cloud workspace' : 'Organization name unavailable')}</strong><small>{row.organizationId ?? 'Organization ID unavailable'}</small></span></div></td>
+              <td>{row.databaseName ?? '—'}</td>
+              <td><span className={`available-db-industry-pill ${row.industryId?.toLowerCase() ?? ''}`}>{industry}</span></td>
+              <td>{createdLabel(row.createdAt)}</td>
+              <td><span className={`available-db-status ${row.status}`}>
+                {row.status === 'local_and_cloud' ? <Check size={14} /> : <Cloud size={14} />}{statusLabel(row)}
+              </span>{row.details && <small className="available-db-detail">{row.status === 'cloud_only' ? 'Recovery is not available for this cloud workspace yet.' : row.details.replaceAll('_', ' ')}</small>}</td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+    <footer className="available-db-actions">
+      <button className="available-db-button outline" type="button" disabled={loading} onClick={() => void refresh()}><RefreshCw size={19} />Refresh</button>
+      <div><button className="available-db-button outline" type="button" onClick={onConfigureNew}>Configure New Database</button><button className="available-db-button primary" type="button" disabled={!rows.some((row) => row.id === selected && row.selectable) || using || loading} onClick={() => void useSelected()}>{using ? 'Opening…' : 'Use Selected Database'}<span>→</span></button></div>
+    </footer>
+  </section>;
+}

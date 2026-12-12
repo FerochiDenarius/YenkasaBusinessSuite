@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     current: () => ipcRenderer.invoke('workspace:current'),
     list: () => ipcRenderer.invoke('workspace:list'),
     open: (industryId: IndustryId) => ipcRenderer.invoke('workspace:open', industryId) as Promise<boolean>,
+    discoverDatabases: () => ipcRenderer.invoke('database:discover'),
+    useDiscovered: (workspaceId: string) => ipcRenderer.invoke('database:use', workspaceId) as Promise<boolean>,
   },
   industry: {
     available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryDiscoveryResult>,
