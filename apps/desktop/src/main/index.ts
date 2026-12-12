@@ -831,19 +831,9 @@ window.webContents.on('console-message', (...args) => {
 });
 
 
-  const beverageDevelopmentFrontend = !app.isPackaged && Boolean(process.env.YENKASA_BEVERAGE_FRONTEND_DIR);
-  const activePackage = workspaces.active()?.industryId === independentIndustry
-    ? (pairedRuntime?.ready || beverageDevelopmentFrontend) ? await resolveIndustryEntry(independentIndustry) : null
-    : app.isPackaged ? await getActiveIndustryEntry() : null;
-  if (activePackage && workspaces.active()?.industryId === independentIndustry && !(await readStoredCloudConfig()) && !beverageDevelopmentFrontend) {
-    if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
-      const url = new URL(process.env.ELECTRON_RENDERER_URL);
-      url.searchParams.set('configureIndustry', independentIndustry);
-      await window.loadURL(url.toString());
-    } else await window.loadFile(join(__dirname, '../renderer/index.html'), { query: { configureIndustry: independentIndustry } });
-  } else if (activePackage) {
-    await window.loadFile(activePackage.entryPoint, activePackage.bundled ? { query: { bundledSchool: '1' } } : undefined);
-  } else if (process.env.ELECTRON_RENDERER_URL) {
+  // Always enter through the Suite welcome screen. A saved workspace remains
+  // active on disk, but must not bypass workspace selection or authentication.
+  if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
     await window.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     await window.loadFile(join(__dirname, '../renderer/index.html'));
