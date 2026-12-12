@@ -9164,7 +9164,11 @@ def beverage_enrolled_device(principal, requested_branch_id=''):
             raise HTTPException(403, 'Verified Developer Console enrollment required')
         if not entitlement_branch_id:
             raise HTTPException(403, 'No active branch is available for subscription verification')
-        return EnrolledDevice(principal['workspace_id'], principal['installation_id'], entitlement_branch_id)
+        info = detect_device_information(settings.yenkasa_app_version, principal['installation_id'])
+        client = telemetry_feedback_client(info)
+        return EnrolledDevice(principal['workspace_id'], principal['installation_id'], entitlement_branch_id,
+            licensing_store=client.credentials if client.installation_id == principal['installation_id'] else None,
+            installation_key=client.installation_key or '' if client.installation_id == principal['installation_id'] else '')
 
 
 @app.post('/internal/industry/identity/operation-session')
