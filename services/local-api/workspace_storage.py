@@ -236,12 +236,12 @@ def discover_cloud_workspace(config: dict) -> dict:
                 database_name = cursor.fetchone()['database_name']
                 cursor.execute("""
                     SELECT table_name, column_name FROM information_schema.columns
-                    WHERE table_schema = current_schema() AND table_name IN ('companies', 'user_accounts')
+                    WHERE table_schema = current_schema() AND table_name IN ('companies', 'user_accounts', 'school_account_credentials')
                 """)
                 columns: dict[str, set[str]] = {}
                 for item in cursor.fetchall():
                     columns.setdefault(item['table_name'], set()).add(item['column_name'])
-                if 'user_accounts' not in columns:
+                if not ({'user_accounts', 'school_account_credentials'} & columns.keys()):
                     return {'available': True, 'compatible': False, 'databaseName': database_name, 'reason': 'authentication_table_missing'}
                 company_columns = columns.get('companies', set())
                 if not {'id', 'workspace_id', 'industry_profile'}.issubset(company_columns):

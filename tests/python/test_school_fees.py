@@ -421,6 +421,10 @@ def test_cashier_flow_persists_receipt_history_and_reversal(fee_system, monkeypa
         assert payment_outbox is not None
 
         class FakeCursor:
+            def fetchall(self):
+                # Simulate an initialized cloud database with no organization yet.
+                return []
+
             def __init__(self):
                 self.result = None
 
@@ -690,6 +694,10 @@ def test_outbox_entries_remain_pending_when_remote_commit_fails(fee_system, monk
     entry_id = entry.id
 
     class FakeCursor:
+        def fetchall(self):
+            # Simulate an initialized cloud database with no organization yet.
+            return []
+
         rowcount = 0
 
         def __enter__(self):

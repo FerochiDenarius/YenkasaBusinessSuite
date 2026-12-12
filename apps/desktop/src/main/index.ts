@@ -147,7 +147,7 @@ function requireDesktopFrame(event: Electron.IpcMainInvokeEvent) {
 
 type CloudAssessment = {
   state: 'connection_failed' | 'database_not_found' | 'database_not_initialized' | 'database_initialized' | 'incompatible_database' | 'ready_for_association';
-  available: boolean; compatible: boolean; databaseName?: string; workspaceId?: string; message?: string;
+  available: boolean; compatible: boolean; databaseName?: string; workspaceId?: string; organizationId?: string; message?: string;
 };
 
 function databaseWorkspace(id?: string) {
@@ -257,7 +257,8 @@ async function validateCloudAssociation(workspace: Workspace | undefined, config
   if (!workspace) throw new Error('Choose an industry workspace first.');
   if (verification.state === 'ready_for_association') {
     const local = JSON.parse(await databaseHelper('--discover-workspace', [workspaces.path(workspace), workspaces.databaseName(workspace)]));
-    if (!local.compatible || local.workspaceId !== verification.workspaceId || local.industryId !== workspace.industryId) {
+    if (!local.compatible || !local.organizationId || local.organizationId !== verification.organizationId ||
+        local.workspaceId !== verification.workspaceId || local.industryId !== workspace.industryId) {
       throw new Error('This initialized database belongs to another organization or needs verified association.');
     }
   }
@@ -413,7 +414,7 @@ ipcMain.handle('workspace:current', () => {
 });
 ipcMain.handle('workspace:list', () => workspaces.list());
 const discoveredCloudPaths = new Map<string, string>();
-const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string | null; registryId?: string }>();
+const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string | null; organizationId: string | null; registryId?: string }>();
 ipcMain.handle('database:discover', async (event) => {
   requireDesktopFrame(event);
   type Metadata = {
@@ -502,30 +503,28 @@ ipcMain.handle('database:discover', async (event) => {
   for (const local of localRows) {
     if (local.metadata.workspaceId) identityCounts.set(local.metadata.workspaceId, (identityCounts.get(local.metadata.workspaceId) ?? 0) + 1);
   }
+  const sameIdentity = (local: Metadata, cloud: Metadata) => Boolean(
+    local.organizationId && local.workspaceId && local.industryId && local.organizationId === cloud.organizationId &&
+    local.workspaceId === cloud.workspaceId && local.industryId === cloud.industryId);
   const usedCloud = new Set<string>();
   for (const local of localRows) {
     const matching = cloudRows.find(cloud => !usedCloud.has(cloud.key) && local.metadata.compatible && cloud.metadata.compatible
-      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+      && sameIdentity(local.metadata, cloud.metadata));
     if (matching) usedCloud.add(matching.key);
     const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
-    const mismatch = duplicateIdentity || Boolean(associatedCloud && (local.metadata.workspaceId !== associatedCloud.metadata.workspaceId || local.metadata.industryId !== associatedCloud.metadata.industryId));
+    const mismatch = duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     const pending = Boolean(local.workspace && local.metadata.reason === 'organization_pending');
     const legacy = Boolean(local.workspace && local.metadata.reason === 'legacy_migration_required' &&
       local.workspace.industryId === local.metadata.industryId);
     const selectableIndustry = local.metadata.industryId ?? local.workspace?.industryId as IndustryId | undefined;
     const canSelect = Boolean(!mismatch && selectableIndustry &&
-      (pending || legacy || (local.metadata.compatible && local.metadata.workspaceId)));
-    if (local.workspace && !mismatch && local.metadata.available) {
-      discoveredLocalWorkspaces.set(local.key, {
-        directory: local.location, industryId: selectableIndustry!, workspaceId: local.metadata.workspaceId ?? null,
-        registryId: local.workspace.id,
-      });
-    }
+      (pending || legacy || (local.metadata.compatible && local.metadata.organizationId && local.metadata.workspaceId)));
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
       directory: local.location,
       industryId: selectableIndustry!,
       workspaceId: local.metadata.workspaceId ?? null,
+      organizationId: local.metadata.organizationId ?? null,
       registryId: local.workspace?.id,
     });
     results.push({
@@ -550,10 +549,9 @@ ipcMain.handle('database:discover', async (event) => {
     if (usedCloud.has(cloud.key)) continue;
     const repairId = `cloud:${cloud.location}`;
     discoveredCloudPaths.set(repairId, join(cloud.location, 'cloud-database-config.json'));
-    const matchingLocal = localRows.find(local => local.metadata.workspaceId && cloud.metadata.workspaceId
-      && local.metadata.workspaceId === cloud.metadata.workspaceId && local.metadata.industryId === cloud.metadata.industryId);
+    const matchingLocal = localRows.find(local => sameIdentity(local.metadata, cloud.metadata));
     const identityMismatch = Boolean(matchingLocal) || Boolean(cloud.metadata.available && cloud.metadata.compatible && localRows.some(local => local.location === cloud.location && local.metadata.compatible
-      && (local.metadata.workspaceId !== cloud.metadata.workspaceId || local.metadata.industryId !== cloud.metadata.industryId)));
+      && !sameIdentity(local.metadata, cloud.metadata)));
     results.push({
       id: repairId, organizationName: cloud.metadata.organizationName ?? null,
       organizationId: cloud.metadata.organizationId ?? null, workspaceId: cloud.metadata.workspaceId ?? null,
@@ -581,7 +579,8 @@ ipcMain.handle('database:use', async (event, id: string) => {
   const knownLegacy = registered && registered.backupPath && current.reason === 'legacy_migration_required' &&
     current.industryId === registered.industryId && discovered.workspaceId === null;
   if (!knownLegacy && !(registered && current.reason === 'organization_pending' && discovered.workspaceId === null) &&
-      (!current.compatible || current.industryId !== discovered.industryId || current.workspaceId !== discovered.workspaceId)) {
+      (!current.compatible || current.industryId !== discovered.industryId || current.workspaceId !== discovered.workspaceId ||
+        current.organizationId !== discovered.organizationId)) {
     throw new Error('The database identity changed after discovery. Refresh before opening.');
   }
   if (registered) return switchOrganizationWorkspace(discovered.industryId, registered.id);

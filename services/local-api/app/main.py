@@ -7139,6 +7139,19 @@ def school_exam_result_sync_decision(current: dict, incoming: dict) -> str:
     }
     return 'ALLOW' if (current_status, incoming_status) in allowed_transitions else 'CONFLICT'
 
+def verify_school_cloud_identity(cursor, company: Company) -> None:
+    """Reject unrelated databases before transferring tenant records."""
+    if not company.workspace_id or company.industry_profile != 'SCHOOL_MANAGEMENT':
+        raise RuntimeError('Local school workspace identity is missing or invalid.')
+    cursor.execute('LOCK TABLE public.companies IN SHARE ROW EXCLUSIVE MODE')
+    cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2')
+    rows = cursor.fetchall()
+    if rows and (len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != (
+        str(company.id), str(company.workspace_id), company.industry_profile
+    )):
+        raise RuntimeError('Cloud organization, workspace or industry identity does not match.')
+
+
 def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel], cloud_url: str) -> int:
     """Deliver School Management records and credential-recovery state to PostgreSQL."""
     import psycopg
@@ -7167,6 +7180,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                 company = session.get(Company, int(entries[0].company_id))
                 if company is None:
                     raise RuntimeError('The local school organization is missing from SQLite')
+                verify_school_cloud_identity(cursor, company)
                 cursor.execute(
                     """
                     INSERT INTO companies
@@ -7671,6 +7685,10 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
     company_key = str(company_id)
     with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
+            company = session.get(Company, company_id)
+            if company is None:
+                raise RuntimeError('Local school organization is missing.')
+            verify_school_cloud_identity(cursor, company)
             cursor.execute('SELECT id, school_name, school_abbreviation, school_type, school_levels_json, registration_number, motto, country, region, district, address, telephone, email, logo_ref, setup_status, created_at, updated_at FROM school_profiles WHERE company_id=%s', (company_key,))
             for row in cursor.fetchall():
                 local = session.scalar(select(SchoolProfile).where(SchoolProfile.company_id == company_id))
