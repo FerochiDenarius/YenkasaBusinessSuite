@@ -209,7 +209,8 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
     staff = {'username': 'worker', 'password': password}
     call('setup', 'device', {'branchId': branch['id']}, owner=setup, expected=422)
     call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': ''}, owner=setup, expected=422)
-    call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup, expected=422)
+    pending_device = call('setup', 'device', {'branchId': branch['id'], 'enrollmentToken': 'synthetic-test-enrollment-token'}, owner=setup)
+    assert pending_device['registrationStatus'] == 'PENDING'
     call('auth', 'owner-login', owner_credentials, expected=403)
     pending_staff = call('auth', 'login', staff)
     assert pending_staff['activationRequired'] is True and pending_staff['branchId'] == branch['id']
@@ -247,14 +248,14 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
             call('auth', 'owner-login', owner_credentials, expected=403)
         assert rejected.enroll.call_count == 2
     with Session(main.engine) as session:
-        devices = session.scalars(select(main.DeviceActivation)).all()
+        devices = session.scalars(select(main.DeviceActivation).where(main.DeviceActivation.installation_id == main.get_installation_id(session))).all()
         assert len(devices) == 1 and devices[0].registration_status == 'REGISTERED'
 
     sdk = Mock()
     sdk.config.api_base_url = 'https://developer-console.test'
     sdk.installation_key = 'synthetic-enrolled-device'
     with Session(main.engine) as session, session.begin():
-        device = session.scalar(select(main.DeviceActivation))
+        device = session.scalar(select(main.DeviceActivation).where(main.DeviceActivation.installation_id == main.get_installation_id(session)))
         assert device.registration_status == 'REGISTERED'
         # Exercise a later interrupted registration retry on this isolated device.
         device.registration_status = 'PENDING'
@@ -274,8 +275,8 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
         context_target = main.sync_installation_to_developer_console
         context_target.assert_called_once()
     with Session(main.engine) as session, session.begin():
-        assert session.scalar(select(main.DeviceActivation)).registration_status == 'REGISTERED'
-        registration = session.scalar(select(main.DeviceActivation))
+        assert session.scalar(select(main.DeviceActivation).where(main.DeviceActivation.installation_id == main.get_installation_id(session))).registration_status == 'REGISTERED'
+        registration = session.scalar(select(main.DeviceActivation).where(main.DeviceActivation.installation_id == main.get_installation_id(session)))
         assert registration.installation_id == main.get_installation_id(session)
         assert registration.branch_id == branch['id']
         registration_id = registration.installation_id
@@ -363,7 +364,7 @@ def test_beverage_account_and_device_scope(authority, gateway, monkeypatch):
 
     call('auth', 'owner-login', owner_credentials, expected=403)
     with Session(main.engine) as session, session.begin():
-        session.scalar(select(main.DeviceActivation)).active = False
+        session.scalar(select(main.DeviceActivation).where(main.DeviceActivation.installation_id == main.get_installation_id(session))).active = False
     assert call('auth', 'introspect', {'token': staff_token}) is None
     call('auth', 'login', staff, expected=403)
     assert client.post(f'http://127.0.0.1:{authority_port}/api/owner/login', json=owner_credentials).status_code == 401
