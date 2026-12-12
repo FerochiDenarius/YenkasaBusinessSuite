@@ -4411,7 +4411,29 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
                 raise HTTPException(422, 'A valid Developer Console enrollment token is required for this installation')
         if existing is not None:
             if existing.device_scope != device_scope or existing.branch_id != registered_branch_id:
-                raise HTTPException(409, 'This installation is already registered to a different organization location')
+                # Recover only an unfinished local branch assignment during owner HQ setup.
+                # An issued enrollment credential or account binding requires explicit remote reconciliation.
+                recoverable = (
+                    workspace_industry == 'BEVERAGE_WATER_MANUFACTURING'
+                    and device_scope == 'HEADQUARTERS'
+                    and existing.device_scope == 'BRANCH'
+                    and existing.active
+                    and existing.registration_status == 'PENDING'
+                    and not existing.registered_at
+                )
+                if recoverable:
+                    client = telemetry_feedback_client(info)
+                    binding = session.scalar(select(IndustryDeviceAccount).where(
+                        IndustryDeviceAccount.company_id == 1,
+                        IndustryDeviceAccount.installation_id == installation_id,
+                    ).limit(1))
+                    recoverable = not client.installation_key and binding is None
+                if not recoverable:
+                    raise HTTPException(409, 'This installation is already registered to a different organization location')
+                existing.device_scope = 'HEADQUARTERS'
+                existing.branch_id = ''
+                existing.registration_error = ''
+                existing.validity = 'Permanent'
             if not existing.active or (workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and existing.registration_status == 'REVOKED'):
                 raise HTTPException(409, 'This installation is revoked and must be reactivated by an authorized administrator')
             existing.device_name = info.hostname
