@@ -77,3 +77,42 @@ def test_legacy_local_company_receives_workspace_identity_without_record_changes
         company = connection.execute(text('SELECT id, registered_name, workspace_id FROM companies')).one()
     assert tuple(company) == (7, 'Existing school', 'suite-workspace-7')
     engine.dispose()
+
+
+@pytest.mark.parametrize('rows, allowed', [
+    ([], True),
+    ([('1', 'workspace-1', 'SCHOOL_MANAGEMENT')], True),
+    ([('2', 'workspace-1', 'SCHOOL_MANAGEMENT')], False),
+    ([('1', 'workspace-2', 'SCHOOL_MANAGEMENT')], False),
+    ([('1', 'workspace-1', 'BUILDERS_STOCK_MANAGEMENT')], False),
+    ([('1', '', 'SCHOOL_MANAGEMENT')], False),
+    ([('1', 'workspace-1', 'SCHOOL_MANAGEMENT'),
+      ('2', 'workspace-2', 'SCHOOL_MANAGEMENT')], False),
+])
+def test_school_sync_cloud_identity_guard(rows, allowed):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from app.main import verify_school_cloud_identity
+
+    cursor = Mock()
+    cursor.fetchall.return_value = rows
+    company = SimpleNamespace(id=1, workspace_id='workspace-1',
+                              industry_profile='SCHOOL_MANAGEMENT')
+    if allowed:
+        verify_school_cloud_identity(cursor, company)
+    else:
+        with pytest.raises(RuntimeError, match='identity does not match'):
+            verify_school_cloud_identity(cursor, company)
+    assert cursor.execute.call_args_list[0].args[0].startswith('LOCK TABLE')
+
+
+def test_school_sync_rejects_missing_local_identity_before_cloud_access():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from app.main import verify_school_cloud_identity
+
+    cursor = Mock()
+    company = SimpleNamespace(id=1, workspace_id='', industry_profile='SCHOOL_MANAGEMENT')
+    with pytest.raises(RuntimeError, match='missing or invalid'):
+        verify_school_cloud_identity(cursor, company)
+    cursor.execute.assert_not_called()
