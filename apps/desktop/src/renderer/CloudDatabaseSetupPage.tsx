@@ -112,7 +112,14 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId }: {
     setError('');
     setMessage('Testing the Supabase connection securely…');
     try {
-      await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
+      const result = await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
+      const verification = result as { ok: boolean; compatible?: boolean; reason?: string };
+      if (connectionId && verification.compatible !== true) {
+        setTested(false);
+        setStatus('Connected — workspace not verified');
+        setMessage('PostgreSQL accepted the credentials. Workspace inspection: ' + (verification.reason ?? 'unknown').replaceAll('_', ' ') + '. Saving is blocked to protect existing data.');
+        return;
+      }
       setTested(true);
       setStatus('Connection verified');
       setMessage('PostgreSQL is reachable. You can now save this configuration. Industry schema readiness is checked separately.');
