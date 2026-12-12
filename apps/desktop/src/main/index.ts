@@ -86,7 +86,7 @@ function readStoredCloudConfig(path = cloudConfigPath()): StoredCloudConfig | nu
       databasePort: Number(parsed.port || 6543),
       databaseName: decodeURIComponent(parsed.pathname.replace(/^\//, '')),
       databaseUser: decodeURIComponent(parsed.username),
-      encryptedPassword: raw.encryptedPassword,
+      encryptedPassword: raw.encryptedPassword ?? '',
     };
   } catch {
     return null;
