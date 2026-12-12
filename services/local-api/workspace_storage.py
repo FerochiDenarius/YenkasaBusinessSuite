@@ -1,40 +1,164 @@
 """Read and back up an existing workspace before the application imports its ORM."""
 import json
+import os
+import re
+import shutil
+from contextlib import closing
+from tempfile import mkstemp
+from uuid import uuid4
 import sqlite3
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 
-def inspect_workspace(directory: str) -> dict:
-    database = Path(directory).resolve() / 'data' / 'yenkasa-local.db'
-    if not database.exists():
+LEGACY_DATABASE_NAME = 'yenkasa-local.db'
+INDUSTRIES = {'SCHOOL_MANAGEMENT', 'BUILDERS_STOCK_MANAGEMENT', 'BLOCK_FACTORY_MANUFACTURING',
+              'BEVERAGE_WATER_MANUFACTURING'}
+
+
+def database_file(directory, name=None, *, allow_legacy=False):
+    name = name or LEGACY_DATABASE_NAME if allow_legacy else name
+    if (not isinstance(name, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}\.(db|sqlite|sqlite3)', name, re.I)
+            or re.match(r'(con|prn|aux|nul|com[1-9]|lpt[1-9])\.', name, re.I)
+            or (name.lower() == LEGACY_DATABASE_NAME and not allow_legacy)):
+        raise ValueError('Choose a valid local SQLite database filename.')
+    path = Path(directory).resolve() / name
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError('Invalid local database location.')
+    return path
+
+
+def open_database(path, mode='ro'):
+    return sqlite3.connect(path.as_uri() + '?mode=' + mode, uri=True, timeout=4)
+
+
+def record_counts(connection):
+    return {
+        table: connection.execute('SELECT count(*) FROM "' + table.replace('"', '""') + '"').fetchone()[0]
+        for (table,) in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    }
+
+
+def verify_backup(path, expected=None):
+    with closing(open_database(path)) as database:
+        if database.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+            raise ValueError('Local database integrity check failed.')
+        counts = record_counts(database)
+        if expected is not None and counts != expected:
+            raise ValueError('The verified record counts do not match.')
+        return counts
+
+
+def backup_database(database, target, expected=None):
+    """Use SQLite's backup API so committed WAL pages are included."""
+    descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+    try:
+        with closing(open_database(database)) as source, closing(open_database(target, 'rw')) as copy:
+            source.backup(copy)
+        counts = verify_backup(target, expected)
+        with target.open('rb') as file:
+            os.fsync(file.fileno())
+        return counts
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def inspect_workspace(directory: str, name=None) -> dict:
+    database = database_file(Path(directory).resolve() / 'data', name, allow_legacy=True)
+    if not database.is_file():
         return {'industryId': None, 'backupPath': None}
-    with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as source:
-        tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        industry = None
-        if 'companies' in tables:
-            columns = {row[1] for row in source.execute('PRAGMA table_info(companies)')}
-            rows = source.execute('SELECT industry_profile FROM companies' if 'industry_profile' in columns else "SELECT 'BLOCK_FACTORY_MANUFACTURING' FROM companies").fetchall()
-            industries = {row[0] or 'BLOCK_FACTORY_MANUFACTURING' for row in rows}
-            if len(industries) > 1:
-                raise ValueError('Database contains multiple industries; manual review required')
-            industry = next(iter(industries), None)
-        if not industry:
+    with closing(open_database(database)) as source:
+        columns = {row[1] for row in source.execute('PRAGMA table_info(companies)')}
+        if not columns:
             return {'industryId': None, 'backupPath': None}
-        backup_dir = database.parent / 'backups'
-        backup_dir.mkdir(exist_ok=True)
-        backup = backup_dir / ('workspace-registration-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.db')
-        with sqlite3.connect(backup) as target:
-            source.backup(target)
-            if target.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                raise ValueError('Workspace backup integrity check failed')
-    return {'industryId': industry, 'backupPath': str(backup)}
+        industry_column = 'industry_profile' if 'industry_profile' in columns else "'BLOCK_FACTORY_MANUFACTURING'"
+        identity_column = 'workspace_id' if 'workspace_id' in columns else 'NULL'
+        records = source.execute(f'SELECT {industry_column}, {identity_column} FROM companies LIMIT 2').fetchall()
+        if len(records) != 1:
+            return {'industryId': None, 'backupPath': None}
+        industry, identity = records[0]
+        if industry not in INDUSTRIES:
+            return {'industryId': None, 'backupPath': None}
+    backup_dir = database.parent / 'backups'
+    backup_dir.mkdir(exist_ok=True, mode=0o700)
+    backup = backup_dir / f'workspace-registration-{uuid4().hex}.db'
+    backup_database(database, backup)
+    return {'industryId': industry, 'workspaceId': identity, 'backupPath': str(backup)}
 
 
-def discover_workspace(directory: str) -> dict:
+def migrate_local_database(directory, old_name, new_name, username, password):
+    from app.passwords import verify_password
+
+    database = database_file(directory, old_name, allow_legacy=True)
+    destination = database_file(directory, new_name)
+    if database.name.lower() == destination.name.lower() or destination.exists():
+        raise ValueError('Choose an unused local database name.')
+    if any(Path(str(destination) + suffix).exists() for suffix in ('-wal', '-shm', '-journal')):
+        raise ValueError('The destination has existing SQLite recovery files.')
+    backup_dir = database.parent / 'backups'
+    backup_dir.mkdir(mode=0o700, exist_ok=True)
+    if backup_dir.is_symlink():
+        raise ValueError('Invalid database backup location.')
+    backup = backup_dir / f'workspace-rename-{uuid4().hex}.db'
+    # Hold SQLite's writer lock while taking and copying the backup. The
+    # desktop has already stopped both workspace processes.
+    with closing(open_database(database, 'rw')) as lock:
+        lock.execute('BEGIN IMMEDIATE')
+        owners = lock.execute('SELECT username, email, password_hash FROM owners WHERE password_hash <> ?',
+                              ('',)).fetchall()
+        registered = lock.execute('SELECT EXISTS(SELECT 1 FROM companies)').fetchone()[0]
+        if owners or registered:
+            name = username.strip().lower()
+            matches = [record for record in owners if name and name in (record[0].lower(), record[1].lower())]
+            if len(matches) != 1 or not verify_password(password, matches[0][2]):
+                raise ValueError('Sign in with the existing workspace owner credentials to rename the database.')
+        counts = backup_database(database, backup, record_counts(lock))
+        descriptor, temporary_name = mkstemp(dir=database.parent, prefix='.rename-')
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, 'wb') as target, backup.open('rb') as source:
+                shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+            verify_backup(temporary, counts)
+            # The final name becomes visible atomically and is never overwritten.
+            os.link(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return {'backupPath': str(backup), 'localDatabaseName': destination.name, 'recordCounts': counts}
+
+
+def initialize_local_database(directory, name, industry, workspace):
+    if industry not in INDUSTRIES or not re.fullmatch(r'[a-f0-9-]{36}', workspace):
+        raise ValueError('Invalid new workspace identity.')
+    database = database_file(directory, name)
+    database.parent.mkdir(mode=0o700, parents=True, exist_ok=False)
+    descriptor = os.open(database, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+    os.environ.update(YENKASA_DATA_DIR=str(database.parent), YENKASA_LOCAL_DATABASE_NAME=name,
+                      YENKASA_WORKSPACE_ID=workspace, YENKASA_WORKSPACE_INDUSTRY=industry,
+                      YENKASA_INITIALIZING_LOCAL_DB='1', YENKASA_SKIP_SCHEMA_CREATE='0')
+    # Reuse the same model and compatibility migrations as normal startup.
+    from app.main import engine, IndustrySelection, Session, now_iso
+    try:
+        with Session(engine) as session:
+            session.add(IndustrySelection(industry_profile=industry, selected_at=now_iso()))
+            session.commit()
+    finally:
+        engine.dispose()
+    counts = verify_backup(database)
+    if 'companies' not in counts or counts['companies'] != 0:
+        raise ValueError('The new local database was not initialized safely.')
+    return {'localDatabaseName': name, 'recordCounts': counts}
+
+
+def discover_workspace(directory: str, name=None) -> dict:
     """Return workspace metadata without changing the database or its directory."""
-    database = Path(directory).resolve() / 'data' / 'yenkasa-local.db'
+    database = database_file(Path(directory).resolve() / 'data', name, allow_legacy=True)
     if not database.is_file():
         return {'available': False, 'compatible': False, 'reason': 'database_missing'}
     try:
@@ -45,12 +169,15 @@ def discover_workspace(directory: str) -> dict:
                 return {'available': True, 'compatible': False, 'reason': 'organization_table_missing'}
             columns = {row[1] for row in source.execute('PRAGMA table_info(companies)')}
             identity_columns = {'id', 'workspace_id', 'industry_profile'}
-            if not identity_columns.issubset(columns):
+            if not {'id', 'industry_profile'}.issubset(columns):
                 return {'available': True, 'compatible': False, 'reason': 'workspace_identity_missing'}
             if 'user_accounts' not in tables:
                 return {'available': True, 'compatible': False, 'reason': 'authentication_table_missing'}
             selected = [name for name in ('id', 'workspace_id', 'industry_profile', 'registered_name', 'trading_name', 'created_at') if name in columns]
             records = source.execute(f"SELECT {', '.join(selected)} FROM companies").fetchmany(2)
+            if not records:
+                return {'available': True, 'compatible': False, 'reason': 'organization_pending',
+                        'databaseName': database.name}
             if len(records) != 1:
                 return {'available': True, 'compatible': False, 'reason': 'organization_count_invalid'}
             company = dict(zip(selected, records[0]))
@@ -59,8 +186,13 @@ def discover_workspace(directory: str) -> dict:
                 'BLOCK_FACTORY_MANUFACTURING', 'BEVERAGE_WATER_MANUFACTURING',
             }
             industry = company.get('industry_profile')
-            if not company.get('workspace_id') or industry not in known_industries:
+            if industry not in known_industries:
                 return {'available': True, 'compatible': False, 'reason': 'workspace_identity_invalid'}
+            if not identity_columns.issubset(columns) or not company.get('workspace_id'):
+                return {'available': True, 'compatible': False, 'reason': 'legacy_migration_required',
+                        'industryId': industry, 'databaseName': database.name,
+                        'organizationName': company.get('trading_name') or company.get('registered_name'),
+                        'organizationId': str(company['id'])}
             counts = {}
             for table in ('user_accounts', 'sales_records', 'product_catalog_items', 'school_profiles'):
                 if table in tables:
@@ -70,6 +202,7 @@ def discover_workspace(directory: str) -> dict:
             return {
                 'available': True,
                 'compatible': True,
+                'databaseName': database.name,
                 'organizationId': str(company.get('id') or ''),
                 'workspaceId': str(company.get('workspace_id')),
                 'industryId': industry,

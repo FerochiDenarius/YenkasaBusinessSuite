@@ -42,3 +42,8 @@ jobs:
         env:
           YENKASA_RECOVERY_TEST_DATABASE_URL: postgresql://suite_test:suite_test_only@127.0.0.1:5432/suite_recovery_test
         run: python -m pytest -q tests/python/test_postgres_workspace_migration.py
+      - name: Verify named PostgreSQL creation and migration for all industries
+        working-directory: services/local-api
+        env:
+          YENKASA_RECOVERY_TEST_DATABASE_URL: postgresql://suite_test:suite_test_only@127.0.0.1:5432/suite_recovery_test
+        run: python -m pytest -q tests/test_postgres_database_creation.py

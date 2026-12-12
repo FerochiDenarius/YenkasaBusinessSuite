@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Blocks, Building2, Check, Cloud, Database, Factory, GraduationCap, RefreshCw } from 'lucide-react';
-import { CloudDatabaseConnectionForm } from './CloudDatabaseSetupPage';
+import { CloudDatabaseConnectionForm, LocalDatabaseNameForm } from './CloudDatabaseSetupPage';
 import type { IndustryProfile } from './api';
 import type { DiscoveredWorkspace } from './database-discovery-types';
 
@@ -24,6 +24,8 @@ function createdLabel(value: string | null): string {
 }
 
 function statusLabel(row: DiscoveredWorkspace): string {
+  if (row.status === 'setup_pending') return 'Ready for Organization Setup';
+  if (row.status === 'legacy_migration_required') return 'Local Schema Upgrade Required';
   if (row.status === 'local_and_cloud') return 'Local & Cloud';
   if (row.status === 'local_only') return 'Local Only';
   if (row.status === 'cloud_only') return 'Cloud Only';
@@ -38,11 +40,13 @@ export function AvailableDatabasesPage({
   onBack,
   industryFilter,
 }: {
-  onConfigureNew: () => void;
+  onConfigureNew?: () => void;
   onSelected: (industryId: IndustryProfile) => void | Promise<void>;
   onBack?: () => void;
   industryFilter?: IndustryProfile;
 }) {
+  const [create, setCreate] = useState(false);
+  const [rename, setRename] = useState<DiscoveredWorkspace | null>(null);
   const [repair, setRepair] = useState<string | null>(null);
   const [rows, setRows] = useState<DiscoveredWorkspace[]>([]);
   const [selected, setSelected] = useState('');
@@ -85,6 +89,11 @@ export function AvailableDatabasesPage({
   };
 
   const repairable = (row: DiscoveredWorkspace) => row.id.startsWith('cloud:') && row.status !== 'identity_mismatch';
+  const selectedRow = rows.find(row => row.id === selected);
+  if (create) return <CloudDatabaseConnectionForm industry={industryFilter} createWorkspace onBack={() => { setCreate(false); void refresh(); }} />;
+  if (rename?.registeredWorkspaceId) return <LocalDatabaseNameForm workspaceId={rename.registeredWorkspaceId}
+    initialName={rename.localDatabaseName ?? ''} pending={rename.status === 'setup_pending'}
+    onBack={() => setRename(null)} onSaved={() => { setRename(null); void refresh(); }} />;
   if (repair) return <CloudDatabaseConnectionForm connectionId={repair} onBack={() => setRepair(null)} onSaved={() => { setRepair(null); void refresh(); }} />;
   return <section className="available-databases-page" aria-labelledby="available-databases-title">
     {onBack && <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back</button>}
@@ -96,16 +105,17 @@ export function AvailableDatabasesPage({
     {error && <div className="available-db-message error" role="alert"><AlertCircle size={18} />{error}</div>}
     <div className="available-db-table-wrap">
       <table className="available-db-table">
-        <thead><tr><th scope="col">Organization</th><th scope="col">Database</th><th scope="col">Industry</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
+        <thead><tr><th scope="col">Organization</th><th scope="col">Local Database</th><th scope="col">Cloud Database</th><th scope="col">Industry</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
         <tbody>
-          {loading && <tr><td colSpan={5} className="available-db-empty">Checking saved local workspaces and configured cloud databases…</td></tr>}
-          {!loading && rows.length === 0 && <tr><td colSpan={5} className="available-db-empty">No compatible organization databases were found on this device.</td></tr>}
+          {loading && <tr><td colSpan={6} className="available-db-empty">Checking saved local workspaces and configured cloud databases…</td></tr>}
+          {!loading && rows.length === 0 && <tr><td colSpan={6} className="available-db-empty">No compatible organization databases were found on this device.</td></tr>}
           {!loading && rows.map((row) => {
             const industry = row.industryId ? industryNames[row.industryId] : 'Unknown industry';
             const Icon = row.industryId ? industryIcons[row.industryId] : Database;
             return <tr key={row.id} className={`${selected === row.id ? 'selected' : ''} ${row.selectable ? 'selectable' : ''}`} onClick={() => (row.selectable || repairable(row)) && setSelected(row.id)}>
-              <td><div className="available-db-org"><input aria-label={`Select ${row.organizationName ?? row.databaseName ?? 'organization'}`} type="radio" checked={selected === row.id} disabled={!row.selectable && !repairable(row)} onChange={() => setSelected(row.id)} /><span className={`available-db-industry-icon ${row.industryId?.toLowerCase() ?? ''}`}><Icon size={25} /></span><span><strong>{row.organizationName ?? (row.status === 'cloud_unavailable' ? 'Saved cloud workspace' : 'Organization name unavailable')}</strong><small>{row.organizationId ?? 'Organization ID unavailable'}</small></span></div></td>
-              <td style={{ overflowWrap: 'anywhere', maxWidth: 210 }}>{row.databaseName ?? '—'}</td>
+              <td><div className="available-db-org"><input aria-label={`Select ${row.organizationName ?? row.databaseName ?? 'organization'}`} type="radio" checked={selected === row.id} disabled={!row.selectable && !repairable(row)} onChange={() => setSelected(row.id)} /><span className={`available-db-industry-icon ${row.industryId?.toLowerCase() ?? ''}`}><Icon size={25} /></span><span><strong>{row.organizationName ?? (row.status === 'setup_pending' ? 'New organization' : row.status === 'cloud_unavailable' ? 'Saved cloud workspace' : 'Organization name unavailable')}</strong><small>{row.organizationId ?? 'Organization ID unavailable'}</small></span></div></td>
+              <td style={{ overflowWrap: 'anywhere', maxWidth: 210 }}>{row.localDatabaseName ?? (row.localAvailable ? row.databaseName : null) ?? '—'}</td>
+              <td style={{ overflowWrap: 'anywhere', maxWidth: 210 }}>{row.cloudDatabaseName ?? (!row.localAvailable ? row.databaseName : null) ?? '—'}</td>
               <td><span className={`available-db-industry-pill ${row.industryId?.toLowerCase() ?? ''}`}>{industry}</span></td>
               <td>{createdLabel(row.createdAt)}</td>
               <td><span className={`available-db-status ${row.status}`}>
@@ -118,7 +128,14 @@ export function AvailableDatabasesPage({
     </div>
     <footer className="available-db-actions">
       <button className="available-db-button outline" type="button" disabled={loading} onClick={() => void refresh()}><RefreshCw size={19} />Refresh</button>
-      <div>{rows.some(row => row.id === selected && repairable(row)) && <button className="available-db-button outline" type="button" onClick={() => setRepair(selected)}>Edit Connection</button>}<button className="available-db-button outline" type="button" onClick={onConfigureNew}>Configure New Database</button><button className="available-db-button primary" type="button" disabled={!rows.some((row) => row.id === selected && row.selectable) || using || loading} onClick={() => void useSelected()}>{using ? 'Opening…' : 'Use Selected Database'}<span>→</span></button></div>
+      <div>
+        {selectedRow && repairable(selectedRow) && <button className="available-db-button outline" type="button" onClick={() => setRepair(selected)}>Edit Connection</button>}
+        {selectedRow?.registeredWorkspaceId && selectedRow.localAvailable && selectedRow.status !== 'identity_mismatch' &&
+          <button className="available-db-button outline" type="button" onClick={() => setRename(selectedRow)}>Change Local Name</button>}
+        {onConfigureNew && <button className="available-db-button outline" type="button" onClick={onConfigureNew}>Configure Database</button>}
+        <button className="available-db-button outline" type="button" onClick={() => setCreate(true)}>Create Database</button>
+        <button className="available-db-button primary" type="button" disabled={!selectedRow?.selectable || using || loading} onClick={() => void useSelected()}>{using ? 'Opening…' : 'Use Selected Database'}<span>→</span></button>
+      </div>
     </footer>
   </section>;
 }

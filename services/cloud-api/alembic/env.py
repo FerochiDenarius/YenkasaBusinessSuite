@@ -7,7 +7,8 @@ from alembic import context
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 database_url = (os.getenv('DATABASE_URL') or os.getenv('CLOUD_DATABASE_URL') or '').strip()
-if not database_url:
+provided_connection = context.config.attributes.get('connection')
+if not database_url and provided_connection is None:
     raise RuntimeError('DATABASE_URL is required to run the Supabase migration.')
 
 context.config.set_main_option('sqlalchemy.url', database_url.replace('%', '%%'))
@@ -15,6 +16,11 @@ target_metadata = None
 
 
 def run_migrations_online() -> None:
+    if provided_connection is not None:
+        context.configure(connection=provided_connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
     from sqlalchemy import engine_from_config, pool
 
     configuration = context.config.get_section(context.config.config_ini_section, {})

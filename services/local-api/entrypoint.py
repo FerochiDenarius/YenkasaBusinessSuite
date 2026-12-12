@@ -18,20 +18,44 @@ if __name__ == '__main__':
         print('PostgreSQL binary driver self-test passed')
         print('Cryptographic self-test passed')
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[1] == '--inspect-workspace':
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--inspect-workspace':
         import json
         from workspace_storage import inspect_workspace
-        print(json.dumps(inspect_workspace(sys.argv[2])))
+        print(json.dumps(inspect_workspace(*sys.argv[2:])))
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[1] == '--discover-workspace':
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--discover-workspace':
         import json
         from workspace_storage import discover_workspace
-        print(json.dumps(discover_workspace(sys.argv[2])))
+        print(json.dumps(discover_workspace(*sys.argv[2:])))
+        sys.exit(0)
+    if sys.argv[1:] == ['--local-database-admin']:
+        import json
+        import sqlite3
+        from workspace_storage import initialize_local_database, migrate_local_database
+        try:
+            payload = json.load(sys.stdin)
+            handlers = {'create': initialize_local_database, 'rename': migrate_local_database}
+            result = handlers[payload.pop('operation')](**payload)
+            print(json.dumps({'ok': True, **result}))
+        except ValueError as error:
+            print(json.dumps({'ok': False, 'message': str(error)}))
+        except (sqlite3.Error, OSError):
+            print(json.dumps({'ok': False, 'message': 'The local database could not be safely prepared. Check disk space and close other connections.'}))
         sys.exit(0)
     if sys.argv[1:] == ['--discover-cloud']:
         import json
         from workspace_storage import discover_cloud_workspace
         print(json.dumps(discover_cloud_workspace(json.load(sys.stdin))))
+        sys.exit(0)
+    if sys.argv[1:] == ['--cloud-database-admin']:
+        import json
+        from cloud_database_admin import prepare_postgres, result
+        try:
+            payload = json.load(sys.stdin)
+            status = prepare_postgres(**payload)
+        except ValueError as error:
+            status = result('connection_failed', message=str(error))
+        print(json.dumps(status))
         sys.exit(0)
     import uvicorn
     from app.main import app

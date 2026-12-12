@@ -4,7 +4,7 @@ import type { IndustryId } from '@yenkasa/industry-registry';
 import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
-import type { DiscoveredWorkspace } from './database-discovery-types';
+import type { DiscoveredWorkspace, CloudDatabaseInput, CloudDatabaseAssessment } from './database-discovery-types';
 
 declare global {
   interface Window {
@@ -21,11 +21,13 @@ declare global {
       bundledSchool?: boolean;
       apiBaseUrl: string;
       workspace: {
-        current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean } | null>;
+        current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean; localDatabaseName: string } | null>;
         list: () => Promise<Array<{ id: string; industryId: IndustryId }>>;
-        open: (industryId: IndustryId) => Promise<boolean>;
+        open: (industryId: IndustryId, workspaceId?: string) => Promise<boolean>;
         discoverDatabases: () => Promise<DiscoveredWorkspace[]>;
         useDiscovered: (workspaceId: string) => Promise<boolean>;
+        createDatabase: (payload: { industryId: IndustryId; localDatabaseName: string; cloud?: CloudDatabaseInput }) => Promise<{ id: string; opened: boolean }>;
+        renameLocalDatabase: (payload: { workspaceId: string; localDatabaseName: string; username: string; password: string }) => Promise<{ ok: boolean; localDatabaseName: string }>;
       };
       print: () => Promise<boolean>;
       exportPdf: (
@@ -40,33 +42,10 @@ declare global {
         } | null>;
       };
       cloud: {
-        getConfig: (id?: string) => Promise<{
-          projectUrl: string;
-          projectRef: string;
-          databaseHost: string;
-          databasePort: number;
-          databaseName: string;
-          databaseUser: string;
-          passwordConfigured: boolean;
-        }>;
-        testConfig: (payload: {
-          projectUrl: string;
-          projectRef: string;
-          databaseHost: string;
-          databasePort: number;
-          databaseName: string;
-          databaseUser: string;
-          databasePassword?: string;
-        }, id?: string) => Promise<{ ok: boolean }>;
-        saveConfig: (payload: {
-          projectUrl: string;
-          projectRef: string;
-          databaseHost: string;
-          databasePort: number;
-          databaseName: string;
-          databaseUser: string;
-          databasePassword?: string;
-        }, id?: string) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
+        getConfig: (id?: string) => Promise<Omit<CloudDatabaseInput, 'databasePassword'> & { localDatabaseName: string; passwordConfigured: boolean }>;
+        testConfig: (payload: CloudDatabaseInput, id?: string, industryId?: IndustryId) => Promise<CloudDatabaseAssessment & { ok: boolean }>;
+        saveConfig: (payload: CloudDatabaseInput, id?: string) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
+        prepareDatabase: (payload: CloudDatabaseInput) => Promise<CloudDatabaseAssessment>;
       };
       industry: {
         available: () => Promise<IndustryDiscoveryResult>;

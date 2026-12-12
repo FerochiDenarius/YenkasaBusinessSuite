@@ -11,6 +11,10 @@ depends_on = None
 
 
 def upgrade():
+    has_jwt_policy_role = op.get_bind().exec_driver_sql(
+        "SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') "
+        "AND to_regprocedure('auth.jwt()') IS NOT NULL"
+    ).scalar()
     inspector = sa.inspect(op.get_bind())
     profile_columns = {column['name'] for column in inspector.get_columns('school_profiles')}
     if 'school_abbreviation' not in profile_columns:
@@ -39,12 +43,13 @@ def upgrade():
 
     op.execute('ALTER TABLE public.staff_id_sequences ENABLE ROW LEVEL SECURITY')
     op.execute('DROP POLICY IF EXISTS staff_id_sequences_company_scope ON public.staff_id_sequences')
-    op.execute(
-        """CREATE POLICY staff_id_sequences_company_scope ON public.staff_id_sequences
-            FOR ALL TO authenticated
-            USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
-            WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
-    )
+    if has_jwt_policy_role:
+        op.execute(
+            """CREATE POLICY staff_id_sequences_company_scope ON public.staff_id_sequences
+                FOR ALL TO authenticated
+                USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
+                WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
+        )
 
 
 def downgrade():

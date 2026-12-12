@@ -14,6 +14,7 @@ SERVICE = ROOT / 'services' / 'local-api'
 DEFAULT_OUTPUT = ROOT / 'apps' / 'desktop' / 'packaging' / 'local-api'
 TELEMETRY_CONFIG = ROOT / 'apps' / 'desktop' / 'packaging' / 'telemetry-client.json'
 SCHOOL_CLOUD_MIGRATIONS = ROOT / 'services' / 'cloud-api' / 'industry_migrations' / 'school_management'
+CLOUD_MIGRATIONS = ROOT / 'services' / 'cloud-api' / 'alembic'
 DEFAULT_PYINSTALLER = SERVICE / ('.venv/Scripts/pyinstaller.exe' if sys.platform == 'win32' else '.venv/bin/pyinstaller')
 
 
@@ -24,8 +25,8 @@ def main() -> None:
             'PyInstaller is not installed. Run: '
             'services/local-api/.venv/bin/pip install -r services/local-api/requirements-build.txt'
         )
-    if not SCHOOL_CLOUD_MIGRATIONS.is_dir():
-        raise SystemExit('School cloud migrations are missing; refusing to build without schema upgrades.')
+    if not SCHOOL_CLOUD_MIGRATIONS.is_dir() or not CLOUD_MIGRATIONS.is_dir():
+        raise SystemExit('Cloud migrations are missing; refusing to build without schema upgrades.')
     custom_output = os.environ.get('YENKASA_LOCAL_API_OUTPUT')
     output = Path(custom_output).resolve() if custom_output else DEFAULT_OUTPUT
     if custom_output:
@@ -49,6 +50,8 @@ def main() -> None:
         '--collect-submodules', 'sqlalchemy', '--collect-submodules', 'pydantic',
         '--collect-submodules', 'yenkasa_telemetry', '--collect-submodules', 'psycopg',
         '--add-data', f'{SCHOOL_CLOUD_MIGRATIONS}{os.pathsep}cloud-api/industry_migrations/school_management',
+        '--add-data', f'{CLOUD_MIGRATIONS}{os.pathsep}cloud-api/alembic',
+        '--collect-submodules', 'alembic',
         *crypto_options,
         str(SERVICE / 'entrypoint.py'),
     ]

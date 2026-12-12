@@ -1,3 +1,4 @@
+import type { CloudDatabaseInput } from '../renderer/database-discovery-types';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IndustryId } from '@yenkasa/industry-registry';
 import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
@@ -40,31 +41,20 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   },
   cloud: {
     getConfig: (id?: string) => ipcRenderer.invoke('cloud:get-config', id),
-    testConfig: (payload: {
-      projectUrl: string;
-      projectRef: string;
-      databaseHost: string;
-      databasePort: number;
-      databaseName: string;
-      databaseUser: string;
-      databasePassword?: string;
-    }, id?: string) => ipcRenderer.invoke('cloud:test-config', payload, id),
-    saveConfig: (payload: {
-      projectUrl: string;
-      projectRef: string;
-      databaseHost: string;
-      databasePort: number;
-      databaseName: string;
-      databaseUser: string;
-      databasePassword?: string;
-    }, id?: string) => ipcRenderer.invoke('cloud:save-config', payload, id),
+    testConfig: (payload: CloudDatabaseInput, id?: string, industryId?: IndustryId) => ipcRenderer.invoke('cloud:test-config', payload, id, industryId),
+    saveConfig: (payload: CloudDatabaseInput, id?: string) => ipcRenderer.invoke('cloud:save-config', payload, id),
+    prepareDatabase: (payload: CloudDatabaseInput) => ipcRenderer.invoke('cloud:prepare-database', payload),
   },
   workspace: {
     current: () => ipcRenderer.invoke('workspace:current'),
     list: () => ipcRenderer.invoke('workspace:list'),
-    open: (industryId: IndustryId) => ipcRenderer.invoke('workspace:open', industryId) as Promise<boolean>,
+    open: (industryId: IndustryId, workspaceId?: string) => ipcRenderer.invoke('workspace:open', industryId, workspaceId) as Promise<boolean>,
     discoverDatabases: () => ipcRenderer.invoke('database:discover'),
     useDiscovered: (workspaceId: string) => ipcRenderer.invoke('database:use', workspaceId) as Promise<boolean>,
+    createDatabase: (payload: { industryId: IndustryId; localDatabaseName: string; cloud?: CloudDatabaseInput }) =>
+      ipcRenderer.invoke('database:create-workspace', payload),
+    renameLocalDatabase: (payload: { workspaceId: string; localDatabaseName: string; username: string; password: string }) =>
+      ipcRenderer.invoke('database:rename-local', payload),
   },
   industry: {
     available: () => ipcRenderer.invoke('industry:available') as Promise<IndustryDiscoveryResult>,

@@ -24,23 +24,29 @@ SCHOOL_TABLES = (
 
 
 def upgrade() -> None:
+    has_jwt_policy_role = op.get_bind().exec_driver_sql(
+        "SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') "
+        "AND to_regprocedure('auth.jwt()') IS NOT NULL"
+    ).scalar()
     op.execute('ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY')
     op.execute('DROP POLICY IF EXISTS companies_school_tenant_scope ON public.companies')
-    op.execute(
-        """CREATE POLICY companies_school_tenant_scope ON public.companies
-            FOR ALL TO authenticated
-            USING (id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
-            WITH CHECK (id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
-    )
+    if has_jwt_policy_role:
+        op.execute(
+            """CREATE POLICY companies_school_tenant_scope ON public.companies
+                FOR ALL TO authenticated
+                USING (id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
+                WITH CHECK (id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
+        )
     for table in SCHOOL_TABLES:
         op.execute(f'ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY')
         op.execute(f'DROP POLICY IF EXISTS {table}_company_scope ON public.{table}')
-        op.execute(
-            f"""CREATE POLICY {table}_company_scope ON public.{table}
-                FOR ALL TO authenticated
-                USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
-                WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
-        )
+        if has_jwt_policy_role:
+            op.execute(
+                f"""CREATE POLICY {table}_company_scope ON public.{table}
+                    FOR ALL TO authenticated
+                    USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
+                    WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
+            )
 
 
 def downgrade() -> None:

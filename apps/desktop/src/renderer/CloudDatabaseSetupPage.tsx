@@ -1,204 +1,222 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Cloud, Eye, EyeOff, KeyRound, Save, ShieldCheck, TestTube2 } from 'lucide-react';
+import { Cloud, Database, Eye, EyeOff, Save, TestTube2 } from 'lucide-react';
 import { ProductLogo } from './ProductLogo';
 import { AvailableDatabasesPage } from './AvailableDatabasesPage';
+import type { CloudDatabaseAssessment, CloudDatabaseInput } from './database-discovery-types';
 import type { IndustryProfile } from './api';
 
-type CloudForm = {
-  projectUrl: string;
-  projectRef: string;
-  databaseHost: string;
-  databasePort: string;
-  databaseName: string;
-  databaseUser: string;
-  databasePassword: string;
+const initialForm = {
+  projectUrl: '', projectRef: '', databaseHost: '', databasePort: '5432', databaseName: '', databaseUser: '', databasePassword: '',
+};
+const labels: Record<CloudDatabaseAssessment['state'], string> = {
+  connection_failed: 'Connection failed',
+  database_not_found: 'Database not found',
+  database_not_initialized: 'Connection verified · Database exists but is not initialized',
+  database_initialized: 'Connection verified · Database initialized',
+  incompatible_database: 'Connection verified · Incompatible database',
+  ready_for_association: 'Connection verified · Ready for workspace association',
+};
+const industryNames: Record<IndustryProfile, string> = {
+  SCHOOL_MANAGEMENT: 'School Management', BUILDERS_STOCK_MANAGEMENT: 'Builders Stock',
+  BLOCK_FACTORY_MANUFACTURING: 'Block Factory', BEVERAGE_WATER_MANUFACTURING: 'Beverage and Water Manufacturing',
 };
 
-const initialForm: CloudForm = {
-  projectUrl: '',
-  projectRef: '',
-  databaseHost: '',
-  databasePort: '5432',
-  databaseName: '',
-  databaseUser: '',
-  databasePassword: '',
-};
-
-function normalizeProjectUrl(value: string): string {
-  const parsed = new URL(value.trim());
-  if (parsed.protocol !== 'https:') throw new Error('Project URL must begin with https://. Do not paste a PostgreSQL connection string here.');
-  return parsed.origin;
-}
-
-export function CloudDatabaseSetupPage({ onSaved, onWorkspaceSelected, onBack }: { onSaved?: () => void; onWorkspaceSelected?: (industryId: IndustryProfile) => void | Promise<void>; onBack?: () => void }) {
+export function CloudDatabaseSetupPage({ onSaved, onWorkspaceSelected, onBack, industry }: {
+  onSaved?: () => void; onWorkspaceSelected?: (industryId: IndustryProfile) => void | Promise<void>;
+  onBack?: () => void; industry?: IndustryProfile;
+}) {
   const [view, setView] = useState<'available' | 'configure'>('available');
-  if (view === 'available') return <div className="cloud-setup-page"><AvailableDatabasesPage
+  return view === 'available' ? <div className="cloud-setup-page"><AvailableDatabasesPage
     onConfigureNew={() => setView('configure')}
     onSelected={async (industryId) => { await onWorkspaceSelected?.(industryId); }}
     onBack={onBack}
-  /></div>;
-  return <CloudDatabaseConnectionForm onSaved={onSaved} onBack={() => setView('available')} />;
+  /></div> : <CloudDatabaseConnectionForm industry={industry} onSaved={onSaved} onBack={() => setView('available')} />;
 }
 
-export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId }: { onSaved?: () => void; onBack: () => void; connectionId?: string }) {
-  const [form, setForm] = useState<CloudForm>(initialForm);
+export function LocalDatabaseNameForm({ initialName, workspaceId, onSaved, onBack, pending }: {
+  initialName: string; workspaceId: string; onSaved: (name: string) => void; onBack: () => void; pending?: boolean;
+}) {
+  const [name, setName] = useState(initialName);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function rename() {
+    setBusy(true);
+    setError('');
+    try {
+      if (!window.desktopBridge) throw new Error('Local database management requires the desktop application.');
+      const result = await window.desktopBridge.workspace.renameLocalDatabase({
+        workspaceId, localDatabaseName: name, username, password,
+      });
+      onSaved(result.localDatabaseName);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to rename the local database.');
+    } finally { setPassword(''); setBusy(false); }
+  }
+  return <form className="reference-card cloud-connection-card" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
+    <h3><Database size={21} /> Name the Local Database</h3>
+    <p>Business Suite verifies a backup before switching database files. The workspace and its records stay in place.</p>
+    <label>Local database name<input required value={name} placeholder="my_business.db" onChange={event => setName(event.target.value)} disabled={busy} /></label>
+    {!pending && <>
+      <label>Workspace owner username or email<input autoComplete="username" required value={username} onChange={event => setUsername(event.target.value)} disabled={busy} /></label>
+      <label>Workspace owner password<input autoComplete="current-password" type="password" required value={password} onChange={event => setPassword(event.target.value)} disabled={busy} /></label>
+    </>}
+    <div className="cloud-setup-actions"><button className="outline" type="button" onClick={onBack} disabled={busy}>Cancel</button>
+      <button className="primary-button" disabled={busy}>{busy ? 'Backing up and verifying…' : 'Save Local Database Name'}</button></div>
+    {error && <p className="save-error" role="alert">{error}</p>}
+  </form>;
+}
+
+export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, industry, createWorkspace = false }: {
+  onSaved?: () => void; onBack: () => void; connectionId?: string; industry?: IndustryProfile; createWorkspace?: boolean;
+}) {
+  const [form, setForm] = useState(initialForm);
+  const [workspace, setWorkspace] = useState<{ id: string; localDatabaseName: string } | null>(null);
+  const [editingLocal, setEditingLocal] = useState(false);
+  const [localName, setLocalName] = useState('');
+  const [selectedIndustry, setSelectedIndustry] = useState<IndustryProfile | ''>(industry ?? '');
+  const [includeCloud, setIncludeCloud] = useState(!createWorkspace);
+  const [cloudNameEdited, setCloudNameEdited] = useState(false);
   const [passwordConfigured, setPasswordConfigured] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [tested, setTested] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState('Not tested yet');
-  const [message, setMessage] = useState('');
+  const [assessment, setAssessment] = useState<CloudDatabaseAssessment>();
+  const [busy, setBusy] = useState<'test' | 'create' | 'save' | ''>('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const cloud = window.desktopBridge?.cloud;
-    if (!cloud) {
-      setError('Secure cloud configuration is available only inside the installed desktop application.');
-      return;
-    }
-    cloud
-      .getConfig(connectionId)
-      .then((config) => {
+    if (createWorkspace) return;
+    let mounted = true;
+    const bridge = window.desktopBridge;
+    if (!bridge) return;
+    void Promise.all([bridge.cloud.getConfig(connectionId), connectionId ? Promise.resolve(null) : bridge.workspace.current()])
+      .then(([saved, active]) => {
+        if (!mounted) return;
         setForm({
-          projectUrl: config.projectUrl,
-          projectRef: config.projectRef,
-          databaseHost: config.databaseHost,
-          databasePort: String(config.databasePort),
-          databaseName: config.databaseName,
-          databaseUser: config.databaseUser,
-          databasePassword: '',
+          projectUrl: saved.projectUrl, projectRef: saved.projectRef, databaseHost: saved.databaseHost,
+          databasePort: String(saved.databasePort), databaseName: saved.databaseName, databaseUser: saved.databaseUser, databasePassword: '',
         });
-        setPasswordConfigured(config.passwordConfigured);
+        setPasswordConfigured(saved.passwordConfigured);
+        setWorkspace(active);
+        setLocalName(saved.localDatabaseName);
       })
-      .catch(() => setError('Unable to load the saved cloud configuration.'));
-  }, [connectionId]);
+      .catch(() => { if (mounted) setError('Unable to load the database configuration.'); });
+    return () => { mounted = false; };
+  }, [connectionId, createWorkspace]);
 
-  const update = (key: keyof CloudForm, value: string) => {
-    setForm((current) => ({ ...current, [key]: value }));
-    setTested(false);
-    setStatus('Not tested yet');
-    setMessage('');
+  function update(field: keyof typeof form, value: string) {
+    if (field === 'databaseName') setCloudNameEdited(true);
+    setForm(current => ({ ...current, [field]: value }));
+    setAssessment(undefined);
     setError('');
-  };
+  }
 
-  const validate = () => {
-    try {
-      normalizeProjectUrl(form.projectUrl);
-    } catch (error) {
-      return error instanceof Error ? error.message : 'Enter the Supabase project URL, for example https://your-project.supabase.co.';
+  function cloudInput(): CloudDatabaseInput {
+    if (!form.databaseHost.trim() || !form.databaseName.trim() || !form.databaseUser.trim() || (!form.databasePassword && !passwordConfigured)) {
+      throw new Error('Enter the PostgreSQL host, cloud database name, user and password.');
     }
-    if (!form.projectRef.trim()) return 'Enter the project reference shown in Supabase Project Settings.';
-    if (!form.databaseHost.trim()) return 'Enter the PostgreSQL host from Supabase Connect.';
-    const port = Number(form.databasePort);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return 'Enter a valid database port between 1 and 65535.';
-    if (!form.databaseName.trim()) return 'Enter the database name.';
-    if (!form.databaseUser.trim()) return 'Enter the database username.';
-    if (!form.databasePassword.trim() && !passwordConfigured) return 'Enter the database password.';
-    return '';
-  };
+    const databasePort = Number(form.databasePort);
+    if (!Number.isInteger(databasePort) || databasePort < 1 || databasePort > 65535) throw new Error('Enter a valid PostgreSQL port.');
+    return { ...form, databasePort };
+  }
 
-  const testConnection = async () => {
-    const validationError = validate();
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-    if (!window.desktopBridge?.cloud) {
-      setError('Secure cloud configuration is available only inside the installed desktop application.');
-      return;
-    }
-    setTesting(true);
+  async function submit(operation: 'test' | 'create' | 'save') {
+    setBusy(operation);
     setError('');
-    setMessage('Testing the Supabase connection securely…');
+    setNotice('');
     try {
-      const result = await window.desktopBridge.cloud.testConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
-      const verification = result as { ok: boolean; compatible?: boolean; reason?: string };
-      if (connectionId && verification.compatible !== true) {
-        setTested(false);
-        setStatus('Connected — workspace not verified');
-        setMessage('PostgreSQL accepted the credentials. Workspace inspection: ' + (verification.reason ?? 'unknown').replaceAll('_', ' ') + '. Saving is blocked to protect existing data.');
-        return;
+      const bridge = window.desktopBridge;
+      if (!bridge) throw new Error('Database configuration requires the desktop application.');
+      if (operation === 'test') {
+        if (createWorkspace && !selectedIndustry) throw new Error('Choose the industry for this database.');
+        setAssessment(await bridge.cloud.testConfig(cloudInput(), connectionId, createWorkspace && selectedIndustry ? selectedIndustry : undefined));
+      } else if (operation === 'create' && createWorkspace) {
+        if (!selectedIndustry || !localName.trim()) throw new Error('Choose the industry and enter a local database name.');
+        const result = await bridge.workspace.createDatabase({ industryId: selectedIndustry, localDatabaseName: localName, cloud: includeCloud ? cloudInput() : undefined });
+        if (!result.opened) {
+          setNotice('Database created. Install the industry package if needed, then open this workspace from Available Databases.');
+          setForm(current => ({ ...current, databasePassword: '' }));
+        }
+      } else if (operation === 'create') {
+        setAssessment(await bridge.cloud.prepareDatabase(cloudInput()));
+      } else {
+        await bridge.cloud.saveConfig(cloudInput(), connectionId);
+        setNotice('Cloud configuration saved.');
+        setForm(current => ({ ...current, databasePassword: '' }));
+        setPasswordConfigured(true);
+        onSaved?.();
       }
-      setTested(true);
-      setStatus('Connection verified');
-      setMessage('PostgreSQL is reachable. You can now save this configuration. Industry schema readiness is checked separately.');
     } catch (reason) {
-      setTested(false);
-      setStatus('Connection failed');
-      setError(reason instanceof Error ? reason.message : 'Supabase connection failed.');
-    } finally {
-      setTesting(false);
-    }
-  };
+      setError(reason instanceof Error ? reason.message : 'The database operation failed.');
+    } finally { setBusy(''); }
+  }
 
-  const save = async () => {
-    if (!tested) {
-      setError('Test the Supabase connection successfully before saving.');
-      return;
-    }
-    if (!window.desktopBridge?.cloud) {
-      setError('Secure cloud configuration is available only inside the installed desktop application.');
-      return;
-    }
-    setSaving(true);
-    setError('');
-    try {
-      await window.desktopBridge.cloud.saveConfig({ ...form, projectUrl: normalizeProjectUrl(form.projectUrl), databasePort: Number(form.databasePort) }, connectionId);
-      setPasswordConfigured(true);
-      setForm((current) => ({ ...current, databasePassword: '' }));
-      setMessage('Cloud configuration saved securely on this computer.');
-      onSaved?.();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to save cloud configuration.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const canInitialize = !assessment || assessment.state === 'database_not_found' || assessment.state === 'database_not_initialized';
+  if (editingLocal && workspace) return <LocalDatabaseNameForm workspaceId={workspace.id} initialName={localName}
+    onBack={() => setEditingLocal(false)} onSaved={name => { setLocalName(name); setEditingLocal(false); setNotice('Local database name saved.'); }} />;
 
-  return (
-    <div className="cloud-setup-page">
-      <ProductLogo className="cloud-setup-product-logo" />
-      <button className="industry-stage-back" type="button" onClick={onBack}>‹ &nbsp; Back to Available Databases</button>
-      <div className="setup-breadcrumb">⌂ &nbsp;›&nbsp; Installation &nbsp;›&nbsp; <strong>Cloud Database (Supabase)</strong></div>
-      <section className="setup-title">
-        <div className="setup-title-icon"><Cloud size={31} /></div>
-        <div>
-          <h2>{connectionId ? 'Edit Saved Connection' : 'Connect to Supabase'}</h2>
-          <p>Connect this organization to its own PostgreSQL database. Your local SQLite workspace remains available offline.</p>
-        </div>
+  return <div className="cloud-setup-page">
+    <ProductLogo className="cloud-setup-product-logo" />
+    <button className="industry-stage-back" type="button" onClick={onBack} disabled={Boolean(busy)}>‹ Back to Available Databases</button>
+    <section className="setup-title"><div className="setup-title-icon"><Database size={31} /></div>
+      <div><h2>{createWorkspace ? 'Create Database' : connectionId ? 'Edit Saved Connection' : 'Database Configuration'}</h2>
+        <p>Choose where this organization stores its records.</p></div></section>
+    <div className="cloud-setup-grid">
+      <section className="reference-card cloud-connection-card">
+        <h3><Database size={21} /> Local SQLite</h3>
+        {createWorkspace && !industry && <label>Industry<select value={selectedIndustry} disabled={Boolean(busy)}
+          onChange={event => { setSelectedIndustry(event.target.value as IndustryProfile); setAssessment(undefined); }}>
+          <option value="">Select industry</option>{Object.entries(industryNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+        </select></label>}
+        {createWorkspace ? <>
+          <label>Local database name<input value={localName} placeholder="my_business.db" disabled={Boolean(busy)} required
+            onChange={event => {
+              setLocalName(event.target.value);
+              if (!cloudNameEdited) {
+                setForm(current => ({ ...current, databaseName: event.target.value.replace(/\.(db|sqlite3?)$/i, '') }));
+                setAssessment(undefined);
+              }
+            }} /></label>
+          <label><span><input type="checkbox" checked={includeCloud} disabled={Boolean(busy)}
+            onChange={event => setIncludeCloud(event.target.checked)} /> Also configure a cloud database</span></label>
+        </> : <>
+          <label>Local database name<input value={localName} readOnly placeholder="No local database selected" /></label>
+          {workspace && <button className="outline" type="button" disabled={Boolean(busy)} onClick={() => setEditingLocal(true)}>Change Local Database Name</button>}
+        </>}
+        {createWorkspace && <button className="primary-button" type="button" disabled={Boolean(busy)} onClick={() => void submit('create')}>
+          <Database size={16} />{busy === 'create' ? 'Preparing…' : 'Create Database'}
+        </button>}
+        {notice && <p className="save-status" role="status">{notice}</p>}
+        {error && <p className="save-error" role="alert">{error}</p>}
       </section>
-
-      <div className="cloud-setup-grid">
-        <section className="reference-card cloud-instructions">
-          <h3><BookOpen size={21} /> Setup Instructions</h3>
-          <ol>
-            <li><strong>Create a Supabase account</strong><span>Go to supabase.com and create or sign in to the authorized deployment account.</span></li>
-            <li><strong>Create a project and database</strong><span>Choose your own Supabase project and database for this organization.</span></li>
-            <li><strong>Copy connection details</strong><span>Open Supabase → Connect → Database and select Session pooler. Copy its exact host, port, database name and user.</span></li>
-            <li><strong>Test before continuing</strong><span>Enter the project URL, project reference, host, port, database, user and password, then test the connection.</span></li>
-          </ol>
-          <div className="cloud-info-callout"><ShieldCheck size={21} /><span>Credentials are kept in the trusted desktop process. Passwords are encrypted with the operating-system credential store and are never returned to the renderer.</span></div>
-        </section>
-
-        <section className="reference-card cloud-connection-card">
-          <h3><KeyRound size={21} /> Supabase Connection Details</h3>
-          <label>Supabase Project URL<input data-testid="cloud-project-url" value={form.projectUrl} onChange={(event) => update('projectUrl', event.target.value)} placeholder="https://xxxxxxxx.supabase.co" /></label>
-          <label>Project Reference (Project ID)<input data-testid="cloud-project-ref" value={form.projectRef} onChange={(event) => update('projectRef', event.target.value)} placeholder="abcdefghijklmnop" /></label>
+      {includeCloud && <section className="reference-card cloud-connection-card">
+        <h3><Cloud size={21} /> Cloud PostgreSQL</h3>
+        <fieldset disabled={Boolean(busy)} style={{ display: 'contents' }}>
+          <label>Supabase Project URL (optional)<input data-testid="cloud-project-url" value={form.projectUrl} onChange={event => update('projectUrl', event.target.value)} placeholder="https://your-project.supabase.co" /></label>
+          <label>Supabase Project Reference<input data-testid="cloud-project-ref" value={form.projectRef} onChange={event => update('projectRef', event.target.value)} /></label>
           <div className="cloud-field-grid">
-            <label>Database Host<input data-testid="cloud-database-host" value={form.databaseHost} onChange={(event) => update('databaseHost', event.target.value)} placeholder="aws-0-region.pooler.supabase.com" /></label>
-            <label>Port<input data-testid="cloud-database-port" type="number" min={1} max={65535} value={form.databasePort} onChange={(event) => update('databasePort', event.target.value)} placeholder="5432" /></label>
-            <label>Database Name<input data-testid="cloud-database-name" value={form.databaseName} onChange={(event) => update('databaseName', event.target.value)} placeholder="Enter the database name from Supabase Connect" /></label>
-            <label>Database User<input data-testid="cloud-database-user" value={form.databaseUser} onChange={(event) => update('databaseUser', event.target.value)} placeholder="postgres.project-reference" /></label>
+            <label>Database Host<input data-testid="cloud-database-host" value={form.databaseHost} onChange={event => update('databaseHost', event.target.value)} /></label>
+            <label>Port<input data-testid="cloud-database-port" type="number" min={1} max={65535} value={form.databasePort} onChange={event => update('databasePort', event.target.value)} /></label>
+            <label>Cloud database name<input data-testid="cloud-database-name" value={form.databaseName} onChange={event => update('databaseName', event.target.value)} placeholder="my_business" /></label>
+            <label>Database User<input data-testid="cloud-database-user" value={form.databaseUser} onChange={event => update('databaseUser', event.target.value)} /></label>
           </div>
-          <label>Database Password<div className="cloud-password-field"><input data-testid="cloud-password" type={showPassword ? 'text' : 'password'} value={form.databasePassword} onChange={(event) => update('databasePassword', event.target.value)} placeholder={passwordConfigured ? 'Saved securely — enter only to replace' : 'Enter database password'} /><button type="button" aria-label={showPassword ? 'Hide database password' : 'Show database password'} onClick={() => setShowPassword((current) => !current)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
-          <p className="cloud-connection-note">Use the exact PostgreSQL Session Pooler details shown in Supabase Connect. Test Connection uses SSL. Schema initialization depends on the selected industry. Your database password is encrypted by the operating-system credential store.</p>
-          <div className="cloud-test-row"><button className="outline" type="button" data-testid="cloud-test" disabled={testing} onClick={testConnection}><TestTube2 size={16} />{testing ? 'Testing…' : 'Test Connection'}</button><span className={tested ? 'cloud-test-status success' : status === 'Connection failed' ? 'cloud-test-status failed' : 'cloud-test-status'}>{tested ? <CheckCircle2 size={16} /> : <Cloud size={16} />}{status}</span></div>
-          <div className="cloud-setup-actions"><button className="primary-button" type="button" data-testid="cloud-save" disabled={!tested || saving} onClick={save}><Save size={16} />{saving ? 'Saving…' : 'Save and Continue'}</button></div>
-          {message && <small className="save-status" role="status">{message}</small>}
-          {error && <small className="save-error" role="alert">{error}</small>}
-        </section>
-      </div>
+          <label>Database Password<div className="cloud-password-field">
+            <input data-testid="cloud-password" type={showPassword ? 'text' : 'password'} value={form.databasePassword} onChange={event => update('databasePassword', event.target.value)} placeholder={passwordConfigured ? 'Saved securely' : 'Enter password'} />
+            <button type="button" aria-label={showPassword ? 'Hide database password' : 'Show database password'} onClick={() => setShowPassword(current => !current)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+          </div></label>
+          <p className="cloud-connection-note">Test Connection is read-only. Create Database can initialize an empty PostgreSQL database. If your provider blocks creation, create one there first.</p>
+          <div className="cloud-test-row">
+            <button className="outline" type="button" data-testid="cloud-test" onClick={() => void submit('test')}><TestTube2 size={16} />{busy === 'test' ? 'Testing…' : 'Test Connection'}</button>
+            <span className="cloud-test-status" role="status">{assessment ? labels[assessment.state] : 'Not tested yet'}</span>
+          </div>
+          {assessment?.message && <p role="status">{assessment.message}</p>}
+          {!createWorkspace && <div className="cloud-setup-actions">
+            {!connectionId && <button className="outline" type="button" disabled={!canInitialize} onClick={() => void submit('create')}>{busy === 'create' ? 'Preparing…' : 'Create Database'}</button>}
+            <button className="primary-button" type="button" data-testid="cloud-save" disabled={!assessment?.compatible} onClick={() => void submit('save')}><Save size={16} />{busy === 'save' ? 'Saving…' : 'Save and Continue'}</button>
+          </div>}
+        </fieldset>
+      </section>}
     </div>
-  );
+  </div>;
 }

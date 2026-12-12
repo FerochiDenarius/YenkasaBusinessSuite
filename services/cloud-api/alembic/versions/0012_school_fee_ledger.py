@@ -28,6 +28,10 @@ def _create_unique_index(name: str, table: str, columns: list[str]) -> None:
 
 
 def upgrade() -> None:
+    has_jwt_policy_role = op.get_bind().exec_driver_sql(
+        "SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') "
+        "AND to_regprocedure('auth.jwt()') IS NOT NULL"
+    ).scalar()
     _create_unique_index('uq_cloud_school_record_company_id', 'school_records', ['company_id', 'id'])
     _create_unique_index('uq_cloud_academic_year_company_id', 'academic_years', ['company_id', 'id'])
     _create_unique_index('uq_cloud_academic_term_company_id', 'academic_terms', ['company_id', 'id'])
@@ -187,12 +191,13 @@ def upgrade() -> None:
     for table in TENANT_TABLES:
         op.execute(f'ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY')
         op.execute(f'DROP POLICY IF EXISTS {table}_company_scope ON public.{table}')
-        op.execute(
-            f"""CREATE POLICY {table}_company_scope ON public.{table}
-                FOR ALL TO authenticated
-                USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
-                WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
-        )
+        if has_jwt_policy_role:
+            op.execute(
+                f"""CREATE POLICY {table}_company_scope ON public.{table}
+                    FOR ALL TO authenticated
+                    USING (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))
+                    WITH CHECK (company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', ''))"""
+            )
 
 
 def downgrade() -> None:

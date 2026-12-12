@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import sys
 from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import date, datetime, timedelta, timezone
@@ -15,6 +16,9 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 from app.beverage_entitlement import EnrolledDevice, read_beverage_entitlement
 from app.licensing_store import open_licensing_store
+from app.passwords import verify_password
+from app.school_cloud_schema import ensure_school_cloud_schema
+from workspace_storage import backup_database, database_file
 from sqlalchemy.exc import IntegrityError
 from app.subscription_billing import school_billing_router, beverage_billing_router
 from fastapi import FastAPI, HTTPException, Request
@@ -249,14 +253,22 @@ def device_activation_enforced() -> bool:
 
 def device_activation_bypass_enabled() -> bool:
     return not device_activation_enforced()
+selected_local_database = None
 packaged_data_dir = os.getenv('YENKASA_DATA_DIR', '').strip()
 if packaged_data_dir:
     packaged_path = Path(packaged_data_dir)
     packaged_path.mkdir(parents=True, exist_ok=True)
-    settings.local_database_url = f'sqlite:///{packaged_path / "yenkasa-local.db"}'
+    selected_name = os.getenv('YENKASA_LOCAL_DATABASE_NAME') or None
+    selected_local_database = database_file(packaged_path, selected_name, allow_legacy=True)
+    settings.local_database_url = f'sqlite:///{selected_local_database}'
 if settings.local_database_url.startswith('sqlite:///./'):
     Path('data').mkdir(exist_ok=True)
 engine_options = {'connect_args': {'check_same_thread': False} if settings.local_database_url.startswith('sqlite') else {}}
+if selected_local_database and os.getenv('YENKASA_LOCAL_DATABASE_NAME'):
+    # The desktop must explicitly create or adopt a database before launching.
+    # mode=rw also protects the gap between validation and opening the file.
+    engine_options['creator'] = lambda: sqlite3.connect(
+        selected_local_database.as_uri() + '?mode=rw', uri=True, check_same_thread=False)
 if settings.local_database_url in {'sqlite://', 'sqlite:///:memory:'}:
     engine_options['poolclass'] = StaticPool
 engine = create_engine(settings.local_database_url, **engine_options)
@@ -1488,8 +1500,9 @@ def backup_sqlite_before_startup_changes() -> None:
         return
     backup_dir = database_path.parent / 'backups'
     backup_dir.mkdir(parents=True, exist_ok=True)
-    backup_path = backup_dir / f'{database_path.stem}.pre-startup-{datetime.now().strftime("%Y%m%d-%H%M%S")}.db'
-    shutil.copy2(database_path, backup_path)
+    backup_path = backup_dir / f'{database_path.stem}.pre-startup-{uuid4().hex}.db'
+    if os.getenv('YENKASA_INITIALIZING_LOCAL_DB') != '1':
+        backup_database(database_path, backup_path)
 
 backup_sqlite_before_startup_changes()
 if os.getenv('YENKASA_SKIP_SCHEMA_CREATE', '').strip() != '1':
@@ -3509,91 +3522,6 @@ def local_cloud_configuration(request: Request) -> dict:
         'rendererDatabaseAccess': False,
     }
 
-def ensure_school_cloud_schema(database_url: str) -> str:
-    """Apply pending, transactional School cloud SQL migrations."""
-    import psycopg
-
-    connect_url = database_url.replace('postgresql+psycopg://', 'postgresql://', 1)
-    bundle_root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2]))
-    migration_dir = bundle_root / 'cloud-api' / 'industry_migrations' / 'school_management'
-    migrations = sorted(migration_dir.glob('[0-9][0-9][0-9][0-9]_*.sql'))
-    if not migrations:
-        raise RuntimeError('The School Management cloud migrations are missing.')
-
-    with psycopg.connect(connect_url, connect_timeout=10) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('yenkasa-school-schema-migrations'))")
-            cursor.execute("SELECT to_regclass('public.companies') IS NOT NULL")
-            had_school_schema = bool(cursor.fetchone()[0])
-            cursor.execute(
-                """CREATE TABLE IF NOT EXISTS public.yenkasa_schema_migrations (
-                       migration_id VARCHAR(120) PRIMARY KEY,
-                       applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-                   )"""
-            )
-            cursor.execute(
-                'REVOKE ALL ON public.yenkasa_schema_migrations FROM PUBLIC, anon, authenticated'
-            )
-            # Custom PostgreSQL databases in a Supabase project may not have
-            # the Supabase Auth schema. Keep RLS enabled and deny JWT-based
-            # access there; the trusted direct database connection is unchanged.
-            cursor.execute("SELECT to_regprocedure('auth.jwt()') IS NOT NULL")
-            has_auth_jwt = bool(cursor.fetchone()[0])
-            applied_count = 0
-            for migration_path in migrations:
-                migration_id = migration_path.stem
-                cursor.execute(
-                    'SELECT 1 FROM public.yenkasa_schema_migrations WHERE migration_id=%s',
-                    (migration_id,),
-                )
-                if cursor.fetchone():
-                    continue
-                migration_sql = migration_path.read_text(encoding='utf-8')
-                if not has_auth_jwt:
-                    migration_sql = migration_sql.replace(
-                        "company_id::text = COALESCE(auth.jwt() -> 'app_metadata' ->> 'company_id', '')",
-                        "FALSE",
-                    )
-                cursor.execute(migration_sql, prepare=False)
-                cursor.execute(
-                    'INSERT INTO public.yenkasa_schema_migrations (migration_id) VALUES (%s)',
-                    (migration_id,),
-                )
-                applied_count += 1
-
-            required_tables = {
-                'companies', 'school_profiles', 'school_setup_progress',
-                'academic_years', 'academic_terms', 'school_records',
-                'school_account_credentials', 'password_recovery_requests',
-                'account_recovery_codes', 'account_security_events',
-                'staff_id_sequences', 'school_fee_legacy_balances',
-                'school_fee_payments', 'school_fee_payment_allocations',
-                'school_fee_payment_reversals', 'school_fee_receipt_sequences',
-                'school_fee_collection_authorities', 'school_fee_assignment_keys',
-            }
-            cursor.execute(
-                """SELECT table_name FROM information_schema.tables
-                   WHERE table_schema='public' AND table_type='BASE TABLE'"""
-            )
-            final_tables = {row[0] for row in cursor.fetchall()}
-            missing_tables = sorted(required_tables - final_tables)
-            if missing_tables:
-                raise RuntimeError(
-                    f'The School Management cloud schema is incomplete: {", ".join(missing_tables)}'
-                )
-            cursor.execute(
-                """SELECT data_type, character_maximum_length, is_nullable
-                   FROM information_schema.columns
-                   WHERE table_schema='public' AND table_name='school_profiles'
-                     AND column_name='school_abbreviation'"""
-            )
-            if cursor.fetchone() != ('character varying', 12, 'NO'):
-                raise RuntimeError('The cloud school_abbreviation column has an incompatible definition.')
-        connection.commit()
-    if not had_school_schema:
-        return 'initialized'
-    return 'upgraded' if applied_count else 'verified'
-
 @app.post('/api/cloud/test')
 def test_cloud_connection(payload: CloudConnectionPayload, request: Request) -> dict:
     # This installation operation also initializes or upgrades the Yenkasa
@@ -3669,6 +3597,23 @@ def installation_status() -> dict:
             local_registration = {'companyFound': True, 'companyId': local_company.id, 'registeredName': local_company.registered_name, 'tradingName': local_company.trading_name}
     if not cloud_url:
         return {'state': 'COMPANY_REGISTERED' if local_registration else 'DATABASE_NOT_CONFIGURED', 'databaseConfigured': False, 'cloudConnected': False, 'companyFound': False, **(local_registration or {})}
+    if os.getenv('YENKASA_LOCAL_DATABASE_NAME') and workspace_industry:
+        from cloud_database_admin import inspect_schema
+        try:
+            import psycopg
+            with psycopg.connect(cloud_url.replace('postgresql+psycopg://', 'postgresql://', 1), connect_timeout=7) as connection:
+                connection.read_only = True
+                assessment = inspect_schema(connection, workspace_industry)
+            ready = assessment['compatible']
+            return {
+                'state': 'COMPANY_REGISTERED' if local_registration else
+                    ('COMPANY_NOT_REGISTERED' if ready else 'CLOUD_CONNECTED_SCHEMA_PENDING'),
+                'databaseConfigured': True, 'cloudConnected': True, 'schemaReady': ready,
+                'companyFound': False, **(local_registration or {}),
+            }
+        except (ValueError, psycopg.Error):
+            return {'state': 'CLOUD_UNAVAILABLE', 'databaseConfigured': True, 'cloudConnected': False,
+                    'companyFound': False, 'schemaReady': False, **(local_registration or {})}
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
         try:
             import psycopg
@@ -8328,15 +8273,6 @@ def hash_password(password: str) -> str:
     salt = os.urandom(16)
     digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, 210_000)
     return f'pbkdf2_sha256$210000${salt.hex()}${digest.hex()}'
-
-def verify_password(password: str, encoded: str) -> bool:
-    try:
-        algorithm, iterations, salt_hex, digest_hex = encoded.split('$')
-        if algorithm != 'pbkdf2_sha256': return False
-        actual = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), bytes.fromhex(salt_hex), int(iterations)).hex()
-        return hmac.compare_digest(actual, digest_hex)
-    except (ValueError, TypeError):
-        return False
 
 def permissions_for(user: UserAccount, branch: Branch) -> list[str]:
     defaults = ROLE_DEFAULTS

@@ -2,7 +2,7 @@ import './suite-dark-welcome.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AvailableDatabasesPage } from './AvailableDatabasesPage';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
-import { IndustryLauncherPage, type LauncherIndustry } from './IndustryLauncherPage';
+import { IndustryLauncherPage } from './IndustryLauncherPage';
 import {
   industryApi,
   installationApi,
@@ -39,7 +39,6 @@ export function CoreLauncherApp() {
   const [online, setOnline] = useState(navigator.onLine);
   const [error, setError] = useState('');
   const [industryLaunched, setIndustryLaunched] = useState(false);
-  const selectionInProgress = useRef(false);
   const initialProbeGeneration = useRef(0);
   const [initializing, setInitializing] = useState(() => new URLSearchParams(window.location.search).has('configureIndustry'));
   useEffect(() => {
@@ -79,48 +78,6 @@ export function CoreLauncherApp() {
       window.removeEventListener('offline', syncNetwork);
     };
   }, []);
-
-  const openIndustry = async (industry: LauncherIndustry) => {
-    if (selectionInProgress.current) return;
-    selectionInProgress.current = true;
-    ++initialProbeGeneration.current;
-    setError('');
-
-    try {
-      const bridge = window.desktopBridge;
-
-      if (!bridge?.workspace) {
-        throw new Error('Workspace service is unavailable.');
-      }
-
-      const switching = await bridge.workspace.open(industry);
-
-      if (switching || industry === 'BEVERAGE_WATER_MANUFACTURING') return;
-
-      const workspace = await bridge.workspace.current();
-
-      if (!workspace || workspace.industryId !== industry) {
-        throw new Error('The selected industry workspace is not active.');
-      }
-
-      const selected = await industryApi.select(industry);
-
-      setSelectedIndustry(selected.industryProfile);
-      setOrganizationConfigured(selected.organizationConfigured);
-      const [config, status] = await Promise.all([bridge.cloud.getConfig(), installationApi.status()]);
-      setCloudConfigured(Boolean(config.passwordConfigured));
-      setInstallationStatus(status);
-      setDatabaseStage(true);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : 'Unable to select this industry.',
-      );
-    } finally {
-      selectionInProgress.current = false;
-    }
-  };
 
   const finishDatabaseSetup = async () => {
     if (!selectedIndustry) return;
@@ -178,7 +135,7 @@ export function CoreLauncherApp() {
     <>
       {databasePicker && selectedIndustry ? (
         <main className="industry-database-stage">
-          <AvailableDatabasesPage industryFilter={selectedIndustry} onBack={returnToBusinessSuiteWelcome} onConfigureNew={() => { setDatabasePicker(false); void openIndustry(selectedIndustry); }} onSelected={async () => { setDatabasePicker(false); const [config, selection, status] = await Promise.all([window.desktopBridge!.cloud.getConfig(), industryApi.selection(), installationApi.status()]); setCloudConfigured(Boolean(config.passwordConfigured)); setOrganizationConfigured(selection.organizationConfigured); setInstallationStatus(status); setDatabaseStage(true); }} />
+          <AvailableDatabasesPage industryFilter={selectedIndustry} onBack={returnToBusinessSuiteWelcome} onSelected={async () => { setDatabasePicker(false); const [config, selection, status] = await Promise.all([window.desktopBridge!.cloud.getConfig(), industryApi.selection(), installationApi.status()]); setCloudConfigured(Boolean(config.passwordConfigured)); setOrganizationConfigured(selection.organizationConfigured); setInstallationStatus(status); setDatabaseStage(true); }} />
         </main>
       ) : databaseStage && selectedIndustry ? (
         <IndustryDatabaseConfigurationPage
