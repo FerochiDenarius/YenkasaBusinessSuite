@@ -45,8 +45,8 @@ export class PairedIndustryRuntime implements IndustryRuntime {
     });
   }
 
-  async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
-    const runtime = this.runtime as (IndustryRuntime & { auth?: (operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => Promise<unknown> }) | undefined;
+  async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect' | 'activation-status' | 'activate-device', payload: unknown): Promise<unknown> {
+    const runtime = this.runtime as (IndustryRuntime & { auth?: (operation: 'login' | 'owner-login' | 'logout' | 'introspect' | 'activation-status' | 'activate-device', payload: unknown) => Promise<unknown> }) | undefined;
     if (!runtime?.auth) throw new Error('Authentication runtime unavailable');
     return runtime.auth(operation, payload);
   }

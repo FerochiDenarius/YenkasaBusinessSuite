@@ -485,13 +485,21 @@ function createIndependentRuntime(): PairedIndustryRuntime {
     }, environment),
     environment => new ExecutableIndustryRuntime(async () => {
       if (!industryPackages) throw new Error('Industry package manager unavailable');
+      if (!app.isPackaged && process.env.YENKASA_BEVERAGE_BACKEND_DIR) {
+        const developmentEntry = join(resolve(process.env.YENKASA_BEVERAGE_BACKEND_DIR), 'host_entry.py');
+        const developmentPython = join(resolve(__dirname, '../../../../services/local-api'), '.venv', 'bin', 'python');
+        if (!existsSync(developmentEntry) || !existsSync(developmentPython)) throw new Error('Beverage development backend or Python runtime is unavailable.');
+        return developmentPython;
+      }
       const executable = await industryPackages.resolveInstalledBackend(independentIndustry);
       if (!executable) throw new Error('Verified independent backend unavailable');
       return executable;
     }, 120000, {
       YENKASA_IDENTITY_AUTHORITY_TOKEN: environment.YENKASA_IDENTITY_AUTHORITY_TOKEN,
       YENKASA_IDENTITY_AUTHORITY_PORT: environment.YENKASA_IDENTITY_AUTHORITY_PORT,
-    }),
+    }, !app.isPackaged && process.env.YENKASA_BEVERAGE_BACKEND_DIR
+      ? [join(resolve(process.env.YENKASA_BEVERAGE_BACKEND_DIR), 'host_entry.py')]
+      : []),
   );
 }
 
@@ -518,10 +526,10 @@ ipcMain.handle('beverage:catalog', async (event, operation: string, branchId: st
       Buffer.byteLength(JSON.stringify(payload), 'utf8') > 16384) throw new Error('Invalid catalog request');
   return pairedRuntime.catalog(operation, branchId, payload, session);
 });
-ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown) => {
+ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login' | 'logout' | 'introspect' | 'activation-status' | 'activate-device', payload: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) throw new Error('Untrusted frame');
   if (workspaces.active()?.industryId !== independentIndustry || !pairedRuntime?.ready) throw new Error('Beverage workspace unavailable');
-  if (!['login', 'owner-login', 'logout', 'introspect'].includes(operation) || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid authentication request');
+  if (!['login', 'owner-login', 'logout', 'introspect', 'activation-status', 'activate-device'].includes(operation) || !payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Invalid authentication request');
   if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > 16384) throw new Error('Authentication payload too large');
   return pairedRuntime.auth(operation, payload);
 });
@@ -662,10 +670,11 @@ window.webContents.on('console-message', (...args) => {
 });
 
 
+  const beverageDevelopmentFrontend = !app.isPackaged && Boolean(process.env.YENKASA_BEVERAGE_FRONTEND_DIR);
   const activePackage = workspaces.active()?.industryId === independentIndustry
-    ? pairedRuntime?.ready ? await resolveIndustryEntry(independentIndustry) : null
+    ? (pairedRuntime?.ready || beverageDevelopmentFrontend) ? await resolveIndustryEntry(independentIndustry) : null
     : app.isPackaged ? await getActiveIndustryEntry() : null;
-  if (activePackage && workspaces.active()?.industryId === independentIndustry && !(await readStoredCloudConfig())) {
+  if (activePackage && workspaces.active()?.industryId === independentIndustry && !(await readStoredCloudConfig()) && !beverageDevelopmentFrontend) {
     if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
       const url = new URL(process.env.ELECTRON_RENDERER_URL);
       url.searchParams.set('configureIndustry', independentIndustry);
@@ -686,6 +695,14 @@ function activeIndustryPath() {
 }
 
 async function resolveIndustryEntry(industryId: IndustryId) {
+  if (industryId === independentIndustry && !app.isPackaged && process.env.YENKASA_BEVERAGE_FRONTEND_DIR) {
+    const entryPoint = join(resolve(process.env.YENKASA_BEVERAGE_FRONTEND_DIR), 'index.html');
+    if (existsSync(entryPoint)) {
+      console.info('[beverage-dev] Loading the frontend built from the adjacent BeverageManufacturing source.');
+      return { version: 'development-source', entryPoint, bundled: false };
+    }
+    throw new Error('The Beverage development frontend build is missing. Run npm run dev:desktop from the Suite workspace.');
+  }
   const installed = (await industryPackages?.installedPackages())?.find(item => item.industryId === industryId);
   if (!usesBundledSchool(industryId)) return installed ? { ...installed, bundled: false } : null;
   const core = version(app.getVersion())!;

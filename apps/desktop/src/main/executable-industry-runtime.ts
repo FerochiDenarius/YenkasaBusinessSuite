@@ -8,7 +8,7 @@ import { assertRuntimeEndpoint, type IndustryRuntime, type RuntimeEndpoint, type
 export class ExecutableIndustryRuntime implements IndustryRuntime {
   private child?: ChildProcess;
   private connection?: { port: number; token: string };
-  constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }) {}
+  constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }, private readonly executableArgs: string[] = []) {}
 
   async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
     if (this.child) throw new Error('Runtime already owned');
@@ -27,7 +27,7 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
       env.YENKASA_IDENTITY_AUTHORITY_TOKEN = credential;
       env.YENKASA_IDENTITY_AUTHORITY_PORT = port;
     }
-    const child = spawn(executable, [], { cwd: workspace.dataDirectory, env, shell: false, windowsHide: true, stdio: ['pipe','pipe','ignore'] });
+    const child = spawn(executable, this.executableArgs, { cwd: workspace.dataDirectory, env, shell: false, windowsHide: true, stdio: ['pipe','pipe','ignore'] });
     this.child = child;
     const lines = createInterface({ input: child.stdout! });
     const deadline = Date.now() + this.timeoutMs;
@@ -65,28 +65,34 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     throw new Error('Runtime readiness timeout');
   }
 
-  async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect', payload: unknown): Promise<unknown> {
+  async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect' | 'activation-status' | 'activate-device', payload: unknown): Promise<unknown> {
     const connection = this.connection;
     if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
-    if (!['login', 'owner-login', 'logout', 'introspect'].includes(operation)) throw new Error('Invalid authentication operation');
+    if (!['login', 'owner-login', 'logout', 'introspect', 'activation-status', 'activate-device'].includes(operation)) throw new Error('Invalid authentication operation');
     const response = await fetch(`http://127.0.0.1:${connection.port}/internal/auth/${operation}`, {
       method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) throw new Error(`Authentication request failed (${response.status})`);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+      throw new Error(typeof body?.detail === 'string' ? body.detail : `Authentication request failed (${response.status})`);
+    }
     return response.json();
   }
 
   async setup(operation: string, payload: unknown, ownerSession: string): Promise<unknown> {
     const connection = this.connection;
     if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
-    if (!['status','company','owner','owner-security','owner-login','create-branch','list-branches','roles','device',
+    if (!['status','company','owner','owner-security','owner-login','owner-logout','create-branch','list-branches','roles','device',
       'list-staff','create-staff'].includes(operation)) throw new Error('Invalid setup operation');
     const response = await fetch(`http://127.0.0.1:${connection.port}/internal/setup/${operation}`, {
       method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Owner-Session': ownerSession },
       body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(35000),
     });
-    if (!response.ok) throw new Error(`Setup request failed (${response.status})`);
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+      throw new Error(typeof body?.detail === 'string' ? body.detail : `Setup request failed (${response.status})`);
+    }
     return response.json();
   }
 
@@ -94,8 +100,11 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
     const connection = this.connection;
     if (!connection || !this.child || this.child.exitCode !== null || this.child.signalCode !== null) throw new Error('Runtime unavailable');
     if (!['plans','history','entitlement','quote','evidence'].includes(operation)) throw new Error('Invalid subscription operation');
+    const branchId = payload && typeof payload === 'object' && 'branchId' in payload && typeof payload.branchId === 'string'
+      ? payload.branchId : '';
     const response = await fetch(`http://127.0.0.1:${connection.port}/internal/subscription/${operation}`, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Industry-Session': session },
+      method: 'POST', headers: { Authorization: 'Bearer ' + connection.token, 'Content-Type': 'application/json', 'X-Industry-Session': session,
+        ...(branchId ? { 'X-Branch-ID': branchId } : {}) },
       body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(35000),
     });
     if (!response.ok) throw new Error(`Subscription request failed (${response.status})`);

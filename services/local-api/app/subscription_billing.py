@@ -3,7 +3,7 @@ import binascii
 import json
 import os
 from uuid import UUID
-from typing import Literal
+from typing import Literal, Optional
 from urllib.parse import urlsplit
 
 import httpx
@@ -34,7 +34,7 @@ class DonationQuotePayload(BillingPayload):
     donorName: str = Field(min_length=1, max_length=120)
     amountPesewas: int = Field(gt=0, le=9_007_199_254_740_991)
     method: Literal['bank_transfer', 'mobile_money']
-    message: str | None = Field(default=None, max_length=500)
+    message: Optional[str] = Field(default=None, max_length=500)
 
 
 class EvidenceFile(BillingPayload):
@@ -45,7 +45,7 @@ class EvidenceFile(BillingPayload):
 class EvidencePayload(BillingPayload):
     reference: str = Field(min_length=1, max_length=120)
     transactionReference: str = Field(min_length=1, max_length=120)
-    senderPhone: str | None = Field(default=None, max_length=22)
+    senderPhone: Optional[str] = Field(default=None, max_length=22)
     evidence: EvidenceFile
 
 
@@ -61,7 +61,7 @@ async def read_payload(request: Request, schema: type[BillingPayload], limit: in
         raise HTTPException(422, 'Check the payment details and attachment') from None
 
 
-async def forward_billing(operation: str, payload: BillingPayload | None = None, *, industry: str = 'school-management'):
+async def forward_billing(operation: str, payload: Optional[BillingPayload] = None, *, industry: str = 'school-management'):
     if industry not in {'school-management', 'beverage-water-manufacturing'}:
         raise HTTPException(503, 'Unsupported billing industry')
     base_url = os.getenv('YENKASA_BILLING_URL', '').rstrip('/')
@@ -183,7 +183,7 @@ async def beverage_catalog():
         raise HTTPException(503, 'Control Center plans unavailable') from None
 
 
-def beverage_billing_router(require_owner):
+def beverage_billing_router(require_owner, require_entitlement_device=None):
     router = APIRouter(prefix='/internal/industry/subscription')
 
     @router.get('/history')
@@ -198,7 +198,7 @@ def beverage_billing_router(require_owner):
 
     @router.get('/entitlement')
     async def entitlement(request: Request):
-        device = require_owner(request)
+        device = (require_entitlement_device or require_owner)(request)
         return {**await read_beverage_entitlement(device), 'branchId': device.branch_id}
 
     @router.post('/quote')

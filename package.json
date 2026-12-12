@@ -7,11 +7,12 @@
     "packages/*"
   ],
   "scripts": {
-    "dev:desktop": "npm --workspace apps/desktop run dev",
+    "dev:desktop": "node scripts/dev_desktop.mjs",
     "build:desktop": "npm --workspace apps/desktop run build",
     "dev:headquarters": "npm --workspace apps/headquarters run dev",
     "build:headquarters": "npm --workspace apps/headquarters run build",
     "test:desktop": "npm --workspace apps/desktop run test",
+    "test:beverage-activation-ui": "npm run build --prefix ../BeverageManufacturing && node scripts/test_beverage_activation_ui.mjs",
     "test": "npm run test:desktop && python3 -m pytest tests/python",
     "lint": "npm --workspace apps/desktop run lint",
     "format:check": "prettier --check ."

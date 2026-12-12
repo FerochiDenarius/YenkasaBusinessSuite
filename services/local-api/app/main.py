@@ -37,6 +37,7 @@ from yenkasa_telemetry import (
     ErrorEvent,
     detect_device_information,
 )
+from yenkasa_telemetry.exceptions import TelemetryPermanentError
 
 BRANCH_ROLES = {
     'BRANCH_MANAGER', 'STOCK_MANAGER', 'SALES_OFFICER', 'CASHIER', 'SALES_CASHIER',
@@ -737,7 +738,8 @@ class DeviceActivation(Base):
     __tablename__ = 'device_activations'
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     company_id: Mapped[int] = mapped_column(default=1, index=True)
-    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True, default='')
+    device_scope: Mapped[str] = mapped_column(String(24), default='BRANCH', index=True)
     device_name: Mapped[str] = mapped_column(String(160))
     activation_code: Mapped[str] = mapped_column(String(40), default='')
     device_type: Mapped[str] = mapped_column(String(80), default='Desktop')
@@ -767,6 +769,19 @@ class SchoolDeviceAccount(Base):
     role: Mapped[str] = mapped_column(String(80))
     first_login_at: Mapped[str] = mapped_column(String(40))
     last_activity_at: Mapped[str] = mapped_column(String(40))
+    pending: Mapped[bool] = mapped_column(default=True, index=True)
+    revision: Mapped[str] = mapped_column(String(36), default='')
+
+class IndustryDeviceAccount(Base):
+    __tablename__ = 'industry_device_accounts'
+    company_id: Mapped[int] = mapped_column(primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    industry_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    branch_id: Mapped[str] = mapped_column(String(36), default='')
+    role: Mapped[str] = mapped_column(String(80))
+    first_activated_at: Mapped[str] = mapped_column(String(40))
+    last_verified_at: Mapped[str] = mapped_column(String(40))
     pending: Mapped[bool] = mapped_column(default=True, index=True)
     revision: Mapped[str] = mapped_column(String(36))
 
@@ -1270,12 +1285,13 @@ class PasswordResetPayload(BaseModel):
     password: str
 
 class DevicePayload(BaseModel):
-    branchId: str
+    branchId: str = ''
     deviceName: str = ''
     deviceType: str = 'Desktop'
     validity: str = 'Permanent'
     installationId: str = ''
     deviceRole: str = 'Branch Workstation'
+    deviceScope: Literal['HEADQUARTERS', 'BRANCH'] = 'BRANCH'
     enrollmentToken: str = ''
 
 class FeedbackPayload(BaseModel):
@@ -1491,11 +1507,27 @@ def ensure_device_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'device_activations' not in inspect(engine).get_table_names():
         return
     columns = {column['name'] for column in inspect(engine).get_columns('device_activations')}
-    additions = {'activation_code': "VARCHAR(40) DEFAULT ''", 'device_type': "VARCHAR(80) DEFAULT 'Desktop'", 'validity': "VARCHAR(80) DEFAULT 'Permanent'", 'installation_id': "VARCHAR(36) DEFAULT ''", 'hostname': "VARCHAR(160) DEFAULT ''", 'operating_system': "VARCHAR(120) DEFAULT ''", 'operating_system_version': "VARCHAR(200) DEFAULT ''", 'architecture': "VARCHAR(80) DEFAULT ''", 'network_interface': "VARCHAR(120) DEFAULT ''", 'mac_address': "VARCHAR(80) DEFAULT ''", 'local_ip_address': "VARCHAR(80) DEFAULT ''", 'application_version': "VARCHAR(60) DEFAULT ''", 'activated_by_user_id': "VARCHAR(80) DEFAULT ''", 'registration_status': "VARCHAR(40) DEFAULT 'PENDING'", 'registered_at': "VARCHAR(40) DEFAULT ''", 'registration_error': "TEXT DEFAULT ''", 'updated_at': "VARCHAR(40) DEFAULT ''"}
+    additions = {'branch_id': "VARCHAR(36) DEFAULT ''", 'device_scope': "VARCHAR(24) DEFAULT 'BRANCH'", 'activation_code': "VARCHAR(40) DEFAULT ''", 'device_type': "VARCHAR(80) DEFAULT 'Desktop'", 'validity': "VARCHAR(80) DEFAULT 'Permanent'", 'installation_id': "VARCHAR(36) DEFAULT ''", 'hostname': "VARCHAR(160) DEFAULT ''", 'operating_system': "VARCHAR(120) DEFAULT ''", 'operating_system_version': "VARCHAR(200) DEFAULT ''", 'architecture': "VARCHAR(80) DEFAULT ''", 'network_interface': "VARCHAR(120) DEFAULT ''", 'mac_address': "VARCHAR(80) DEFAULT ''", 'local_ip_address': "VARCHAR(80) DEFAULT ''", 'application_version': "VARCHAR(60) DEFAULT ''", 'activated_by_user_id': "VARCHAR(80) DEFAULT ''", 'registration_status': "VARCHAR(40) DEFAULT 'PENDING'", 'registered_at': "VARCHAR(40) DEFAULT ''", 'registration_error': "TEXT DEFAULT ''", 'updated_at': "VARCHAR(40) DEFAULT ''"}
     with engine.begin() as connection:
         for name, definition in additions.items():
             if name not in columns:
                 connection.execute(text(f'ALTER TABLE device_activations ADD COLUMN {name} {definition}'))
+        connection.execute(text("""
+            UPDATE device_activations SET device_scope = 'HEADQUARTERS'
+            WHERE branch_id = '' AND company_id IN (
+                SELECT id FROM companies WHERE industry_profile = 'BEVERAGE_WATER_MANUFACTURING'
+            )
+        """))
+
+def ensure_school_device_account_columns() -> None:
+    if not settings.local_database_url.startswith('sqlite') or 'school_device_accounts' not in inspect(engine).get_table_names():
+        return
+    columns = {column['name'] for column in inspect(engine).get_columns('school_device_accounts')}
+    with engine.begin() as connection:
+        if 'pending' not in columns:
+            connection.execute(text("ALTER TABLE school_device_accounts ADD COLUMN pending BOOLEAN NOT NULL DEFAULT 1"))
+        if 'revision' not in columns:
+            connection.execute(text("ALTER TABLE school_device_accounts ADD COLUMN revision VARCHAR(36) NOT NULL DEFAULT ''"))
 
 def ensure_user_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'user_accounts' not in inspect(engine).get_table_names():
@@ -1616,6 +1648,7 @@ def ensure_product_columns() -> None:
 
 ensure_branch_columns()
 ensure_device_columns()
+ensure_school_device_account_columns()
 ensure_user_columns()
 ensure_owner_columns()
 ensure_company_columns()
@@ -4332,22 +4365,38 @@ def device_information(request: Request) -> dict:
 @app.post('/api/devices')
 def create_device(payload: DevicePayload, request: Request) -> dict:
     require_hq(request)
+    device_scope = payload.deviceScope if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else 'BRANCH'
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
         _require_industry_authority(request)
         if payload.validity.strip() != 'Permanent':
             raise HTTPException(422, 'Permanent installation registration required')
-        if not payload.enrollmentToken.strip():
-            raise HTTPException(422, 'Developer Console enrollment token is required')
+        if device_scope == 'HEADQUARTERS' and payload.branchId.strip():
+            raise HTTPException(422, 'Headquarters workstations cannot be assigned to a branch')
+        if device_scope == 'BRANCH' and not payload.branchId.strip():
+            raise HTTPException(422, 'A branch workstation requires its assigned branch')
     if not payload.deviceRole.strip(): raise HTTPException(422, 'Device role is required')
     with Session(engine) as session:
-        branch = session.scalar(select(Branch).where(Branch.company_id == 1, Branch.id == payload.branchId, Branch.status == 'Active'))
-        if branch is None: raise HTTPException(404, 'Active branch not found')
+        if device_scope == 'HEADQUARTERS':
+            branch = None
+            registered_branch_id = ''
+            registered_location = 'Headquarters'
+        else:
+            branch = session.scalar(select(Branch).where(Branch.company_id == 1, Branch.id == payload.branchId, Branch.status == 'Active'))
+            if branch is None: raise HTTPException(404, 'Active branch not found')
+            registered_branch_id = branch.id
+            registered_location = branch.name
         installation_id = get_installation_id(session)
         info = detect_device_information(settings.yenkasa_app_version, installation_id)
         existing = session.scalar(select(DeviceActivation).where(DeviceActivation.company_id == 1, DeviceActivation.installation_id == installation_id))
+        if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and not payload.enrollmentToken.strip():
+            client = telemetry_feedback_client(info)
+            has_installation_credential = bool(client.installation_key and client.installation_id == installation_id)
+            already_registered = bool(existing and existing.active and existing.registration_status == 'REGISTERED')
+            if not (has_installation_credential or already_registered):
+                raise HTTPException(422, 'A valid Developer Console enrollment token is required for this installation')
         if existing is not None:
-            if existing.branch_id != branch.id:
-                raise HTTPException(409, 'This installation is already activated for another branch')
+            if existing.device_scope != device_scope or existing.branch_id != registered_branch_id:
+                raise HTTPException(409, 'This installation is already registered to a different organization location')
             if not existing.active or (workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and existing.registration_status == 'REVOKED'):
                 raise HTTPException(409, 'This installation is revoked and must be reactivated by an authorized administrator')
             existing.device_name = info.hostname
@@ -4363,7 +4412,9 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             existing.updated_at = now_iso()
             session.commit(); session.refresh(existing)
             try:
-                registered = (workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' and existing.registration_status == 'REGISTERED') or sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
+                registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
+            except TelemetryPermanentError:
+                raise HTTPException(422, 'Developer Console rejected the enrollment token or installation authorization') from None
             except Exception as error:
                 registered = False
                 print(f'[telemetry] installation update deferred: {type(error).__name__}')
@@ -4371,13 +4422,19 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
                 existing.registration_status = 'REGISTERED' if registered else 'PENDING'
                 existing.registered_at = now_iso() if registered else existing.registered_at
                 existing.registration_error = '' if registered else 'Developer Console registration pending'
+                if registered and device_scope == 'HEADQUARTERS':
+                    owner_id = owner_sessions.get(request.headers.get('x-owner-session', ''))
+                    if owner_id is not None:
+                        record_industry_device_account(session, 1, installation_id, f'OWNER:{owner_id}', 'OWNER', '')
                 session.commit(); session.refresh(existing)
-            return to_device_payload(existing, branch.name)
+            return to_device_payload(existing, registered_location)
         code = f"YK-{uuid4().hex[:4].upper()}-{uuid4().hex[:4].upper()}"
-        device = DeviceActivation(id=str(uuid4()), company_id=1, branch_id=branch.id, device_name=info.hostname, activation_code=code, device_type=payload.deviceRole.strip(), validity=payload.validity.strip(), active=True, created_at=now_iso(), installation_id=info.installation_id, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, network_interface=info.network_interface, mac_address=info.mac_address, local_ip_address=info.local_ip_address, application_version=info.application_version, updated_at=now_iso())
+        device = DeviceActivation(id=str(uuid4()), company_id=1, branch_id=registered_branch_id, device_scope=device_scope, device_name=info.hostname, activation_code=code, device_type=payload.deviceRole.strip(), validity=payload.validity.strip(), active=True, created_at=now_iso(), installation_id=info.installation_id, hostname=info.hostname, operating_system=info.operating_system, operating_system_version=info.operating_system_version, architecture=info.architecture, network_interface=info.network_interface, mac_address=info.mac_address, local_ip_address=info.local_ip_address, application_version=info.application_version, updated_at=now_iso())
         session.add(device); session.commit(); session.refresh(device)
         try:
             registered = sync_installation_to_developer_console(session.get(Company, 1), branch, info, payload.enrollmentToken if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING' else '')
+        except TelemetryPermanentError:
+            raise HTTPException(422, 'Developer Console rejected the enrollment token or installation authorization') from None
         except Exception as error:
             registered = False
             print(f'[telemetry] installation registration deferred: {type(error).__name__}')
@@ -4385,8 +4442,13 @@ def create_device(payload: DevicePayload, request: Request) -> dict:
             device.registration_status = 'REGISTERED' if registered else 'PENDING'
             device.registered_at = now_iso() if registered else device.registered_at
             device.registration_error = '' if registered else 'Developer Console registration pending'
+            if registered and device_scope == 'HEADQUARTERS':
+                owner_id = owner_sessions.get(request.headers.get('x-owner-session', ''))
+                if owner_id is not None:
+                    device.activated_by_user_id = f'OWNER:{owner_id}'
+                    record_industry_device_account(session, 1, installation_id, f'OWNER:{owner_id}', 'OWNER', '')
             session.commit(); session.refresh(device)
-        return to_device_payload(device, branch.name)
+        return to_device_payload(device, registered_location)
 
 @app.patch('/api/devices/{device_id}')
 def update_device(device_id: str, payload: dict, request: Request) -> dict:
@@ -7017,7 +7079,7 @@ def to_sale_payload(record: SaleRecordModel, actor_name: str = '') -> dict:
     return {'id': record.id, 'saleNumber': record.sale_number, 'documentType': record.document_type, 'branchId': record.branch_id, 'actorUserId': record.actor_user_id, 'actorUserName': actor_name or record.actor_user_id, 'customerName': record.customer_name, 'status': record.status, 'subtotal': record.subtotal, 'discount': record.discount, 'tax': record.tax, 'total': record.total, 'amountPaid': record.amount_paid or 0, 'paymentStatus': record.payment_status or 'UNPAID', 'fulfilmentStatus': record.fulfilment_status or 'AWAITING_PAYMENT', 'createdAt': record.created_at, 'items': details.get('items', []), 'vatPercent': details.get('vatPercent', 0), 'notes': details.get('notes', ''), 'templateId': details.get('templateId', ''), 'templateName': details.get('templateName', ''), 'templateVersion': details.get('templateVersion', 0), 'templateSnapshot': details.get('template', {})}
 
 def to_device_payload(device: DeviceActivation, branch_name: str) -> dict:
-    return {'id': device.id, 'branchId': device.branch_id, 'branchName': branch_name, 'deviceName': device.device_name, 'activationCode': device.activation_code, 'deviceType': device.device_type, 'validity': device.validity, 'active': device.active, 'createdAt': device.created_at, 'updatedAt': device.updated_at, 'installationId': device.installation_id, 'hostname': device.hostname, 'operatingSystem': device.operating_system, 'operatingSystemVersion': device.operating_system_version, 'architecture': device.architecture, 'networkInterface': device.network_interface, 'macAddress': device.mac_address, 'localIpAddress': device.local_ip_address, 'applicationVersion': device.application_version, 'activatedByUserId': device.activated_by_user_id, 'registrationStatus': device.registration_status, 'registeredAt': device.registered_at, 'registrationError': device.registration_error}
+    return {'id': device.id, 'branchId': device.branch_id, 'branchName': branch_name, 'deviceScope': device.device_scope, 'deviceName': device.device_name, 'activationCode': device.activation_code, 'deviceType': device.device_type, 'validity': device.validity, 'active': device.active, 'createdAt': device.created_at, 'updatedAt': device.updated_at, 'installationId': device.installation_id, 'hostname': device.hostname, 'operatingSystem': device.operating_system, 'operatingSystemVersion': device.operating_system_version, 'architecture': device.architecture, 'networkInterface': device.network_interface, 'macAddress': device.mac_address, 'localIpAddress': device.local_ip_address, 'applicationVersion': device.application_version, 'activatedByUserId': device.activated_by_user_id, 'registrationStatus': device.registration_status, 'registeredAt': device.registered_at, 'registrationError': device.registration_error}
 
 def ensure_sync_status(session: Session, company_id: int, branch_id: str, device_id: str = 'local-device') -> SyncStatusModel:
     status = session.scalar(select(SyncStatusModel).where(SyncStatusModel.company_id == company_id, SyncStatusModel.branch_id == branch_id))
@@ -8615,6 +8677,32 @@ def _require_industry_authority(request: Request) -> str:
         raise HTTPException(401, 'Internal authority credential required')
     return workspace
 
+def _industry_device_account_allowed(session: Session, company_id: int, installation: str,
+                                    account_id: str, branch_id: str) -> bool:
+    record = session.get(IndustryDeviceAccount,
+        (company_id, installation, account_id, workspace_industry))
+    return bool(record and record.branch_id == branch_id)
+
+
+def record_industry_device_account(session: Session, company_id: int, installation: str,
+                                   account_id: str, role: str, branch_id: str) -> None:
+    key = (company_id, installation, account_id, workspace_industry)
+    record = session.get(IndustryDeviceAccount, key)
+    now = now_iso()
+    if record is None:
+        session.add(IndustryDeviceAccount(
+            company_id=company_id, installation_id=installation, actor_id=account_id,
+            industry_id=workspace_industry, branch_id=branch_id, role=role,
+            first_activated_at=now, last_verified_at=now, pending=True, revision=str(uuid4()),
+        ))
+    else:
+        record.branch_id = branch_id
+        record.role = role
+        record.last_verified_at = now
+        record.pending = True
+        record.revision = str(uuid4())
+
+
 def _industry_account_snapshot(account_id: str, workspace: str, installation: str):
     with Session(engine) as session:
         company = session.get(Company, 1)
@@ -8631,10 +8719,13 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
             branches = tuple(session.scalars(select(Branch.id).where(Branch.company_id == company.id, Branch.status == 'Active')).all())
             device = session.scalar(select(DeviceActivation).where(
                 DeviceActivation.company_id == company.id, DeviceActivation.installation_id == installation,
+                DeviceActivation.device_scope == 'HEADQUARTERS', DeviceActivation.branch_id == '',
                 DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
-                DeviceActivation.validity == 'Permanent', DeviceActivation.branch_id.in_(branches)))
+                DeviceActivation.validity == 'Permanent'))
+            authorized = bool(device and _industry_device_account_allowed(
+                session, company.id, installation, account_id, ''))
             return AccountSnapshot(account_id, str(company.id), workspace, installation, workspace_industry,
-                                   owner.password_version, 1, True, device is not None, branches,
+                                   owner.password_version, 1, True, authorized, branches,
                                    tuple(sorted(BEVERAGE_PERMISSIONS)))
         user = session.get(UserAccount, account_id)
         if (company is None or company.industry_profile != workspace_industry
@@ -8643,18 +8734,34 @@ def _industry_account_snapshot(account_id: str, workspace: str, installation: st
             return None
         if user.role in ROLE_DEFAULTS and user.role not in BEVERAGE_ROLES:
             return None
+        if not user.branch_id:
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == company.id, DeviceActivation.installation_id == installation,
+                DeviceActivation.device_scope == 'HEADQUARTERS', DeviceActivation.branch_id == '',
+                DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
+                DeviceActivation.validity == 'Permanent'))
+            authorized = bool(device and _industry_device_account_allowed(
+                session, company.id, installation, user.id, ''))
+            permissions = tuple(sorted(BEVERAGE_PERMISSIONS.intersection(permissions_for(user, None))))
+            branches = tuple(session.scalars(select(Branch.id).where(
+                Branch.company_id == company.id, Branch.status == 'Active')).all())
+            return AccountSnapshot(user.id, str(company.id), workspace, installation, workspace_industry,
+                                   user.password_version, user.active_version, bool(user.active), authorized,
+                                   branches, permissions)
         branch = session.scalar(select(Branch).where(
             Branch.id == user.branch_id, Branch.company_id == company.id, Branch.status == 'Active'))
         if branch is None:
             return None
         device = session.scalar(select(DeviceActivation).where(
             DeviceActivation.company_id == company.id, DeviceActivation.branch_id == branch.id,
-            DeviceActivation.installation_id == installation, DeviceActivation.active == True,
+            DeviceActivation.device_scope == 'BRANCH', DeviceActivation.installation_id == installation, DeviceActivation.active == True,
             DeviceActivation.registration_status == 'REGISTERED', DeviceActivation.validity == 'Permanent'))
+        authorized = bool(device and _industry_device_account_allowed(
+            session, company.id, installation, user.id, branch.id))
         permissions = tuple(sorted(BEVERAGE_PERMISSIONS.intersection(permissions_for(user, branch))))
         return AccountSnapshot(user.id, str(company.id), workspace, installation, workspace_industry,
                                user.password_version, user.active_version, bool(user.active),
-                               device is not None, (branch.id,), permissions)
+                               authorized, (branch.id,), permissions)
 
 class IndustryIntrospectionPayload(BaseModel):
     token: str = Field(min_length=1, max_length=128)
@@ -8676,7 +8783,13 @@ def introspect_industry_session(payload: IndustryIntrospectionPayload, request: 
 class IndustryLoginPayload(BaseModel):
     username: str = Field(min_length=1, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
-    branchId: str = Field(min_length=1, max_length=36)
+    branchId: str = Field(default='', max_length=36)
+
+
+class IndustryDeviceActivationPayload(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+    enrollmentToken: str = Field(default='', max_length=4096)
+    branchId: str = Field(default='', max_length=36)
 
 @app.post('/internal/industry/identity/login')
 def login_industry_session(payload: IndustryLoginPayload, request: Request):
@@ -8689,19 +8802,30 @@ def login_industry_session(payload: IndustryLoginPayload, request: Request):
         username = payload.username.strip().lower()
         if not username:
             raise HTTPException(401, 'Incorrect credentials')
-        users = session.scalars(select(UserAccount).where(
-            UserAccount.company_id == company.id, UserAccount.branch_id == payload.branchId,
-            UserAccount.active == True,
-            or_(UserAccount.username == username, UserAccount.email == username))).all()
+        query = select(UserAccount).where(
+            UserAccount.company_id == company.id, UserAccount.active == True,
+            or_(UserAccount.username == username, UserAccount.email == username))
+        if payload.branchId.strip():
+            query = query.where(UserAccount.branch_id == payload.branchId.strip())
+        users = session.scalars(query).all()
         if len(users) != 1 or not verify_password(payload.password, users[0].password_hash):
             raise HTTPException(401, 'Incorrect credentials')
         user = users[0]
         installation = identity.installation_id
         snapshot = _industry_account_snapshot(user.id, workspace, installation)
-        if (snapshot is None or not snapshot.device_activated or
-                snapshot.password_version != user.password_version or
+        if (snapshot is None or snapshot.password_version != user.password_version or
                 snapshot.active_version != user.active_version):
-            raise HTTPException(403, 'Account or device authorization required')
+            raise HTTPException(403, 'Account authorization required')
+        if not snapshot.device_activated:
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == company.id,
+                DeviceActivation.installation_id == installation,
+            ))
+            if device and (not device.active or device.registration_status == 'REVOKED'):
+                raise HTTPException(403, 'This installation has been revoked by a company administrator')
+            expected_scope = 'HEADQUARTERS' if not user.branch_id else 'BRANCH'
+            if device and (device.device_scope != expected_scope or device.branch_id != user.branch_id):
+                raise HTTPException(403, 'This installation is registered to a different organization location')
         try:
             token = industry_sessions.issue(user.id, workspace, installation,
                                             snapshot.password_version, snapshot.active_version)
@@ -8710,14 +8834,54 @@ def login_industry_session(payload: IndustryLoginPayload, request: Request):
         try:
             user.last_login = now_iso()
             session.add(AuditLog(id=str(uuid4()), company_id=company.id, branch_id=user.branch_id,
-                                 actor_user_id=user.id, action='login_success',
+                                 actor_user_id=user.id, action='login_pending_device_activation' if not snapshot.device_activated else 'login_success',
                                  target_user_id=user.id, created_at=now_iso()))
             session.commit()
         except Exception:
             industry_sessions.revoke(token)
             raise
+        branch = session.get(Branch, user.branch_id) if user.branch_id else None
+        authorized_branches = session.scalars(select(Branch).where(
+            Branch.company_id == company.id, Branch.status == 'Active').order_by(Branch.name)).all() if not user.branch_id else ([branch] if branch else [])
+        info = detect_device_information(settings.yenkasa_app_version, installation)
         return {'token': token, 'userId': user.id, 'companyId': company.id,
-                'branchId': user.branch_id, 'permissions': list(snapshot.permissions)}
+                'branchId': user.branch_id,
+                'deviceScope': 'BRANCH' if user.branch_id else 'HEADQUARTERS', 'role': user.role,
+                'activationRequired': not snapshot.device_activated,
+                'permissions': list(snapshot.permissions) if snapshot.device_activated else [],
+                'organizationName': company.trading_name or company.registered_name,
+                'branchName': branch.name if branch else 'Headquarters',
+                'authorizedBranches': [{'id': item.id, 'name': item.name, 'location': item.location,
+                                        'code': item.code, 'status': item.status} for item in authorized_branches],
+                'deviceInformation': info.local_record()}
+
+
+def _activation_user(payload: IndustryDeviceActivationPayload, workspace: str):
+    with Session(engine) as session:
+        identity = session.get(InstallationIdentity, 'local-installation')
+        company = session.get(Company, 1)
+        if identity is None or company is None or company.industry_profile != workspace_industry:
+            raise HTTPException(403, 'Organisation and installation setup required')
+        binding = industry_sessions.resolve(payload.token, workspace, identity.installation_id)
+        if binding is None or binding.account_id.startswith('OWNER:'):
+            raise HTTPException(401, 'A valid authenticated staff account is required')
+        user = session.get(UserAccount, binding.account_id)
+        if (user is None or user.company_id != company.id or not user.active
+                or user.role not in BEVERAGE_ROLES
+                or (user.password_version, user.active_version) !=
+                   (binding.password_version, binding.active_version)):
+            industry_sessions.revoke(payload.token)
+            raise HTTPException(403, 'Account authorization has changed')
+        branch = session.scalar(select(Branch).where(
+            Branch.id == user.branch_id, Branch.company_id == company.id, Branch.status == 'Active')) if user.branch_id else None
+        if user.branch_id and branch is None:
+            industry_sessions.revoke(payload.token)
+            raise HTTPException(403, 'The account assigned branch is unavailable')
+        scope = 'BRANCH' if branch else 'HEADQUARTERS'
+        return (identity.installation_id, company.id, user.id, user.role, user.password_version,
+                user.active_version, user.branch_id, user.full_name, company.trading_name or company.registered_name,
+                branch.name if branch else 'Headquarters', scope)
+
 
 @app.post('/internal/industry/identity/logout')
 def logout_industry_session(payload: IndustryIntrospectionPayload, request: Request):
@@ -8727,6 +8891,103 @@ def logout_industry_session(payload: IndustryIntrospectionPayload, request: Requ
         if identity is not None and industry_sessions.resolve(payload.token, workspace, identity.installation_id):
             industry_sessions.revoke(payload.token)
     return {'ok': True}
+
+
+@app.post('/internal/industry/identity/activation-status')
+def beverage_device_activation_status(payload: IndustryIntrospectionPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    activation_payload = IndustryDeviceActivationPayload(token=payload.token)
+    installation, company_id, account_id, role, _, _, branch_id, _, company_name, branch_name, scope = _activation_user(activation_payload, workspace)
+    with Session(engine) as session:
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == company_id, DeviceActivation.installation_id == installation))
+        account_allowed = _industry_device_account_allowed(session, company_id, installation, account_id, branch_id)
+        info = detect_device_information(settings.yenkasa_app_version, installation)
+        if scope == 'HEADQUARTERS':
+            authorized_branches = [{'id': item.id, 'name': item.name, 'location': item.location,
+                                    'code': item.code, 'status': item.status}
+                for item in session.scalars(select(Branch).where(
+                    Branch.company_id == company_id, Branch.status == 'Active').order_by(Branch.name)).all()]
+        else:
+            authorized_branches = [{'id': branch_id, 'name': branch_name, 'location': '', 'code': '', 'status': 'Active'}]
+        return {'installationId': installation, 'deviceInformation': info.local_record(),
+                'organizationName': company_name, 'branchId': branch_id, 'branchName': branch_name,
+                'role': role, 'deviceScope': scope, 'registered': bool(device and device.active and device.registration_status == 'REGISTERED'),
+                'revoked': bool(device and (not device.active or device.registration_status == 'REVOKED')),
+                'accountAuthorized': account_allowed,
+                'authorizedBranches': authorized_branches,
+                'dashboardAllowed': bool(device and device.active and device.registration_status == 'REGISTERED' and account_allowed
+                                         and device.device_scope == scope and device.branch_id == branch_id)}
+
+
+@app.post('/internal/industry/identity/activate-device')
+def beverage_activate_branch_device(payload: IndustryDeviceActivationPayload, request: Request):
+    workspace = _require_industry_authority(request)
+    installation, company_id, account_id, role, password_version, active_version, branch_id, _, _, _, scope = _activation_user(payload, workspace)
+    info = detect_device_information(settings.yenkasa_app_version, installation)
+    with Session(engine) as session:
+        device = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == company_id, DeviceActivation.installation_id == installation))
+        if device and (not device.active or device.registration_status == 'REVOKED'):
+            raise HTTPException(403, 'This installation has been revoked by a company administrator')
+        if device and (device.device_scope != scope or device.branch_id != branch_id):
+            raise HTTPException(409, 'This installation is registered to another organization location')
+        branch = session.scalar(select(Branch).where(
+            Branch.id == branch_id, Branch.company_id == company_id, Branch.status == 'Active')) if branch_id else None
+        company = session.get(Company, company_id)
+        if company is None or (branch_id and branch is None):
+            raise HTTPException(403, 'The account location is unavailable')
+        client = telemetry_feedback_client(info, payload.enrollmentToken)
+        has_installation_credential = bool(client.installation_key and client.installation_id == installation)
+        already_registered = bool(device and device.active and device.registration_status == 'REGISTERED')
+        if not payload.enrollmentToken.strip() and not (has_installation_credential and already_registered):
+            raise HTTPException(422, 'A valid Developer Console enrollment token is required for this installation')
+    try:
+        registered = sync_installation_to_developer_console(company, branch, info, payload.enrollmentToken)
+    except TelemetryPermanentError:
+        raise HTTPException(422, 'Developer Console rejected the enrollment token or installation authorization') from None
+    except Exception:
+        raise HTTPException(503, 'Developer Console is unavailable. Retry device activation when connected.') from None
+    with Session(engine) as session:
+        current = session.scalar(select(DeviceActivation).where(
+            DeviceActivation.company_id == company_id, DeviceActivation.installation_id == installation))
+        if current is None:
+            current = DeviceActivation(
+                id=str(uuid4()), company_id=company_id, branch_id=branch_id, device_scope=scope,
+                device_name=info.hostname, activation_code=f'YK-{uuid4().hex[:8].upper()}',
+                device_type='Headquarters Workstation' if scope == 'HEADQUARTERS' else 'Branch Workstation', validity='Permanent', active=True,
+                created_at=now_iso(), installation_id=installation, hostname=info.hostname,
+                operating_system=info.operating_system, operating_system_version=info.operating_system_version,
+                architecture=info.architecture, network_interface=info.network_interface,
+                mac_address=info.mac_address, local_ip_address=info.local_ip_address,
+                application_version=info.application_version, updated_at=now_iso())
+            session.add(current)
+        current.device_scope = scope
+        current.branch_id = branch_id
+        current.registration_status = 'REGISTERED' if registered else 'PENDING'
+        current.registration_error = '' if registered else 'Developer Console registration pending'
+        current.registered_at = now_iso() if registered else current.registered_at
+        current.updated_at = now_iso()
+        if registered:
+            current.activated_by_user_id = account_id
+            record_industry_device_account(session, company_id, installation, account_id, role, branch_id)
+            session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id=branch_id,
+                                 actor_user_id=account_id, action='beverage_device_activated',
+                                 target_user_id=installation, created_at=now_iso()))
+        session.commit()
+    if not registered:
+        return {'dashboardAllowed': False, 'registrationStatus': 'PENDING',
+                'message': 'Developer Console registration is pending. Connect and retry activation.'}
+    snapshot = _industry_account_snapshot(account_id, workspace, installation)
+    if snapshot is None or not snapshot.device_activated or snapshot.password_version != password_version or snapshot.active_version != active_version:
+        raise HTTPException(403, 'Device activated but account authorization could not be verified')
+    try:
+        active_token = industry_sessions.issue(account_id, workspace, installation, password_version, active_version)
+    except RuntimeError:
+        raise HTTPException(503, 'Session capacity reached. Sign in again after device activation.') from None
+    return {'token': active_token, 'dashboardAllowed': True, 'registrationStatus': 'REGISTERED',
+            'branchId': branch_id, 'deviceScope': scope, 'permissions': list(snapshot.permissions),
+            'message': f'This device is authorized for {"Headquarters" if scope == "HEADQUARTERS" else "your assigned branch"}.'}
 
 
 @app.get('/internal/industry/identity/health')
@@ -8782,20 +9043,30 @@ def beverage_setup_status(request: Request):
     with Session(engine) as session:
         company = session.get(Company, 1)
         identity = session.get(InstallationIdentity, 'local-installation')
+        installation_id = identity.installation_id if identity else get_installation_id(session)
         configured = bool(company and company.industry_profile == workspace_industry
                           and not is_pending_industry_placeholder(company))
         branches = session.scalars(select(Branch).where(Branch.company_id == 1, Branch.status == 'Active')).all() if configured else []
         owner = session.scalar(select(Owner).where(Owner.company_id == 1)) if configured else None
         device = session.scalar(select(DeviceActivation).where(
-            DeviceActivation.company_id == 1, DeviceActivation.installation_id == identity.installation_id,
-            DeviceActivation.branch_id.in_([branch.id for branch in branches]),
-            DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
-            DeviceActivation.validity == 'Permanent')) if identity and branches else None
+            DeviceActivation.company_id == 1, DeviceActivation.installation_id == installation_id,
+        ))
+        info = detect_device_information(settings.yenkasa_app_version, installation_id)
+        owner_authorized = bool(owner and _industry_device_account_allowed(
+            session, owner.company_id, installation_id, f'OWNER:{owner.id}', ''))
         return {'workspaceId': workspace, 'industryId': workspace_industry,
                 'organisationConfigured': configured, 'activeBranchCount': len(branches),
                 'ownerConfigured': bool(owner and owner.password_hash),
-                'deviceActivated': device is not None,
-                'identityConfigured': identity is not None,
+                'deviceActivated': bool(device and device.device_scope == 'HEADQUARTERS' and device.branch_id == ''
+                                        and device.active and device.registration_status == 'REGISTERED'
+                                        and device.validity == 'Permanent' and owner_authorized),
+                'headquartersAccountAuthorized': owner_authorized,
+                'deviceRegistrationStatus': device.registration_status if device and device.active else ('REVOKED' if device else 'NOT_REGISTERED'),
+                'deviceInformation': info.local_record(),
+                'organizationName': (company.trading_name or company.registered_name) if company else '',
+                'activatedBranchId': device.branch_id if device else '',
+                'deviceScope': device.device_scope if device else 'HEADQUARTERS',
+                'identityConfigured': True,
                 'subscriptionVerified': False, 'setupComplete': False}
 
 
@@ -8806,34 +9077,69 @@ def require_beverage_billing_owner(request: Request):
                  if 1 <= len(token) <= 128 else None)
     if principal is None or not principal['account_id'].startswith('OWNER:'):
         raise HTTPException(403, 'Owner authentication required')
-    return beverage_enrolled_device(principal)
+    return beverage_enrolled_device(principal, request.headers.get('x-branch-id', ''))
 
 
-def beverage_enrolled_device(principal):
+def require_beverage_entitlement_device(request: Request):
+    _require_industry_authority(request)
+    token = request.headers.get('x-industry-session', '')
+    principal = (introspect_industry_session(IndustryIntrospectionPayload(token=token), request)
+                 if 1 <= len(token) <= 128 else None)
+    if principal is None:
+        raise HTTPException(401, 'Authorized Beverage account and device required')
+    return beverage_enrolled_device(principal, request.headers.get('x-branch-id', ''))
+
+
+def beverage_enrolled_device(principal, requested_branch_id=''):
     with Session(engine) as session:
-        device = session.scalar(select(DeviceActivation).where(
-            DeviceActivation.company_id == int(principal['company_id']),
-            DeviceActivation.installation_id == principal['installation_id'],
-            DeviceActivation.branch_id.in_(principal['branch_ids']), DeviceActivation.active == True,
-            DeviceActivation.registration_status == 'REGISTERED', DeviceActivation.validity == 'Permanent',
-        ))
+        headquarters_account = principal['account_id'].startswith('OWNER:')
+        if not headquarters_account:
+            user = session.get(UserAccount, principal['account_id'])
+            headquarters_account = bool(user and user.company_id == int(principal['company_id']) and not user.branch_id)
+        if headquarters_account:
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == int(principal['company_id']),
+                DeviceActivation.installation_id == principal['installation_id'],
+                DeviceActivation.device_scope == 'HEADQUARTERS', DeviceActivation.branch_id == '',
+                DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
+                DeviceActivation.validity == 'Permanent',
+            ))
+            entitlement_branch_id = requested_branch_id or next(iter(sorted(principal['branch_ids'])), '')
+            if entitlement_branch_id not in principal['branch_ids']:
+                raise HTTPException(403, 'The requested branch is outside the Headquarters account scope')
+            if device and not _industry_device_account_allowed(session, int(principal['company_id']),
+                    principal['installation_id'], principal['account_id'], ''):
+                device = None
+        else:
+            entitlement_branch_id = principal['branch_ids'][0] if len(principal['branch_ids']) == 1 else ''
+            if requested_branch_id and requested_branch_id != entitlement_branch_id:
+                raise HTTPException(403, 'The requested branch is outside this account scope')
+            device = session.scalar(select(DeviceActivation).where(
+                DeviceActivation.company_id == int(principal['company_id']),
+                DeviceActivation.installation_id == principal['installation_id'],
+                DeviceActivation.branch_id == entitlement_branch_id, DeviceActivation.device_scope == 'BRANCH',
+                DeviceActivation.active == True, DeviceActivation.registration_status == 'REGISTERED',
+                DeviceActivation.validity == 'Permanent',
+            ))
         if device is None:
             raise HTTPException(403, 'Verified Developer Console enrollment required')
-        return EnrolledDevice(principal['workspace_id'], principal['installation_id'], device.branch_id)
+        if not entitlement_branch_id:
+            raise HTTPException(403, 'No active branch is available for subscription verification')
+        return EnrolledDevice(principal['workspace_id'], principal['installation_id'], entitlement_branch_id)
 
 
 @app.post('/internal/industry/identity/operation-session')
-async def beverage_operation_session(payload: IndustryIntrospectionPayload, request: Request):
+async def beverage_operation_session(payload: IndustryDeviceActivationPayload, request: Request):
     principal = introspect_industry_session(payload, request)
     if principal is None:
         raise HTTPException(401, 'Invalid Beverage session')
-    device = beverage_enrolled_device(principal)
+    device = beverage_enrolled_device(principal, payload.branchId)
     entitlement = await read_beverage_entitlement(device)
     if not entitlement['valid']:
         raise HTTPException(403, 'An active Beverage entitlement is required')
     return {**principal, 'branch_ids': [device.branch_id]}
 
-app.include_router(beverage_billing_router(require_beverage_billing_owner))
+app.include_router(beverage_billing_router(require_beverage_billing_owner, require_beverage_entitlement_device))
 
 
 # Explicit setup bridge: reuse existing validation, storage and owner bootstrap.
@@ -8857,6 +9163,11 @@ def beverage_setup_owner_login(payload: OwnerLoginPayload, request: Request):
     _require_industry_authority(request)
     return owner_login(payload, request)
 
+@app.post('/internal/industry/setup/owner-logout')
+def beverage_setup_owner_logout(request: Request):
+    _require_industry_authority(request)
+    return owner_logout(request)
+
 @app.post('/internal/industry/setup/branches')
 def beverage_setup_branch(payload: BranchPayload, request: Request):
     _require_industry_authority(request)
@@ -8870,6 +9181,8 @@ def beverage_setup_branches(request: Request):
 @app.post('/internal/industry/setup/devices')
 def beverage_setup_device(payload: DevicePayload, request: Request):
     _require_industry_authority(request)
+    if payload.deviceScope != 'HEADQUARTERS' or payload.branchId.strip():
+        raise HTTPException(422, 'Company setup can register only a Headquarters workstation')
     return create_device(payload, request)
 
 
@@ -8915,7 +9228,12 @@ def beverage_setup_roles(request: Request):
 @app.get('/internal/industry/setup/staff')
 def beverage_setup_staff(request: Request):
     _require_industry_authority(request)
-    return [row for row in list_company_users(request) if row['role'] in BEVERAGE_ROLES]
+    require_hq(request)
+    with Session(engine) as session:
+        branches = {branch.id: branch.name for branch in session.scalars(select(Branch).where(Branch.company_id == 1))}
+        users = session.scalars(select(UserAccount).where(UserAccount.company_id == 1).order_by(UserAccount.created_at.desc())).all()
+        return [dict(to_staff_payload(user), branchName=branches.get(user.branch_id, 'Headquarters'))
+                for user in users if user.role in BEVERAGE_ROLES]
 
 
 @app.post('/internal/industry/setup/staff')
@@ -8926,12 +9244,31 @@ def beverage_setup_create_staff(payload: CompanyUserCreatePayload, request: Requ
         raise HTTPException(422, 'An operational role, username and full name are required')
     with Session(engine) as session:
         branch = session.scalar(select(Branch.id).where(Branch.id == payload.branchId,
-            Branch.company_id == 1, Branch.status == 'Active'))
-        if branch is None:
-            raise HTTPException(422, 'An active branch is required')
+            Branch.company_id == 1, Branch.status == 'Active')) if payload.branchId.strip() else None
+        if payload.branchId.strip() and branch is None:
+            raise HTTPException(422, 'The selected branch is unavailable')
+        if branch is None and payload.role == 'BRANCH_MANAGER':
+            raise HTTPException(422, 'A Branch Manager account must be assigned to an active branch')
     permissions = payload.permissions if payload.permissions is not None else [
         p for p in ROLE_DEFAULTS[payload.role] if p in BEVERAGE_PERMISSIONS
     ]
     if not BEVERAGE_PERMISSIONS.issuperset(permissions):
         raise HTTPException(422, 'One or more permissions are unavailable to Beverage staff')
-    return create_company_user(payload.model_copy(update={'permissions': permissions}), request)
+    if branch:
+        return create_company_user(payload.model_copy(update={'permissions': permissions}), request)
+    if len(payload.password) < 8:
+        raise HTTPException(422, 'Password must be at least 8 characters')
+    with Session(engine) as session:
+        username = payload.username.strip().lower()
+        if session.scalar(select(UserAccount).where(UserAccount.company_id == 1,
+                func.lower(UserAccount.username) == username)) is not None:
+            raise HTTPException(409, 'Username already exists')
+        user = UserAccount(id=str(uuid4()), company_id=1, branch_id='', username=username,
+            email=payload.email.strip().lower(), full_name=payload.fullName.strip(), role=payload.role,
+            password_hash=hash_password(payload.password), active=True,
+            permissions_json=json.dumps({'custom': True, 'permissions': sorted(set(permissions))}), created_at=now_iso())
+        session.add(user)
+        session.add(AuditLog(id=str(uuid4()), company_id=1, branch_id='', actor_user_id='HQ_OWNER',
+                             action='headquarters_user_created', target_user_id=user.id, created_at=now_iso()))
+        session.commit()
+        return dict(to_staff_payload(user), branchName='Headquarters')
