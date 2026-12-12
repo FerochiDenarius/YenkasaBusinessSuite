@@ -23,6 +23,16 @@ if __name__ == '__main__':
         from workspace_storage import inspect_workspace
         print(json.dumps(inspect_workspace(sys.argv[2])))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--discover-workspace':
+        import json
+        from workspace_storage import discover_workspace
+        print(json.dumps(discover_workspace(sys.argv[2])))
+        sys.exit(0)
+    if sys.argv[1:] == ['--discover-cloud']:
+        import json
+        from workspace_storage import discover_cloud_workspace
+        print(json.dumps(discover_cloud_workspace(json.load(sys.stdin))))
+        sys.exit(0)
     import uvicorn
     from app.main import app
     server = uvicorn.Server(uvicorn.Config(
