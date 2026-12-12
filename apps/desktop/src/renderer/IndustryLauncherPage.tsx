@@ -47,7 +47,10 @@ export function IndustryLauncherPage({
   const localDevelopment = import.meta.env.DEV;
   const manifest = useMemo(() => industryPackageCatalog.find((item) => item.industryId === selected), [selected]);
   const resolution = manifest ? resolveIndustryPackage(manifest, localDevelopment ? 'development' : 'production') : { status: 'NOT_PUBLISHED' as const, sourcePath: null };
-  const locallyAvailable = resolution.status === 'AVAILABLE_LOCALLY' && selected !== 'BEVERAGE_WATER_MANUFACTURING';
+  const beverageSourceAvailable = localDevelopment && window.desktopBridge?.beverageDevelopmentSource === true;
+  const locallyAvailable = selected === 'BEVERAGE_WATER_MANUFACTURING'
+    ? beverageSourceAvailable
+    : resolution.status === 'AVAILABLE_LOCALLY';
   const useLocalSource = localDevelopment && locallyAvailable;
   const releaseManifest = releases.find((item) => item.industryId === selected);
   const installedPackage = installed.find((item) => item.industryId === selected);
@@ -156,7 +159,9 @@ export function IndustryLauncherPage({
             const releaseExists = releases.some((item) => item.industryId === id);
             const installedExists = installed.some((item) => item.industryId === id);
             const bundledOption = id === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
-            const localSource = localDevelopment && id !== 'BEVERAGE_WATER_MANUFACTURING' && status === 'AVAILABLE_LOCALLY';
+            const localSource = id === 'BEVERAGE_WATER_MANUFACTURING'
+              ? beverageSourceAvailable
+              : localDevelopment && status === 'AVAILABLE_LOCALLY';
             const available = bundledOption || localSource || releaseExists;
             const discovery = discoveryStatuses[id];
             const discoveryLabel = discovery?.status === 'network-error' ? 'Connection Error'

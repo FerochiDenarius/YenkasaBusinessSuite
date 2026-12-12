@@ -18,8 +18,11 @@ try {
   assert(ready, 'Beverage preview server did not start');
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   await page.addInitScript(() => {
     let activated = false;
+    const deviceScope = new URLSearchParams(location.search).has('branch') ? 'BRANCH' : 'HEADQUARTERS';
     window.__activationCalls = [];
     window.desktopBridge = { beverage: {
       setup: async (operation, payload) => {
@@ -30,7 +33,7 @@ try {
           deviceActivated: activated, identityConfigured: true, subscriptionVerified: false,
           setupComplete: false, headquartersAccountAuthorized: activated,
           deviceRegistrationStatus: activated ? 'REGISTERED' : 'NOT_REGISTERED',
-          organizationName: 'UI Test Bottling Company', deviceScope: 'HEADQUARTERS',
+          organizationName: 'UI Test Bottling Company', deviceScope,
           deviceInformation: { hostname: 'TEST-MAC', installation_id: 'install-ui-test', operating_system: 'Darwin',
             operating_system_version: '15.0', architecture: 'x64', mac_address: '00:11:22:33:44:55',
             local_ip_address: '192.0.2.4', application_version: '0.1.15' },
@@ -57,11 +60,17 @@ try {
       },
       subscription: async (_operation, payload) => ({ valid: true, status: 'ACTIVE', expiresAt: null,
         planCode: 'TEST', branchId: payload.branchId || 'branch-1' }),
-      catalog: async () => [],
+      catalog: async (operation, branchId) => {
+        window.__activationCalls.push({ group: 'catalog', operation, branchId });
+        if (['list-products', 'list-materials', 'list-movements'].includes(operation)) return [];
+        throw new Error('Unexpected catalog operation');
+      },
     } };
   });
 
-  await page.goto('http://127.0.0.1:4178/#/setup/device');
+  await page.goto('http://127.0.0.1:4178/');
+  await page.waitForFunction(() => location.hash === '#/setup/owner');
+  await page.evaluate(() => { location.hash = '/setup/device'; });
   await page.getByRole('heading', { name: 'Headquarters Device Activation' }).waitFor();
   assert.equal(await page.locator('#beverage-enrollment-token').count(), 1);
   assert.equal(await page.locator('select').count(), 0, 'Headquarters setup must not present a branch selector');
@@ -79,9 +88,9 @@ try {
   assert.equal(hqCall.payload.branchId, '');
   assert.equal(hqCall.payload.enrollmentToken, 'test-enrollment-token');
 
-  await page.goto('http://127.0.0.1:4178/#/login/branch');
+  await page.goto('http://127.0.0.1:4178/?branch=1');
   await page.getByLabel('Username').fill('staff');
-  await page.getByLabel('Password').fill('correct-password');
+  await page.locator('input[autocomplete="current-password"]').fill('correct-password');
   await page.getByRole('button', { name: 'Sign In' }).click();
   await page.getByText('Test Plant', { exact: true }).waitFor();
   assert.equal(await page.locator('#branch-enrollment-token').count(), 1);
@@ -93,13 +102,53 @@ try {
   assert.equal(await page.locator('#branch-enrollment-token').count(), 1, 'failed activation must leave the user on the activation page');
   await page.locator('#branch-enrollment-token').fill('test-enrollment-token');
   await page.getByRole('button', { name: 'Save & Activate Device' }).click();
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.waitFor();
   const calls = await page.evaluate(() => window.__activationCalls);
   const branchLogin = calls.find(call => call.group === 'auth' && call.operation === 'login');
   const branchActivation = calls.filter(call => call.group === 'auth' && call.operation === 'activate-device').at(-1);
   assert.equal(branchLogin.payload.branchId, '', 'login must not accept a user-selected branch');
   assert.equal(branchActivation.payload.token, 'pending-login');
   assert.equal(branchActivation.payload.enrollmentToken, 'test-enrollment-token');
-  console.log('Beverage HQ and branch enrollment fields rendered; both activation requests used the IPC bridge.');
+  const content = page.locator('.operations-content');
+  const destinations = [
+    ['Dashboard', 'Dashboard'], ['Products', 'Products'], ['Raw Materials', 'Raw Materials'],
+    ['Production', 'Production'], ['Quality Control', 'Quality Control'], ['Inventory', 'Inventory'],
+    ['Purchasing', 'Purchasing'], ['Sales', 'Create Sales Invoice'], ['Cashier', 'Cashier'],
+    ['Distribution', 'Distribution'], ['Customers', 'Customers'], ['Suppliers', 'Suppliers'],
+    ['Expenses', 'Expenses'], ['Financials', 'Financial Management'], ['Reports', 'Reports'],
+    ['Staff', 'Staff, Roles & Permissions'], ['Settings', 'Settings'],
+  ];
+  assert.equal(await nav.getByRole('link').count(), destinations.length);
+  for (const [destination, title] of destinations) {
+    await nav.getByRole('link', { name: destination, exact: true }).click();
+    await content.getByRole('heading', { name: title, exact: true }).waitFor();
+  }
+
+  await content.getByLabel('Theme').selectOption('dark');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+  await content.getByLabel('Theme').selectOption('light');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  assert(await content.getByRole('button', { name: 'Save Settings' }).isDisabled());
+  await nav.getByRole('link', { name: 'Reports' }).click();
+  await content.getByRole('combobox', { name: /^Report/ }).selectOption('Inventory Summary');
+  await content.getByRole('heading', { name: 'Inventory Summary · This week' }).waitFor();
+  assert(await content.getByRole('button', { name: 'Print / Save PDF' }).isDisabled());
+  await nav.getByRole('link', { name: 'Sales', exact: true }).click();
+  await content.getByRole('button', { name: 'Save & Send to Cashier' }).waitFor();
+  assert(await content.getByRole('button', { name: 'Save & Send to Cashier' }).isDisabled());
+  await content.getByRole('button', { name: 'Invoice History' }).click();
+  await content.getByRole('heading', { name: 'Sales Invoices' }).waitFor();
+  await content.getByText('Data unavailable', { exact: true }).waitFor();
+  await nav.getByRole('link', { name: 'Cashier', exact: true }).click();
+  await content.getByRole('button', { name: 'Complete Payment' }).waitFor();
+  assert(await content.getByRole('button', { name: 'Complete Payment' }).isDisabled());
+  await content.getByRole('tab', { name: 'Payment History' }).click();
+  await content.getByText('Data unavailable', { exact: true }).waitFor();
+  assert.deepEqual(pageErrors, []);
+  const catalogCalls = await page.evaluate(() => window.__activationCalls.filter(call => call.group === 'catalog'));
+  assert(catalogCalls.length > 0 && catalogCalls.every(call => call.branchId === 'branch-1' && call.operation.startsWith('list-')));
+  console.log('Beverage activation, all 17 authenticated destinations, read-only controls, and both themes passed.');
 } finally {
   await browser?.close();
   server.kill('SIGTERM');

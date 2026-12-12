@@ -33,9 +33,22 @@ function usesBundledSchool(industryId: IndustryId): boolean {
   return industryId === bundledSchool && core !== null && compare(core, version('0.1.3')!) >= 0;
 }
 
+function beverageDevelopmentEntry() {
+  const directory = process.env.YENKASA_BEVERAGE_FRONTEND_DIR;
+  return !app.isPackaged && directory ? join(resolve(directory), 'index.html') : undefined;
+}
+
 ipcMain.on('desktop:release-info', event => {
   if (event.senderFrame === event.sender.mainFrame && BrowserWindow.fromWebContents(event.sender)) {
-    event.returnValue = { version: app.getVersion(), bundledSchool: usesBundledSchool(bundledSchool), apiBaseUrl: `http://127.0.0.1:${localApiPort}` };
+    const beverageEntry = beverageDevelopmentEntry();
+    const beverageBackend = process.env.YENKASA_BEVERAGE_BACKEND_DIR;
+    event.returnValue = {
+      version: app.getVersion(),
+      bundledSchool: usesBundledSchool(bundledSchool),
+      beverageDevelopmentSource: Boolean(beverageEntry && existsSync(beverageEntry) &&
+        beverageBackend && existsSync(join(resolve(beverageBackend), 'host_entry.py'))),
+      apiBaseUrl: `http://127.0.0.1:${localApiPort}`,
+    };
   }
 });
 
@@ -1096,10 +1109,10 @@ function activeIndustryPath() {
 }
 
 async function resolveIndustryEntry(industryId: IndustryId) {
-  if (industryId === independentIndustry && !app.isPackaged && process.env.YENKASA_BEVERAGE_FRONTEND_DIR) {
-    const entryPoint = join(resolve(process.env.YENKASA_BEVERAGE_FRONTEND_DIR), 'index.html');
+  const entryPoint = industryId === independentIndustry ? beverageDevelopmentEntry() : undefined;
+  if (entryPoint) {
     if (existsSync(entryPoint)) {
-      console.info('[beverage-dev] Loading the frontend built from the adjacent BeverageManufacturing source.');
+      console.info('[beverage-dev] Loading the Beverage development frontend:', entryPoint);
       return { version: 'development-source', entryPoint, bundled: false };
     }
     throw new Error('The Beverage development frontend build is missing. Run npm run dev:desktop from the Suite workspace.');

@@ -19,6 +19,7 @@ declare global {
       architecture: string;
       version: string;
       bundledSchool?: boolean;
+      beverageDevelopmentSource?: boolean;
       apiBaseUrl: string;
       workspace: {
         current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean; localDatabaseName: string } | null>;
