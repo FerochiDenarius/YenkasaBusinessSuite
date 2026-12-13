@@ -2236,7 +2236,7 @@ ipcMain.handle("database:discover", async (event) => {
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
     const mismatch = duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     const pending = Boolean(local.workspace && local.metadata.reason === "organization_pending");
-    const legacy = Boolean(local.workspace && local.metadata.reason === "legacy_migration_required" && local.workspace.industryId === local.metadata.industryId);
+    const legacy = Boolean(local.metadata.reason === "legacy_migration_required" && local.metadata.organizationId && local.metadata.industryId && (!local.workspace || local.workspace.industryId === local.metadata.industryId));
     const selectableIndustry = local.metadata.industryId ?? local.workspace?.industryId;
     const canSelect = Boolean(!mismatch && selectableIndustry && (pending || legacy || local.metadata.compatible && local.metadata.organizationId && local.metadata.workspaceId));
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
@@ -2305,16 +2305,24 @@ ipcMain.handle("database:use", async (event, id) => {
     directory,
     registered ? workspaces.databaseName(registered) : legacyDatabaseName
   ]));
-  const knownLegacy = registered && registered.backupPath && current.reason === "legacy_migration_required" && current.industryId === registered.industryId && discovered.workspaceId === null;
+  const knownLegacy = current.reason === "legacy_migration_required" && current.industryId === discovered.industryId && current.organizationId === discovered.organizationId && Boolean(current.organizationId) && discovered.workspaceId === null && (!registered || registered.industryId === discovered.industryId);
   if (!knownLegacy && !(registered && current.reason === "organization_pending" && discovered.workspaceId === null) && (!current.compatible || current.industryId !== discovered.industryId || current.workspaceId !== discovered.workspaceId || current.organizationId !== discovered.organizationId)) {
     throw new Error("The database identity changed after discovery. Refresh before opening.");
   }
-  if (registered) return switchOrganizationWorkspace(discovered.industryId, registered.id);
+  if (registered) {
+    if (knownLegacy) {
+      const snapshot = JSON.parse(await databaseHelper("--inspect-workspace", [directory, workspaces.databaseName(registered)]));
+      if (!snapshot.backupPath || !existsSync(snapshot.backupPath) || snapshot.organizationId !== discovered.organizationId || snapshot.industryId !== discovered.industryId || (snapshot.workspaceId ?? null) !== discovered.workspaceId) {
+        throw new Error("The legacy database could not be backed up safely.");
+      }
+    }
+    return switchOrganizationWorkspace(discovered.industryId, registered.id);
+  }
   const backup = JSON.parse(await databaseHelper("--inspect-workspace", [directory]));
-  if (!backup.backupPath || backup.workspaceId !== discovered.workspaceId || backup.industryId !== discovered.industryId) {
+  if (!backup.backupPath || !existsSync(backup.backupPath) || (backup.workspaceId ?? null) !== discovered.workspaceId || backup.industryId !== discovered.industryId || backup.organizationId !== discovered.organizationId) {
     throw new Error("The existing database could not be safely registered.");
   }
-  const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId);
+  const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId || void 0);
   return switchOrganizationWorkspace(discovered.industryId, workspace.id);
 });
 ipcMain.handle("workspace:open", async (event, industryId, workspaceId) => {
