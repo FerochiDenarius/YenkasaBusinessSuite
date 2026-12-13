@@ -826,6 +826,12 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
 }
 
 async function workspaceCloudEnvironment(workspace: Workspace | undefined): Promise<Record<string, string>> {
+  // Explicitly isolated development snapshots may verify credentials through
+  // the read-only admin helper, but must not start operational cloud sync.
+  if (!app.isPackaged && cleanProfilePath && process.env.YENKASA_TEST_LOCAL_ONLY === '1') {
+    console.info('[workspace] Isolated development test: operational cloud sync disabled.');
+    return {};
+  }
   if (!workspace) return {};
   const configPath = join(workspaces.path(workspace), 'cloud-database-config.json');
   const configured = cloudEnvironment(configPath);
