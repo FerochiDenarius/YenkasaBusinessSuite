@@ -265,11 +265,11 @@ async function writeCloudConfig(configPath: string, stored: StoredCloudConfig): 
 }
 
 async function validateCloudAssociation(workspace: Workspace | undefined, configPath: string, verification: CloudAssessment,
-  credentials: StoredCloudConfig, repair = false): Promise<void> {
-  if (!verification.compatible) throw new Error(verification.message ?? 'Test and initialize a compatible database before saving.');
+  credentials: StoredCloudConfig, repair = false, configurationOnly = false): Promise<void> {
+  if (configurationOnly ? !verification.available : !verification.compatible) throw new Error(verification.message ?? 'Test the PostgreSQL connection successfully before saving.');
   if (repair) return; // Credentials only. cloudCredentials already verifies the saved target is unchanged.
   if (!workspace) throw new Error('Choose an industry workspace first.');
-  if (verification.state === 'ready_for_association') {
+  if (!configurationOnly && verification.state === 'ready_for_association') {
     const local = JSON.parse(await databaseHelper('--discover-workspace', [workspaces.path(workspace), workspaces.databaseName(workspace)]));
     if (!local.compatible || !local.organizationId || local.organizationId !== verification.organizationId ||
         local.workspaceId !== verification.workspaceId || local.industryId !== workspace.industryId) {
@@ -295,7 +295,7 @@ ipcMain.handle('cloud:save-config', async (event, input: CloudConfigInput, id?: 
     const configPath = selectedCloudPath(id);
     const credentials = await cloudCredentials(input, id);
     const verification = await assessCloud(input, id);
-    await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), configPath, verification, credentials, Boolean(id));
+    await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), configPath, verification, credentials, Boolean(id), !id);
     const stored = protectCloudConfig(credentials);
     const previous = readStoredCloudConfig(configPath);
     await writeCloudConfig(configPath, stored);
