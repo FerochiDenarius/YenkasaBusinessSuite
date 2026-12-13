@@ -19,3 +19,9 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -r services/local-api/requirements.txt
       - run: python -m pytest tests/python
+      - name: Real isolated PostgreSQL backup and recovery
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          export YENKASA_TEST_POSTGRESQL_BIN=/usr/lib/postgresql/16/bin
+          python -m pytest -q tests/python/test_postgresql_recovery_integration.py
