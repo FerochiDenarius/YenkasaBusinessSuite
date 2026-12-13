@@ -1,6 +1,5 @@
 import './suite-dark-welcome.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { AvailableDatabasesPage } from './AvailableDatabasesPage';
 import { IndustryDatabaseConfigurationPage } from './IndustryDatabaseConfigurationPage';
 import { IndustryLauncherPage } from './IndustryLauncherPage';
 import {
@@ -30,7 +29,6 @@ export function CoreLauncherApp() {
   const [selectedIndustry, setSelectedIndustry] = useState<
     IndustryProfile | ''
   >('');
-  const [databasePicker, setDatabasePicker] = useState(false);
   const [databaseStage, setDatabaseStage] = useState(false);
   const [cloudConfigured, setCloudConfigured] = useState(false);
   const [organizationConfigured, setOrganizationConfigured] = useState(false);
@@ -80,8 +78,7 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  // Existing registered industries open directly into Database Configuration.
-  // Keep the picker for first-time setup and multiple registered organizations.
+  // Restore direct industry selection and manual database configuration.
   const selectIndustry = async (industry: IndustryProfile) => {
     if (selectionInProgress.current) return;
     selectionInProgress.current = true;
@@ -90,13 +87,7 @@ export function CoreLauncherApp() {
     try {
       const bridge = window.desktopBridge;
       if (!bridge?.workspace) throw new Error('Workspace service is unavailable.');
-      const records = (await bridge.workspace.list()).filter(item => item.industryId === industry);
-      if (records.length !== 1) {
-        setSelectedIndustry(industry);
-        setDatabasePicker(true);
-        return;
-      }
-      const switching = await bridge.workspace.open(industry, records[0].id);
+      const switching = await bridge.workspace.open(industry);
       if (switching) return;
       const active = await bridge.workspace.current();
       if (!active || active.industryId !== industry) throw new Error('The selected industry workspace is not active.');
@@ -107,7 +98,6 @@ export function CoreLauncherApp() {
       setCloudConfigured(Boolean(config.passwordConfigured));
       setOrganizationConfigured(selection.organizationConfigured);
       setInstallationStatus(status);
-      setDatabasePicker(false);
       setDatabaseStage(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to open this industry.');
@@ -136,7 +126,6 @@ export function CoreLauncherApp() {
   const returnToBusinessSuiteWelcome = () => {
     setIndustryLaunched(false);
     setDatabaseStage(false);
-    setDatabasePicker(false);
     setSelectedIndustry('');
     setError('');
   };
@@ -170,11 +159,7 @@ export function CoreLauncherApp() {
 
   return (
     <>
-      {databasePicker && selectedIndustry ? (
-        <main className="industry-database-stage">
-          <AvailableDatabasesPage industryFilter={selectedIndustry} onBack={returnToBusinessSuiteWelcome} onSelected={async () => { setDatabasePicker(false); const [config, selection, status] = await Promise.all([window.desktopBridge!.cloud.getConfig(), industryApi.selection(), installationApi.status()]); setCloudConfigured(Boolean(config.passwordConfigured)); setOrganizationConfigured(selection.organizationConfigured); setInstallationStatus(status); setDatabaseStage(true); }} />
-        </main>
-      ) : databaseStage && selectedIndustry ? (
+      {databaseStage && selectedIndustry ? (
         <IndustryDatabaseConfigurationPage
           industry={selectedIndustry}
           cloudConfigured={cloudConfigured}

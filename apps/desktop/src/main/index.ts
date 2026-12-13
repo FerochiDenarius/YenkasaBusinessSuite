@@ -1228,21 +1228,60 @@ const activeWorkspace = workspaces.active();
 const runtimePath = activeWorkspace ? workspaces.path(activeWorkspace) : join(suiteDataPath, 'launcher');
 mkdirSync(runtimePath, { recursive: true });
 let switchingWorkspace = false;
+// Select the existing per-industry database in place. Older Suite versions
+// stored their SQLite files under a directory named after the industry.
+async function resolveDirectWorkspace(industryId: IndustryId): Promise<Workspace> {
+  const existing = workspaces.forIndustry(industryId);
+  if (existing) return existing;
+  const locations = [`workspaces/${industryId}`, `organizations/${industryId}`];
+  const candidates = locations.filter(directory => existsSync(join(suiteDataPath, directory, 'data', legacyDatabaseName)));
+  if (candidates.length > 1) throw new Error('More than one existing local database was found for this industry. Neither was modified.');
+  if (candidates.length === 1) {
+    const directory = candidates[0];
+    const absolute = join(suiteDataPath, directory);
+    const metadata = JSON.parse(await databaseHelper('--discover-workspace', [absolute, legacyDatabaseName]));
+    if (metadata.industryId !== industryId || (!metadata.compatible && metadata.reason !== 'legacy_migration_required')) {
+      throw new Error('The existing local database cannot be opened safely for this industry.');
+    }
+    const inspected = JSON.parse(await databaseHelper('--inspect-workspace', [absolute, legacyDatabaseName]));
+    if (inspected.industryId !== industryId || !inspected.backupPath ||
+        !existsSync(inspected.backupPath) || inspected.organizationId !== metadata.organizationId ||
+        (inspected.workspaceId ?? null) !== (metadata.workspaceId ?? null)) {
+      throw new Error('Unable to verify the existing local database. No replacement was created.');
+    }
+    return workspaces.adopt(industryId, directory, inspected.backupPath, inspected.workspaceId || undefined);
+  }
+  // Do not silently replace a missing existing database or saved connection.
+  if (locations.some(directory => existsSync(join(suiteDataPath, directory, 'data')) ||
+      existsSync(join(suiteDataPath, directory, 'cloud-database-config.json')))) {
+    throw new Error('An existing industry data directory was found without its original database. No replacement was created.');
+  }
+  // New industries use the same explicit schema initialization as the existing
+  // create-workspace handler; no existing file or configuration is overwritten.
+  const draft = workspaces.allocate(industryId, 'business.db');
+  const created = JSON.parse(await databaseHelper('--local-database-admin', [], {
+    operation: 'create', directory: join(workspaces.path(draft), 'data'),
+    name: draft.localDatabaseName, industry: industryId, workspace: draft.id,
+  }));
+  if (!created.ok) throw new Error(created.message ?? 'Unable to initialize the local database.');
+  return workspaces.register(draft);
+}
+
 async function switchOrganizationWorkspace(industryId: IndustryId, workspaceId?: string): Promise<boolean> {
   if (industryId === independentIndustry && !independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
   if (!industryPackageCatalog.some(item => item.industryId === industryId && item.releaseStatus !== 'COMING_SOON')) throw new Error('This industry is not available.');
   if (switchingWorkspace || savingCloudConfig || shuttingDown || updaterInstalling) throw new Error('The workspace backend is busy. Try again shortly.');
-  const workspace = workspaceId ? workspaces.get(workspaceId) : workspaces.forIndustry(industryId);
-  if (!workspace || workspace.industryId !== industryId) throw new Error('Select or create an organization from Available Databases.');
-  if (!existsSync(workspaces.databasePath(workspace))) throw new Error('The saved local database is missing. Restore it before continuing.');
-  if (workspaces.active()?.id === workspace.id && industryId !== independentIndustry) {
-    await waitForLocalApiReady();
-    return false;
-  }
   switchingWorkspace = true;
   const previous = workspaces.active();
   let transitionStarted = false;
   try {
+    const workspace = workspaceId ? workspaces.get(workspaceId) : await resolveDirectWorkspace(industryId);
+    if (!workspace || workspace.industryId !== industryId) throw new Error('The selected industry workspace is unavailable.');
+    if (!existsSync(workspaces.databasePath(workspace))) throw new Error('The saved local database is missing. No replacement was created.');
+    if (workspaces.active()?.id === workspace.id && industryId !== independentIndustry) {
+      await waitForLocalApiReady();
+      return false;
+    }
     const entry = app.isPackaged || industryId === independentIndustry ? await resolveIndustryEntry(industryId) : null;
     if ((app.isPackaged || industryId === independentIndustry) && !entry) {
       throw new Error('Install the industry package from the launcher first.');

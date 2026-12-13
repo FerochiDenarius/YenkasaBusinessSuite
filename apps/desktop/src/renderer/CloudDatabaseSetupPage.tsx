@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cloud, Database, Eye, EyeOff, Save, TestTube2 } from 'lucide-react';
 import { ProductLogo } from './ProductLogo';
-import { AvailableDatabasesPage } from './AvailableDatabasesPage';
 import type { CloudDatabaseAssessment, CloudDatabaseInput } from './database-discovery-types';
 import type { IndustryProfile } from './api';
 
@@ -21,16 +20,11 @@ const industryNames: Record<IndustryProfile, string> = {
   BLOCK_FACTORY_MANUFACTURING: 'Block Factory', BEVERAGE_WATER_MANUFACTURING: 'Beverage and Water Manufacturing',
 };
 
-export function CloudDatabaseSetupPage({ onSaved, onWorkspaceSelected, onBack, industry }: {
+export function CloudDatabaseSetupPage({ onSaved, onBack, industry }: {
   onSaved?: () => void; onWorkspaceSelected?: (industryId: IndustryProfile) => void | Promise<void>;
   onBack?: () => void; industry?: IndustryProfile;
 }) {
-  const [view, setView] = useState<'available' | 'configure'>('available');
-  return view === 'available' ? <div className="cloud-setup-page"><AvailableDatabasesPage
-    onConfigureNew={() => setView('configure')}
-    onSelected={async (industryId) => { await onWorkspaceSelected?.(industryId); }}
-    onBack={onBack}
-  /></div> : <CloudDatabaseConnectionForm industry={industry} onSaved={onSaved} onBack={() => setView('available')} />;
+  return <CloudDatabaseConnectionForm industry={industry} onSaved={onSaved} onBack={onBack ?? (() => undefined)} />;
 }
 
 export function LocalDatabaseNameForm({ initialName, workspaceId, onSaved, onBack, pending }: {
@@ -135,7 +129,7 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
         if (!selectedIndustry || !localName.trim()) throw new Error('Choose the industry and enter a local database name.');
         const result = await bridge.workspace.createDatabase({ industryId: selectedIndustry, localDatabaseName: localName, cloud: includeCloud ? cloudInput() : undefined });
         if (!result.opened) {
-          setNotice('Database created. Install the industry package if needed, then open this workspace from Available Databases.');
+          setNotice('Database created. Return to the industry launcher to continue.');
           setForm(current => ({ ...current, databasePassword: '' }));
         }
       } else if (operation === 'create') {
@@ -158,7 +152,7 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
 
   return <div className="cloud-setup-page">
     <ProductLogo className="cloud-setup-product-logo" />
-    <button className="industry-stage-back" type="button" onClick={onBack} disabled={Boolean(busy)}>‹ Back to Available Databases</button>
+    <button className="industry-stage-back" type="button" onClick={onBack} disabled={Boolean(busy)}>‹ Back to Industry Welcome</button>
     <section className="setup-title"><div className="setup-title-icon"><Database size={31} /></div>
       <div><h2>{createWorkspace ? 'Create Database' : connectionId ? 'Edit Saved Connection' : 'Database Configuration'}</h2>
         <p>Choose where this organization stores its records.</p></div></section>
