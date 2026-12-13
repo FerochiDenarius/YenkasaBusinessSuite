@@ -19,6 +19,9 @@ extraResources:
   - from: packaging/telemetry-client.json
     to: telemetry-client.json
 mac:
+  extraResources:
+    - from: packaging/postgresql
+      to: postgresql
   icon: src/assets/branding/yenkasa-africa-emblem.png
   artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
   target:
