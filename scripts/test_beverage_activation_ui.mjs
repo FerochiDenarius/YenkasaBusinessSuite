@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
-const beverageRoot = new URL('../../BeverageManufacturing/', import.meta.url).pathname;
+const beverageRoot = new URL('../../BeverageManufacturingOriginalIntegration/', import.meta.url).pathname;
 const server = spawn('npm', ['run', 'preview', '--', '--host', '127.0.0.1', '--port', '4178', '--strictPort'], {
   cwd: beverageRoot, stdio: 'ignore',
 });
@@ -21,17 +21,20 @@ try {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.addInitScript(() => {
-    let activated = false;
-    const deviceScope = new URLSearchParams(location.search).has('branch') ? 'BRANCH' : 'HEADQUARTERS';
+    const scenario = new URLSearchParams(location.search);
+    const setupComplete = scenario.has('configured-hq');
+    const configured = !scenario.has('fresh');
+    let activated = setupComplete;
+    const deviceScope = scenario.has('branch') ? 'BRANCH' : 'HEADQUARTERS';
     window.__activationCalls = [];
     window.desktopBridge = { beverage: {
       setup: async (operation, payload) => {
         window.__activationCalls.push({ group: 'setup', operation, payload });
         if (operation === 'status') return {
           workspaceId: 'beverage-ui-test', industryId: 'BEVERAGE_WATER_MANUFACTURING',
-          organisationConfigured: true, activeBranchCount: 1, ownerConfigured: true,
+          organisationConfigured: configured, activeBranchCount: Number(configured), ownerConfigured: configured,
           deviceActivated: activated, identityConfigured: true, subscriptionVerified: false,
-          setupComplete: false, headquartersAccountAuthorized: activated,
+          setupComplete, headquartersAccountAuthorized: activated,
           deviceRegistrationStatus: activated ? 'REGISTERED' : 'NOT_REGISTERED',
           organizationName: 'UI Test Bottling Company', deviceScope,
           deviceInformation: { hostname: 'TEST-MAC', installation_id: 'install-ui-test', operating_system: 'Darwin',
@@ -88,6 +91,16 @@ try {
   assert.equal(hqCall.payload.branchId, '');
   assert.equal(hqCall.payload.enrollmentToken, 'test-enrollment-token');
 
+  await page.goto('http://127.0.0.1:4178/?fresh=1&beverageLogin=staff');
+  await page.waitForFunction(() => location.hash === '#/setup/profile');
+  await page.goto('http://127.0.0.1:4178/?configured-hq=1');
+  await page.getByRole('heading', { name: 'Headquarters Owner Login' }).waitFor();
+  await page.goto('http://127.0.0.1:4178/?configured-hq=1&beverageLogin=staff');
+  await page.getByRole('heading', { name: 'Manager / Employee Login' }).waitFor();
+  assert.equal(await page.evaluate(() => window.__activationCalls.filter(call => call.group === 'auth').length), 0);
+  await page.getByRole('button', { name: 'Owner Login', exact: true }).click();
+  await page.getByRole('heading', { name: 'Headquarters Owner Login' }).waitFor();
+
   await page.goto('http://127.0.0.1:4178/?branch=1');
   await page.getByLabel('Username').fill('staff');
   await page.locator('input[autocomplete="current-password"]').fill('correct-password');
@@ -117,7 +130,7 @@ try {
     ['Purchasing', 'Purchasing'], ['Sales', 'Create Sales Invoice'], ['Cashier', 'Cashier'],
     ['Distribution', 'Distribution'], ['Customers', 'Customers'], ['Suppliers', 'Suppliers'],
     ['Expenses', 'Expenses'], ['Financials', 'Financial Management'], ['Reports', 'Reports'],
-    ['Staff', 'Staff, Roles & Permissions'], ['Settings', 'Settings'],
+    ['Staff', 'Staff Management'], ['Settings', 'Settings'],
   ];
   assert.equal(await nav.getByRole('link').count(), destinations.length);
   for (const [destination, title] of destinations) {
@@ -129,26 +142,31 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   await content.getByLabel('Theme').selectOption('light');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
-  assert(await content.getByRole('button', { name: 'Save Settings' }).isDisabled());
+  await nav.getByRole('link', { name: 'Staff' }).click();
+  await content.getByRole('button', { name: 'Add Staff Member' }).click();
+  await page.getByRole('dialog', { name: 'Add Staff Member' }).waitFor();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
   await nav.getByRole('link', { name: 'Reports' }).click();
   await content.getByRole('combobox', { name: /^Report/ }).selectOption('Inventory Summary');
   await content.getByRole('heading', { name: 'Inventory Summary · This week' }).waitFor();
-  assert(await content.getByRole('button', { name: 'Print / Save PDF' }).isDisabled());
   await nav.getByRole('link', { name: 'Sales', exact: true }).click();
   await content.getByRole('button', { name: 'Save & Send to Cashier' }).waitFor();
   assert(await content.getByRole('button', { name: 'Save & Send to Cashier' }).isDisabled());
   await content.getByRole('button', { name: 'Invoice History' }).click();
   await content.getByRole('heading', { name: 'Sales Invoices' }).waitFor();
-  await content.getByText('Data unavailable', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Cashier', exact: true }).click();
   await content.getByRole('button', { name: 'Complete Payment' }).waitFor();
   assert(await content.getByRole('button', { name: 'Complete Payment' }).isDisabled());
   await content.getByRole('tab', { name: 'Payment History' }).click();
-  await content.getByText('Data unavailable', { exact: true }).waitFor();
+  assert.equal(await content.getByText('EMP-001').count(), 0, 'demo staff must be absent from the authenticated workspace');
   assert.deepEqual(pageErrors, []);
   const catalogCalls = await page.evaluate(() => window.__activationCalls.filter(call => call.group === 'catalog'));
   assert(catalogCalls.length > 0 && catalogCalls.every(call => call.branchId === 'branch-1' && call.operation.startsWith('list-')));
-  console.log('Beverage activation, all 17 authenticated destinations, read-only controls, and both themes passed.');
+  await page.getByRole('button', { name: 'Sign Out', exact: true }).click();
+  await page.getByRole('heading', { name: 'Manager / Employee Login' }).waitFor();
+  assert(await page.evaluate(() => window.__activationCalls.some(call => call.group === 'auth' &&
+    call.operation === 'logout' && call.payload.token === 'active-login')));
+  console.log('Beverage setup, owner/staff entry, activation, sign-out, and all 17 authenticated destinations passed.');
 } finally {
   await browser?.close();
   server.kill('SIGTERM');

@@ -58,7 +58,7 @@ declare global {
         retryDownload: () => Promise<void>;
         cancelDownload: () => Promise<void>;
         install: (industryId: IndustryId) => Promise<{ version: string; entryPoint: string }>;
-        launchInstalled: (industryId: IndustryId) => Promise<boolean>;
+        launchInstalled: (industryId: IndustryId, beverageLogin?: 'staff') => Promise<boolean>;
         rollback: (industryId: IndustryId) => Promise<{ version: string; entryPoint: string }>;
         onDownloadProgress: (callback: (snapshot: PackageTransferSnapshot) => void) => () => void;
         onInstallProgress: (callback: (progress: { industryId: IndustryId; step: string; percent: number }) => void) => () => void;

@@ -79,14 +79,14 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  const finishDatabaseSetup = async () => {
+  const finishDatabaseSetup = async (beverageLogin?: 'staff') => {
     if (!selectedIndustry) return;
     if (import.meta.env.DEV && selectedIndustry !== 'BEVERAGE_WATER_MANUFACTURING') {
       setIndustryLaunched(true);
       return;
     }
     try {
-      await window.desktopBridge?.industry.launchInstalled(selectedIndustry);
+      await window.desktopBridge?.industry.launchInstalled(selectedIndustry, beverageLogin);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -144,6 +144,9 @@ export function CoreLauncherApp() {
           organizationConfigured={organizationConfigured}
           installationStatus={installationStatus}
           onContinue={() => void finishDatabaseSetup()}
+          onStaffLogin={selectedIndustry === 'BEVERAGE_WATER_MANUFACTURING'
+            ? () => void finishDatabaseSetup('staff')
+            : undefined}
           onCloudSaved={() => {
             setCloudConfigured(true);
             setInstallationStatus(null);

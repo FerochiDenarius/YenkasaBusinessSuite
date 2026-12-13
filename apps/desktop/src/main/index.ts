@@ -410,7 +410,11 @@ ipcMain.handle('industry:install', async (event, industryId: IndustryId) => {
     event.sender.send('industry:install-progress', { industryId, step, percent });
   });
 });
-ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId) => {
+ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId, beverageLogin?: unknown) => {
+  requireDesktopFrame(event);
+  if (beverageLogin !== undefined && (industryId !== independentIndustry || beverageLogin !== 'staff')) {
+    throw new Error('Invalid industry login selection.');
+  }
   if (workspaces.active()?.industryId !== industryId) throw new Error('Open this industry workspace before launching its application.');
   const entry = await resolveIndustryEntry(industryId);
   if (!entry) throw new Error(`No installed package is registered for ${industryId}.`);
@@ -418,7 +422,10 @@ ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window) throw new Error('The application window is unavailable.');
   loadedIndustryEntries.set(window, entry.entryPoint);
-  await window.loadFile(entry.entryPoint, entry.bundled ? { query: { bundledSchool: '1' } } : undefined);
+  const query: Record<string, string> = {};
+  if (entry.bundled) query.bundledSchool = '1';
+  if (beverageLogin === 'staff') query.beverageLogin = 'staff';
+  await window.loadFile(entry.entryPoint, { query });
   return true;
 });
 ipcMain.handle('workspace:current', () => {

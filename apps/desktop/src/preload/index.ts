@@ -67,7 +67,8 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     retryDownload: () => ipcRenderer.invoke('industry:retry-download') as Promise<void>,
     cancelDownload: () => ipcRenderer.invoke('industry:cancel-download') as Promise<void>,
     install: (industryId: IndustryId) => ipcRenderer.invoke('industry:install', industryId) as Promise<{ version: string; entryPoint: string }>,
-    launchInstalled: (industryId: IndustryId) => ipcRenderer.invoke('industry:launch-installed', industryId) as Promise<boolean>,
+    launchInstalled: (industryId: IndustryId, beverageLogin?: 'staff') =>
+      ipcRenderer.invoke('industry:launch-installed', industryId, beverageLogin) as Promise<boolean>,
     rollback: (industryId: IndustryId) => ipcRenderer.invoke('industry:rollback', industryId) as Promise<{ version: string; entryPoint: string }>,
     onDownloadProgress: (callback: (snapshot: PackageTransferSnapshot) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, snapshot: PackageTransferSnapshot) => callback(snapshot);

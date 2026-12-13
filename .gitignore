@@ -1,4 +1,6 @@
 node_modules/
+node_modules
+/services/local-api/.venv
 dist/
 dist-electron/
 release/

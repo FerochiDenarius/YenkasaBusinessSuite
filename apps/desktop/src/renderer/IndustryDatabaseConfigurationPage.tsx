@@ -17,6 +17,7 @@ export function IndustryDatabaseConfigurationPage({
   organizationConfigured = false,
   installationStatus = null,
   onContinue,
+  onStaffLogin = onContinue,
   onCloudSaved = () => undefined,
   onBack = () => undefined,
 }: {
@@ -25,6 +26,7 @@ export function IndustryDatabaseConfigurationPage({
   organizationConfigured?: boolean;
   installationStatus?: InstallationStatus | null;
   onContinue: () => void;
+  onStaffLogin?: () => void;
   onCloudSaved?: () => void;
   onBack?: () => void;
 }) {
@@ -58,7 +60,7 @@ export function IndustryDatabaseConfigurationPage({
         <div className="industry-welcome-actions">
           {organizationExists ? <>
             <button type="button" className="industry-continue" onClick={onContinue}><LogIn size={17} />{info.login}<ChevronRight size={18} /></button>
-            {industry !== 'SCHOOL_MANAGEMENT' && <button type="button" className="industry-secondary-action" onClick={onContinue}><Users size={17} />{info.staff}</button>}
+            {industry !== 'SCHOOL_MANAGEMENT' && <button type="button" className="industry-secondary-action" onClick={onStaffLogin}><Users size={17} />{info.staff}</button>}
           </> : <button type="button" className="industry-continue" onClick={onContinue}><ShieldCheck size={17} />Set Up {industry === 'SCHOOL_MANAGEMENT' ? 'School' : industry === 'BUILDERS_STOCK_MANAGEMENT' ? 'Business' : 'Factory'}<ChevronRight size={18} /></button>}
         </div>
       </>

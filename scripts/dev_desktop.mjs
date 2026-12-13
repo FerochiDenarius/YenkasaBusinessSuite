@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const requestedBeverageSource = process.env.YENKASA_BEVERAGE_SOURCE_DIR;
 const beverageRepository = requestedBeverageSource
   ? resolve(requestedBeverageSource)
-  : resolve(root, '../BeverageManufacturing');
+  : resolve(root, '../BeverageManufacturingOriginalIntegration');
 const beveragePackagePath = join(beverageRepository, 'package.json');
 const beverageBackendDirectory = join(beverageRepository, 'backend');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
