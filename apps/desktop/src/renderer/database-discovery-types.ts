@@ -17,6 +17,7 @@ export type DiscoveredWorkspace = {
   status: 'setup_pending' | 'legacy_migration_required' | 'local_and_cloud' | 'local_only' | 'cloud_only' | 'cloud_unavailable' | 'identity_mismatch' | 'incompatible';
   schemaVersion: string | null;
   recordCounts: Record<string, number>;
+  recoverableSchool?: boolean;
   selectable: boolean;
   industryIdForSelection: IndustryProfile | null;
   details: string | null;
