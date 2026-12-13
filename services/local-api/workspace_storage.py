@@ -258,7 +258,7 @@ def discover_cloud_workspace(config: dict) -> dict:
                 if not ({'user_accounts', 'school_account_credentials'} & columns.keys()):
                     return {'available': True, 'compatible': False, 'databaseName': database_name, 'reason': 'authentication_table_missing'}
                 company_columns = columns.get('companies', set())
-                if not {'id', 'workspace_id', 'industry_profile'}.issubset(company_columns):
+                if not {'id', 'industry_profile'}.issubset(company_columns):
                     return {'available': True, 'compatible': False, 'databaseName': database_name, 'reason': 'workspace_identity_missing'}
                 selected = [name for name in ('id', 'workspace_id', 'industry_profile', 'registered_name', 'trading_name', 'created_at') if name in company_columns]
                 quoted_columns = ', '.join('"' + name + '"' for name in selected)
@@ -272,6 +272,16 @@ def discover_cloud_workspace(config: dict) -> dict:
                     'SCHOOL_MANAGEMENT', 'BUILDERS_STOCK_MANAGEMENT',
                     'BLOCK_FACTORY_MANUFACTURING', 'BEVERAGE_WATER_MANUFACTURING',
                 }
+                if industry in known_industries and not company.get('workspace_id'):
+                    return {
+                        'available': True, 'compatible': False,
+                        'reason': 'legacy_migration_required',
+                        'databaseName': database_name,
+                        'organizationId': str(company['id']),
+                        'industryId': industry,
+                        'organizationName': str(company.get('trading_name') or company.get('registered_name') or '').strip() or None,
+                        'createdAt': str(company['created_at']) if company.get('created_at') else None,
+                    }
                 if not company.get('workspace_id') or industry not in known_industries:
                     return {'available': True, 'compatible': False, 'databaseName': database_name, 'reason': 'workspace_identity_invalid'}
                 association_status = None
