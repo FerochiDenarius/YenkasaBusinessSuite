@@ -116,3 +116,37 @@ def test_school_sync_rejects_missing_local_identity_before_cloud_access():
     with pytest.raises(RuntimeError, match='missing or invalid'):
         verify_school_cloud_identity(cursor, company)
     cursor.execute.assert_not_called()
+
+
+@pytest.mark.parametrize('missing', ['verified_owner', 'verified_association', 'verified_backup'])
+def test_legacy_reconciliation_requires_all_evidence(missing):
+    from app.workspace_recovery import plan_legacy_reconciliation
+    evidence = dict(verified_owner=True, verified_association=True, verified_backup=True)
+    evidence[missing] = False
+    with pytest.raises(WorkspaceMismatch):
+        plan_legacy_reconciliation(
+            WorkspaceIdentity('1', 'workspace-1', 'SCHOOL_MANAGEMENT'),
+            WorkspaceIdentity('1', '1', 'SCHOOL_MANAGEMENT'), **evidence)
+
+
+@pytest.mark.parametrize('local_id,cloud_id,expected', [
+    ('workspace-1', '1', 'workspace-1'),
+    ('', 'workspace-1', 'workspace-1'),
+    ('workspace-1', '', 'workspace-1'),
+    ('workspace-1', 'workspace-2', None),
+    ('', '1', None),
+    ('', '', None),
+])
+def test_legacy_reconciliation_preserves_established_identity(local_id, cloud_id, expected):
+    from app.workspace_recovery import plan_legacy_reconciliation
+    local = WorkspaceIdentity('1', local_id, 'SCHOOL_MANAGEMENT')
+    cloud = WorkspaceIdentity('1', cloud_id, 'SCHOOL_MANAGEMENT')
+    evidence = dict(verified_owner=True, verified_association=True, verified_backup=True)
+    if expected is None:
+        with pytest.raises(WorkspaceMismatch):
+            plan_legacy_reconciliation(local, cloud, **evidence)
+    else:
+        plan = plan_legacy_reconciliation(local, cloud, **evidence)
+        assert plan.canonical_workspace_id == expected
+        assert plan.local_before == local
+        assert plan.cloud_before == cloud
