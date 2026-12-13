@@ -49,6 +49,41 @@ def classify_workspace_identity(local: WorkspaceIdentity, cloud: WorkspaceIdenti
 
 
 @dataclass(frozen=True)
+class LegacyReconciliationPlan:
+    local_before: WorkspaceIdentity
+    cloud_before: WorkspaceIdentity
+    canonical_workspace_id: str
+
+
+def plan_legacy_reconciliation(
+    local: WorkspaceIdentity,
+    cloud: WorkspaceIdentity,
+    *,
+    verified_owner: bool,
+    verified_association: bool,
+    verified_backup: bool,
+) -> LegacyReconciliationPlan:
+    """Plan only; callers must establish evidence server-side and revalidate before writes."""
+    if not (verified_owner and verified_association and verified_backup):
+        raise WorkspaceMismatch('Verified ownership, association and backup are required.')
+    if classify_workspace_identity(local, cloud) != 'legacy_verification_required':
+        raise WorkspaceMismatch('Only verified legacy identity candidates may be reconciled.')
+    # Never replace an existing non-legacy identifier with a numeric legacy ID.
+    candidates = {
+        identity.workspace_id.strip()
+        for identity in (local, cloud)
+        if identity.workspace_id.strip()
+        and identity.workspace_id.strip() != identity.organization_id
+    }
+    if len(candidates) != 1:
+        raise WorkspaceMismatch('A unique established workspace identifier is required.')
+    canonical = next(iter(candidates))
+    if len(canonical) > 36:
+        raise WorkspaceMismatch('Workspace identifier exceeds the supported schema length.')
+    return LegacyReconciliationPlan(local, cloud, canonical)
+
+
+@dataclass(frozen=True)
 class RecoveryCounts:
     """Stable record counts emitted by one industry-specific adapter."""
     entity_counts: tuple[tuple[str, int], ...]
