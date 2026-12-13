@@ -454,8 +454,8 @@ ipcMain.handle('database:restore-manifest', async (event, ownerSession: string) 
   if (!workspace || typeof ownerSession !== 'string' || !ownerSession.trim()) {
     throw new Error('An active workspace and owner session are required.');
   }
-  const local = await databaseHelper('--discover-workspace',
-    [workspaces.path(workspace), workspaces.databaseName(workspace)]) as {
+  const local = JSON.parse(await databaseHelper('--discover-workspace',
+    [workspaces.path(workspace), workspaces.databaseName(workspace)])) as {
       compatible: boolean; organizationId: string; workspaceId: string; industryId: string;
     };
   if (!local.compatible || local.industryId !== workspace.industryId) {
