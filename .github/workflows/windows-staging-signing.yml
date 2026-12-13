@@ -22,38 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  cancel-superseded-run:
-    if: github.event_name == 'push' && github.event.before == '7120067841fbc8909a990bce6dff83aad0ae563b'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Cancel only the superseded Windows candidate
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/49168668912"
-          run="$(gh api "$endpoint")"
-          jq -e '.head_sha == "7120067841fbc8909a990bce6dff83aad0ae563b" and .head_branch == "dev/school-builders-performance-v0.1.17" and .path == ".github/workflows/windows-staging-signing.yml"' <<<"$run" >/dev/null
-          if [[ "$(jq -r .status <<<"$run")" != completed ]]; then
-            gh api --method POST "$endpoint/cancel" || test "$(gh api "$endpoint" --jq .status)" = completed
-          fi
-          for attempt in {1..24}; do
-            if [[ "$(gh api "$endpoint" --jq .status)" == completed ]]; then
-              echo "Previous Windows run has stopped."
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "Previous Windows run has not stopped; refusing concurrent signing." >&2
-          exit 1
-
   package:
-    needs: cancel-superseded-run
-    if: always() && (needs.cancel-superseded-run.result == 'success' || needs.cancel-superseded-run.result == 'skipped')
     timeout-minutes: 45
     runs-on: windows-latest
     environment: windows-staging-signing
@@ -131,16 +100,28 @@ jobs:
             Write-Host 'Certificate import completed; checking identity'
             $cert = $imported | Where-Object { $_.Thumbprint -eq $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -and $_.HasPrivateKey }
             if (!$cert) { throw 'Imported signing certificate does not match the configured thumbprint.' }
+            Write-Host 'Pinned signing certificate and private key confirmed'
             if ($cert.Subject -eq $cert.Issuer) {
-              # Trust only the pinned testing certificate on this disposable runner.
-              $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
-              $store.Open('ReadWrite')
-              try {
-                if (!($store.Certificates | Where-Object Thumbprint -eq $cert.Thumbprint)) {
-                  $trusted = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+              # CurrentUser Root can request interactive consent for a self-signed root.
+              # Use the elevated, disposable GitHub-hosted runner's machine store.
+              # Only the pinned public certificate is added; the private key stays in My.
+              if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Temporary test root trust requires a GitHub-hosted runner.' }
+              $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+              if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Runner must be elevated to install the temporary test root.' }
+              $rootPath = "Cert:\LocalMachine\Root\$($cert.Thumbprint)"
+              Write-Host 'Checking temporary machine root trust'
+              if (!(Test-Path -LiteralPath $rootPath)) {
+                $trusted = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+                $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+                Write-Host 'Opening LocalMachine Root store'
+                $store.Open('ReadWrite')
+                try {
+                  Write-Host 'Adding pinned public certificate to temporary machine root store'
                   $store.Add($trusted)
-                }
-              } finally { $store.Close() }
+                } finally { $store.Close() }
+              }
+              if (!(Test-Path -LiteralPath $rootPath)) { throw 'Pinned test root not found after import.' }
+              Write-Host 'Temporary machine root trust verified'
             }
             Write-Host 'Certificate identity verified; removing temporary credentials'
             Remove-Item -LiteralPath $pfx
@@ -151,7 +132,7 @@ jobs:
           } finally {
             if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
             foreach ($item in $imported) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($item.Thumbprint)" }
-            if ($trusted) { Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($trusted.Thumbprint)" }
+            if ($trusted) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($trusted.Thumbprint)" -ErrorAction Stop }
           }
       - uses: actions/upload-artifact@v4
         with:
