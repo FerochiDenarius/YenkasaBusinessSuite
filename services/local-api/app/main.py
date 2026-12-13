@@ -21,7 +21,7 @@ from app.school_cloud_schema import ensure_school_cloud_schema
 from workspace_storage import backup_database, database_file, validate_desktop_database
 from sqlalchemy.exc import IntegrityError
 from app.subscription_billing import school_billing_router, beverage_billing_router
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -3561,8 +3561,17 @@ def restore_owner_session(request: Request) -> dict:
             'role': 'OWNER',
         }
 
+def _replicate_manifest_after_login(owner_id: int) -> None:
+    # Best effort: offline login must not depend on cloud availability.
+    try:
+        _backup_workspace_manifest(owner_id)
+    except Exception:
+        # A subsequent authenticated login retries the idempotent operation.
+        return
+
+
 @app.post('/api/owner/login')
-def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
+def owner_login(payload: OwnerLoginPayload, request: Request, background_tasks: BackgroundTasks = None) -> dict:
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
         _require_industry_authority(request)
     username = payload.username.strip().lower()
@@ -3583,6 +3592,8 @@ def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
         session.add(AuditLog(id=str(uuid4()), company_id=owner.company_id, branch_id='', actor_user_id='HQ_OWNER', action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
         session.commit()
         owner_sessions[token] = owner.id
+        if background_tasks is not None:
+            background_tasks.add_task(_replicate_manifest_after_login, owner.id)
         return {'token': token, 'ownerId': owner.id, 'companyId': owner.company_id, 'fullName': owner.full_name, 'username': owner.username, 'role': 'OWNER'}
 
 @app.post('/api/owner/auth/recover')
@@ -7236,13 +7247,20 @@ def secure_cloud_postgres_url(cloud_url: str) -> str:
 
 @app.post('/api/workspace/manifest/backup')
 def backup_workspace_manifest(request: Request) -> dict:
-    require_authenticated_owner(request)
+    owner_id = require_authenticated_owner(request)
+    return _backup_workspace_manifest(owner_id)
+
+
+def _backup_workspace_manifest(owner_id: int) -> dict:
     import psycopg
     cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
     project_ref = os.getenv('SUPABASE_PROJECT_REF', '').strip()
     if not cloud_url or not project_ref or len(project_ref) > 128:
         raise HTTPException(409, 'Verified cloud configuration is required')
     with Session(engine) as session:
+        owner = session.get(Owner, owner_id)
+        if owner is None or owner.company_id != 1 or not owner.password_hash:
+            raise HTTPException(401, 'Authenticated owner is required')
         company = session.get(Company, 1)
         if company is None or not company.workspace_id or not company.industry_profile:
             raise HTTPException(409, 'Local workspace identity is missing')
@@ -9188,7 +9206,7 @@ def industry_identity_health(request: Request):
 
 
 @app.post('/internal/industry/identity/owner-login')
-def login_industry_owner(payload: OwnerLoginPayload, request: Request):
+def login_industry_owner(payload: OwnerLoginPayload, request: Request, background_tasks: BackgroundTasks = None):
     workspace = _require_industry_authority(request)
     with Session(engine) as session:
         company = session.get(Company, 1)
@@ -9216,6 +9234,8 @@ def login_industry_owner(payload: OwnerLoginPayload, request: Request):
         except Exception:
             industry_sessions.revoke(token)
             raise
+        if background_tasks is not None:
+            background_tasks.add_task(_replicate_manifest_after_login, owner.id)
         return {'token': token, 'ownerId': owner.id, 'companyId': company.id, 'role': 'OWNER',
                 'permissions': list(snapshot.permissions)}
 
