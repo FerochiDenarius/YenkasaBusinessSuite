@@ -49,11 +49,37 @@ export class WorkspaceManager {
   constructor(readonly root: string) {
     mkdirSync(root, { recursive: true });
     this.file = join(root, 'workspaces.json');
-    this.registry = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : { schemaVersion: 1, activeId: null, workspaces: [] };
-    if (this.registry.schemaVersion !== 1 || !Array.isArray(this.registry.workspaces)) throw new Error('Unsupported workspace registry.');
+    const previous = `${this.file}.previous`;
+    if (!existsSync(this.file) && !existsSync(previous)) {
+      this.registry = { schemaVersion: 1, activeId: null, workspaces: [] };
+      return;
+    }
+    try {
+      this.registry = this.readRegistry(this.file);
+    } catch {
+      const recovered = this.readRegistry(previous);
+      const temporary = `${this.file}.${randomUUID()}.recovery.tmp`;
+      try {
+        if (existsSync(this.file)) {
+          writeFileSync(`${this.file}.corrupt.${randomUUID()}`, readFileSync(this.file),
+            { mode: 0o600, flag: 'wx', flush: true });
+        }
+        writeFileSync(temporary, JSON.stringify(recovered, null, 2),
+          { mode: 0o600, flag: 'wx', flush: true });
+        renameSync(temporary, this.file);
+        this.registry = recovered;
+      } finally {
+        if (existsSync(temporary)) unlinkSync(temporary);
+      }
+    }
+  }
+  private readRegistry(file: string): Registry {
+    if (!lstatSync(file).isFile()) throw new Error('Invalid workspace registry file.');
+    const registry = JSON.parse(readFileSync(file, 'utf8')) as Registry;
+    if (registry.schemaVersion !== 1 || !Array.isArray(registry.workspaces)) throw new Error('Unsupported workspace registry.');
     const ids = new Set<string>();
     const directories = new Set<string>();
-    for (const workspace of this.registry.workspaces) {
+    for (const workspace of registry.workspaces) {
       const directory = this.path(workspace).toLowerCase();
       if (!/^[a-z0-9-]{1,128}$/i.test(workspace.id) || ids.has(workspace.id.toLowerCase()) || directories.has(directory)) {
         throw new Error('Duplicate or invalid workspace registry entries require recovery.');
@@ -63,7 +89,8 @@ export class WorkspaceManager {
       ids.add(workspace.id.toLowerCase());
       directories.add(directory);
     }
-    if (this.registry.activeId && !this.get(this.registry.activeId)) throw new Error('Active workspace is missing.');
+    if (registry.activeId && !registry.workspaces.some(item => item.id === registry.activeId)) throw new Error('Active workspace is missing.');
+    return registry;
   }
   list(): Workspace[] { return structuredClone(this.registry.workspaces); }
   get(id: string): Workspace | undefined { return this.list().find(item => item.id === id); }
