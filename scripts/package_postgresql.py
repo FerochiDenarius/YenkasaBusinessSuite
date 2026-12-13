@@ -51,8 +51,8 @@ def main():
             socket.mkdir(mode=0o700)
             run([bin_dir / 'initdb', '-D', data, '-U', 'yk_verify', '--auth=trust', '--no-sync'])
             with (data / 'postgresql.conf').open('a', encoding='utf-8') as config:
-                config.write("\\nlisten_addresses = ''\\nunix_socket_directories = '" +
-                             str(socket).replace("'", "''") + "'\\nunix_socket_permissions = 0700\\n")
+                config.write("\nlisten_addresses = ''\nunix_socket_directories = '" +
+                             str(socket).replace("'", "''") + "'\nunix_socket_permissions = 0700\n")
             try:
                 run([bin_dir / 'pg_ctl', '-D', data, '-p', bin_dir / 'postgres', '-w', '-l', Path(work) / 'server.log', 'start'])
                 run([bin_dir / 'psql', '-h', socket, '-U', 'yk_verify', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', 'SELECT 1'])
