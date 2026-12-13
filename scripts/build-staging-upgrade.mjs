@@ -31,15 +31,18 @@ const localApi = process.env.YENKASA_LOCAL_API_OUTPUT && resolve(process.env.YEN
 if (!localApi || !existsSync(join(localApi, 'local-api.exe'))) {
   throw new Error('Build the current local API and set YENKASA_LOCAL_API_OUTPUT before packaging a staging release.');
 }
+console.log('[windows-build] Signing packaged local API');
 signWindows(join(localApi, 'local-api.exe'), true);
 const renderer = join(output, 'compiled');
 await mkdir(output, { recursive: true });
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: app, stdio: 'inherit' });
+  console.log(`[windows-build] Running ${command}`);
+  const result = spawnSync(command, args, { cwd: app, stdio: 'inherit', timeout: 900_000, windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed with exit code ${result.status}`);
 }
 
+console.log('[windows-build] Compiling desktop');
 process.chdir(app);
 const { default: config } = await import(new URL('../apps/desktop/electron.vite.config.ts', import.meta.url));
 const external = [...builtinModules, ...builtinModules.map(name => 'node:' + name), 'electron', 'tar'];
@@ -93,12 +96,14 @@ await writeFile(builderConfig, JSON.stringify({
   forceCodeSigning: true,
   npmRebuild: false,
 }));
+console.log('[windows-build] Starting Electron Builder');
 await build({
   projectDir: app,
   targets: Platform.WINDOWS.createTarget(standalone ? 'nsis' : 'dir', 1),
   publish: 'never',
   config: builderConfig,
 });
+console.log('[windows-build] Verifying packaged desktop executable');
 signWindows(join(output, 'win-unpacked', 'YenkasaBusinessSuite.exe'), true, true);
 const archive = join(output, 'win-unpacked', 'resources', 'app.asar');
 const packaged = JSON.parse(extractFile(archive, 'package.json').toString());

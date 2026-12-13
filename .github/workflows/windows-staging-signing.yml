@@ -17,8 +17,44 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-staging-signing-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  cancel-superseded-run:
+    if: github.event_name == 'push' && github.event.before == '7120067841fbc8909a990bce6dff83aad0ae563b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel only the superseded Windows candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/49168668912"
+          run="$(gh api "$endpoint")"
+          jq -e '.head_sha == "7120067841fbc8909a990bce6dff83aad0ae563b" and .head_branch == "dev/school-builders-performance-v0.1.17" and .path == ".github/workflows/windows-staging-signing.yml"' <<<"$run" >/dev/null
+          if [[ "$(jq -r .status <<<"$run")" != completed ]]; then
+            gh api --method POST "$endpoint/cancel" || test "$(gh api "$endpoint" --jq .status)" = completed
+          fi
+          for attempt in {1..24}; do
+            if [[ "$(gh api "$endpoint" --jq .status)" == completed ]]; then
+              echo "Previous Windows run has stopped."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Previous Windows run has not stopped; refusing concurrent signing." >&2
+          exit 1
+
   package:
+    needs: cancel-superseded-run
+    if: always() && (needs.cancel-superseded-run.result == 'success' || needs.cancel-superseded-run.result == 'skipped')
+    timeout-minutes: 45
     runs-on: windows-latest
     environment: windows-staging-signing
     steps:
@@ -71,6 +107,7 @@ jobs:
           if (!(Test-Path -LiteralPath $nsis)) { throw 'NSIS compiler not found.' }
           "YENKASA_MAKENSIS=$nsis" >> $env:GITHUB_ENV
       - name: Sign and verify Windows staging packages
+        timeout-minutes: 30
         shell: pwsh
         env:
           BASE_VERSION: ${{ inputs.installed_version || '0.1.16' }}
@@ -86,9 +123,12 @@ jobs:
           $imported = @()
           $trusted = $null
           try {
+            Write-Host 'Preparing signing certificate'
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX))
             $password = ConvertTo-SecureString $env:WINDOWS_PASSWORD -AsPlainText -Force
+            Write-Host 'Importing certificate into CurrentUser store'
             $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+            Write-Host 'Certificate import completed; checking identity'
             $cert = $imported | Where-Object { $_.Thumbprint -eq $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -and $_.HasPrivateKey }
             if (!$cert) { throw 'Imported signing certificate does not match the configured thumbprint.' }
             if ($cert.Subject -eq $cert.Issuer) {
@@ -102,8 +142,10 @@ jobs:
                 }
               } finally { $store.Close() }
             }
+            Write-Host 'Certificate identity verified; removing temporary credentials'
             Remove-Item -LiteralPath $pfx
             Remove-Item Env:WINDOWS_PFX, Env:WINDOWS_PASSWORD
+            Write-Host 'Starting signed desktop and upgrade packaging'
             node scripts/build-staging-upgrade.mjs $env:BASE_VERSION $env:RELEASE_VERSION
             if ($LASTEXITCODE) { throw "Staging packaging failed (exit $LASTEXITCODE)." }
           } finally {
