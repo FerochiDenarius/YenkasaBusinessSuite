@@ -1,4 +1,4 @@
-name: Intel Mac validation artifact
+name: macOS release candidate installer validation
 
 on:
   push:
@@ -17,7 +17,21 @@ concurrency:
 
 jobs:
   build-test-installer:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+            machine: x86_64
+            brew: /usr/local
+            app_dir: mac
+          - runner: macos-15
+            arch: arm64
+            machine: arm64
+            brew: /opt/homebrew
+            app_dir: mac-arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -35,8 +49,8 @@ jobs:
           python -m venv services/local-api/.venv
           source services/local-api/.venv/bin/activate
           python -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
-          test "$(uname -m)" = x86_64
-          test -f /usr/local/opt/openssl@3/lib/libssl.3.dylib
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          test -f ${{ matrix.brew }}/opt/openssl@3/lib/libssl.3.dylib
       - name: Build and test desktop
         run: |
           set -euo pipefail
@@ -44,27 +58,27 @@ jobs:
           npm run build:desktop
           source services/local-api/.venv/bin/activate
           npm run package:local-api:mac --workspace=@yenkasa/desktop
-      - name: Build test-only Intel application (no release publication)
+      - name: Build test-only native application (no release publication)
         working-directory: apps/desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           set -euo pipefail
-          ../../node_modules/.bin/electron-builder --config electron-builder.yml --mac dir --x64 --publish never -c.forceCodeSigning=false
+          ../../node_modules/.bin/electron-builder --config electron-builder.yml --mac dir --${{ matrix.arch }} --publish never -c.forceCodeSigning=false
       - name: Verify packaged resources
         run: |
           set -euo pipefail
-          app="apps/desktop/release/mac/YenkasaBusinessSuite.app"
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
           resources="$app/Contents/Resources"
           test -x "$resources/local-api/local-api"
           "$resources/local-api/local-api" --crypto-self-test
           source services/local-api/.venv/bin/activate
-      - name: Package validated application as Intel PKG
+      - name: Package validated application as native PKG
         run: |
           set -euo pipefail
-          app="apps/desktop/release/mac/YenkasaBusinessSuite.app"
-          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.16-x64.pkg"
-          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.16 "$pkg"
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
+          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg"
+          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.17 "$pkg"
           test -s "$pkg"
           pkgutil --payload-files "$pkg" > "$RUNNER_TEMP/pkg-files.txt"
           grep -F 'Contents/Resources/local-api/local-api' "$RUNNER_TEMP/pkg-files.txt"
@@ -72,15 +86,15 @@ jobs:
         working-directory: apps/desktop/release
         run: |
           set -euo pipefail
-          pkg="YenkasaBusinessSuite-0.1.16-x64.pkg"
+          pkg="YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg"
           shasum -a 256 "$pkg" > SHA256SUMS.txt
           bytes="$(stat -f '%z' "$pkg")"
-          printf '### Intel Mac validation installer\n\nSize: %s bytes (%s MiB)\n\nTest-only build; not Developer ID signed, notarized or published.\n' "$bytes" "$(( (bytes + 1048575) / 1048576 ))" >> "$GITHUB_STEP_SUMMARY"
+          printf '### macOS validation installer\n\nSize: %s bytes (%s MiB)\n\nTest-only build; not Developer ID signed, notarized or published.\n' "$bytes" "$(( (bytes + 1048575) / 1048576 ))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: yenkasa-0.1.16-intel-mac-validation
+          name: yenkasa-0.1.17-macos-${{ matrix.arch }}-validation
           path: |
-            apps/desktop/release/YenkasaBusinessSuite-0.1.16-x64.pkg
+            apps/desktop/release/YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg
             apps/desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
