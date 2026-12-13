@@ -1,11 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 
 export const legacyDatabaseName = 'yenkasa-local.db';
+export type DatabaseManifest = {
+  schemaVersion: 1;
+  organizationId: string;
+  workspaceId: string | null;
+  observedAt: string;
+  cloud?: { projectRef: string; databaseName: string };
+};
+function validateManifest(value: DatabaseManifest): void {
+  const identifier = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 &&
+    v.length <= max && v.trim() === v && !/[\u0000-\u001f]/.test(v);
+  if (!value || value.schemaVersion !== 1 || !identifier(value.organizationId, 128) ||
+      (value.workspaceId !== null && !identifier(value.workspaceId, 36)) ||
+      typeof value.observedAt !== 'string' || !Number.isFinite(Date.parse(value.observedAt)) ||
+      Object.keys(value).some(k => !['schemaVersion','organizationId','workspaceId','observedAt','cloud'].includes(k)) ||
+      (value.cloud !== undefined && (!value.cloud || !identifier(value.cloud.projectRef, 128) ||
+        !identifier(value.cloud.databaseName, 128) ||
+        Object.keys(value.cloud).some(k => !['projectRef','databaseName'].includes(k))))) {
+    throw new Error('Invalid database manifest; recovery review is required.');
+  }
+}
 export type Workspace = {
   id: string; industryId: string; directory: string; createdAt: string;
-  localDatabaseName?: string; backupPath?: string;
+  localDatabaseName?: string; backupPath?: string; manifest?: DatabaseManifest;
 };
 type Registry = { schemaVersion: 1; activeId: string | null; workspaces: Workspace[] };
 
@@ -39,6 +59,7 @@ export class WorkspaceManager {
         throw new Error('Duplicate or invalid workspace registry entries require recovery.');
       }
       this.databaseName(workspace);
+      if (workspace.manifest !== undefined) validateManifest(workspace.manifest);
       ids.add(workspace.id.toLowerCase());
       directories.add(directory);
     }
@@ -89,6 +110,7 @@ export class WorkspaceManager {
   }
   register(workspace: Workspace): Workspace {
     const directory = this.path(workspace);
+    if (workspace.manifest !== undefined) validateManifest(workspace.manifest);
     if (!/^[a-z0-9-]{1,128}$/i.test(workspace.id) || this.list().some(item =>
       item.id.toLowerCase() === workspace.id.toLowerCase() || this.path(item).toLowerCase() === directory.toLowerCase())) {
       throw new Error('This workspace identity or directory is already registered.');
@@ -105,6 +127,21 @@ export class WorkspaceManager {
     this.save({ ...this.registry, workspaces: this.registry.workspaces.map(item => item.id === id ? update : item) });
     return update;
   }
+  recordDatabaseObservation(id: string, manifest: DatabaseManifest): Workspace {
+    validateManifest(manifest);
+    const workspace = this.get(id);
+    if (!workspace) throw new Error('The workspace is no longer registered.');
+    const previous = workspace.manifest;
+    if (previous && (previous.organizationId !== manifest.organizationId ||
+        (previous.workspaceId !== null && previous.workspaceId !== manifest.workspaceId) ||
+        (previous.cloud && (!manifest.cloud || previous.cloud.projectRef !== manifest.cloud.projectRef ||
+          previous.cloud.databaseName !== manifest.cloud.databaseName)))) {
+      throw new Error('Database manifest identity changed; authorized recovery is required.');
+    }
+    const update = { ...workspace, manifest: structuredClone(manifest) };
+    this.save({ ...this.registry, workspaces: this.registry.workspaces.map(item => item.id === id ? update : item) });
+    return structuredClone(update);
+  }
   activate(workspace: Workspace): void { this.setActive(workspace); }
   setActive(workspace?: Workspace | null): void {
     if (workspace && !this.get(workspace.id)) throw new Error('The workspace is not registered.');
@@ -113,7 +150,21 @@ export class WorkspaceManager {
   private save(registry: Registry): void {
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(registry, null, 2), { mode: 0o600, flag: 'wx', flush: true });
-    renameSync(temporary, this.file);
-    this.registry = registry;
+    try {
+      if (existsSync(this.file)) {
+        const backup = `${this.file}.previous`;
+        const backupTemporary = `${backup}.${randomUUID()}.tmp`;
+        try {
+          writeFileSync(backupTemporary, JSON.stringify(this.registry, null, 2), { mode: 0o600, flag: 'wx', flush: true });
+          renameSync(backupTemporary, backup);
+        } finally {
+          if (existsSync(backupTemporary)) unlinkSync(backupTemporary);
+        }
+      }
+      renameSync(temporary, this.file);
+      this.registry = structuredClone(registry);
+    } finally {
+      if (existsSync(temporary)) unlinkSync(temporary);
+    }
   }
 }
