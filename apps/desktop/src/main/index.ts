@@ -605,9 +605,19 @@ ipcMain.handle('database:use', async (event, id: string) => {
         current.organizationId !== discovered.organizationId)) {
     throw new Error('The database identity changed after discovery. Refresh before opening.');
   }
-  if (registered) return switchOrganizationWorkspace(discovered.industryId, registered.id);
+  if (registered) {
+    if (knownLegacy) {
+      const snapshot = JSON.parse(await databaseHelper('--inspect-workspace', [directory, workspaces.databaseName(registered)]));
+      if (!snapshot.backupPath || !existsSync(snapshot.backupPath) ||
+          snapshot.organizationId !== discovered.organizationId || snapshot.industryId !== discovered.industryId ||
+          (snapshot.workspaceId ?? null) !== discovered.workspaceId) {
+        throw new Error('The legacy database could not be backed up safely.');
+      }
+    }
+    return switchOrganizationWorkspace(discovered.industryId, registered.id);
+  }
   const backup = JSON.parse(await databaseHelper('--inspect-workspace', [directory]));
-  if (!backup.backupPath || (backup.workspaceId ?? null) !== discovered.workspaceId || backup.industryId !== discovered.industryId) {
+  if (!backup.backupPath || (backup.workspaceId ?? null) !== discovered.workspaceId || backup.industryId !== discovered.industryId || backup.organizationId !== discovered.organizationId) {
     throw new Error('The existing database could not be safely registered.');
   }
   const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId || undefined);
