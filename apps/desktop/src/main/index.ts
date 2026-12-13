@@ -575,8 +575,9 @@ ipcMain.handle('database:discover', async (event) => {
         local.workspace?.industryId !== local.metadata.industryId));
     const verifiedAssociation = associatedCloud && local.metadata.compatible &&
       sameIdentity(local.metadata, associatedCloud.metadata) ? associatedCloud.association : undefined;
-    const associationMismatch = Boolean(saved?.cloud && verifiedAssociation &&
-      (saved.cloud.projectRef !== verifiedAssociation.projectRef || saved.cloud.databaseName !== verifiedAssociation.databaseName));
+    const configuredAssociation = associatedCloud?.association;
+    const associationMismatch = Boolean(saved?.cloud && associatedCloud && (!configuredAssociation ||
+      saved.cloud.projectRef !== configuredAssociation.projectRef || saved.cloud.databaseName !== configuredAssociation.databaseName));
     const mismatch = associationMismatch || manifestMismatch || duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     // A legacy identity is a recovery candidate, never an authorized match.
     const legacyVerification = Boolean(!duplicateIdentity && associatedCloud && mismatch &&
@@ -663,7 +664,7 @@ ipcMain.handle('database:recover-school', async (event, input: {
   }
   const directory = workspaces.path(workspace);
   const bin = app.isPackaged ? join(process.resourcesPath, 'postgresql', 'bin')
-    : join(__dirname, '../../../..', 'services', 'postgresql', 'bin');
+    : join(__dirname, '../../packaging/postgresql/bin');
   const tools = Object.fromEntries(['pg_dump', 'pg_restore', 'initdb', 'postgres', 'pg_ctl']
     .map(name => [name, join(bin, name + (process.platform === 'win32' ? '.exe' : ''))]));
   if (process.platform === 'win32' || Object.values(tools).some(path => !existsSync(path))) {
@@ -675,6 +676,17 @@ ipcMain.handle('database:recover-school', async (event, input: {
     const config = readStoredCloudConfig(join(directory, 'cloud-database-config.json'));
     const databasePassword = await decryptCloudPassword(config);
     if (!config || !databasePassword) throw new Error('Saved cloud credentials are unavailable.');
+    const local = JSON.parse(await databaseHelper('--discover-workspace',
+      [directory, workspaces.databaseName(workspace)]));
+    const saved = workspace.manifest;
+    if (!local.compatible || local.industryId !== 'SCHOOL_MANAGEMENT' || !local.organizationId ||
+        !local.workspaceId || local.workspaceId === local.organizationId ||
+        (saved && (saved.organizationId !== local.organizationId ||
+          (saved.workspaceId !== null && saved.workspaceId !== local.workspaceId) ||
+          (saved.cloud && (saved.cloud.projectRef !== config.projectRef ||
+            saved.cloud.databaseName !== config.databaseName))))) {
+      throw new Error('The saved workspace identity requires manual review.');
+    }
     if (workspaces.active()?.id === workspace.id) {
       await stopWorkspaceBackend();
       stopped = true;
