@@ -471,7 +471,7 @@ ipcMain.handle('database:discover', async (event) => {
     }
   }
   const localRows: Array<{ key: string; location: string; metadata: Metadata; workspace?: (typeof workspaceRecords)[number] }> = [];
-  const cloudRows: Array<{ key: string; location: string; workspace?: (typeof workspaceRecords)[number]; metadata: Metadata; configuredIndustry: IndustryId | null }> = [];
+  const cloudRows: Array<{ key: string; location: string; workspace?: (typeof workspaceRecords)[number]; metadata: Metadata; configuredIndustry: IndustryId | null; association?: { projectRef: string; databaseName: string } }> = [];
   for (const location of locations) {
     const workspace = workspaceRecords.find(item => resolve(workspaces.path(item)) === resolve(location));
     const name = workspace ? workspaces.databaseName(workspace) : legacyDatabaseName;
@@ -524,7 +524,7 @@ ipcMain.handle('database:discover', async (event) => {
         ? ['--discover-cloud']
         : [join(service, 'entrypoint.py'), '--discover-cloud'],
       { encoding: 'utf8', timeout: 12000, input: payload })) as Metadata;
-      cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? cloud.industryId ?? null) as IndustryId | null, metadata: cloud });
+      cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? cloud.industryId ?? null) as IndustryId | null, metadata: cloud, association: cloudConfig.projectRef && cloudConfig.databaseName && cloud.databaseName === cloudConfig.databaseName ? { projectRef: cloudConfig.projectRef, databaseName: cloudConfig.databaseName } : undefined });
     } catch {
       const stored = (() => { try { return JSON.parse(readFileSync(configPath, 'utf8')) as LegacyStoredCloudConfig; } catch { return {}; } })();
       cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? null) as IndustryId | null, metadata: { available: false, compatible: false, databaseName: stored.databaseName, reason: 'cloud_unavailable' } });
@@ -551,7 +551,11 @@ ipcMain.handle('database:discover', async (event) => {
       (saved.organizationId !== local.metadata.organizationId ||
         (saved.workspaceId !== null && saved.workspaceId !== (local.metadata.workspaceId ?? null)) ||
         local.workspace?.industryId !== local.metadata.industryId));
-    const mismatch = manifestMismatch || duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
+    const verifiedAssociation = associatedCloud && local.metadata.compatible &&
+      sameIdentity(local.metadata, associatedCloud.metadata) ? associatedCloud.association : undefined;
+    const associationMismatch = Boolean(saved?.cloud && verifiedAssociation &&
+      (saved.cloud.projectRef !== verifiedAssociation.projectRef || saved.cloud.databaseName !== verifiedAssociation.databaseName));
+    const mismatch = associationMismatch || manifestMismatch || duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     // A legacy identity is a recovery candidate, never an authorized match.
     const legacyVerification = Boolean(!duplicateIdentity && associatedCloud && mismatch &&
       local.metadata.organizationId && local.metadata.organizationId === associatedCloud.metadata.organizationId &&
@@ -570,7 +574,7 @@ ipcMain.handle('database:discover', async (event) => {
       workspaces.recordDatabaseObservation(local.workspace.id, {
         schemaVersion: 1, organizationId: local.metadata.organizationId,
         workspaceId: local.metadata.workspaceId ?? null, observedAt: new Date().toISOString(),
-        ...(saved?.cloud ? { cloud: saved.cloud } : {}),
+        ...(verifiedAssociation || saved?.cloud ? { cloud: verifiedAssociation ?? saved?.cloud } : {}),
       });
     }
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
@@ -595,7 +599,7 @@ ipcMain.handle('database:discover', async (event) => {
       schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
       selectable: canSelect,
       industryIdForSelection: canSelect ? selectableIndustry : null,
-      details: manifestMismatch ? 'Database identity differs from the saved manifest; authorized recovery is required.' : legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
+      details: associationMismatch ? 'Cloud association differs from the saved manifest; authorized recovery is required.' : manifestMismatch ? 'Database identity differs from the saved manifest; authorized recovery is required.' : legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
     });
   }
   for (const cloud of cloudRows) {
