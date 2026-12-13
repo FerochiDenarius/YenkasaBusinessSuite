@@ -35,11 +35,15 @@ def create_cloud_archive(*, pg_dump: Path, pg_restore: Path, directory: Path,
     if not all((host, database, username, password)) or not 1 <= port <= 65535:
         raise ValueError('Incomplete cloud connection configuration.')
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.is_symlink() or (os.name == 'posix' and directory.stat().st_mode & 0o077):
+        raise ValueError('Cloud backups require a private directory.')
     fd, filename = tempfile.mkstemp(prefix='cloud-', suffix='.dump', dir=directory)
     os.close(fd)
     path = Path(filename)
     env = {key: value for key, value in os.environ.items() if not key.startswith('PG')}
-    env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGCONNECT_TIMEOUT='10')
+    import certifi
+    env.update(PGPASSWORD=password, PGSSLMODE='verify-full', PGCONNECT_TIMEOUT='10',
+               PGSSLROOTCERT=certifi.where())
     try:
         subprocess.run([str(pg_dump), '--format=custom', '--no-password',
                         '--host', host, '--port', str(port), '--username', username,
@@ -99,7 +103,7 @@ def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
         subprocess.run([str(a) for a in args], env=env, check=True,
                        timeout=timeout, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL)
-    with tempfile.TemporaryDirectory(prefix='ykpg-') as root:
+    with tempfile.TemporaryDirectory(prefix='ykpg-', dir='/tmp') as root:
         directory = Path(root)
         data = directory / 'data'
         socket = directory / 'socket'
