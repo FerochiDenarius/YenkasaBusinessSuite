@@ -5,7 +5,7 @@ import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/i
 
 import type { UpdateState } from '../update-types';
 
-const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; beverageDevelopmentSource: boolean; apiBaseUrl: string };
+const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; bundledBuilders: boolean; beverageDevelopmentSource: boolean; apiBaseUrl: string };
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   beverage: {
@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   architecture: process.arch,
   version: releaseInfo.version,
   bundledSchool: releaseInfo.bundledSchool,
+  bundledBuilders: releaseInfo.bundledBuilders,
   beverageDevelopmentSource: releaseInfo.beverageDevelopmentSource,
   apiBaseUrl: releaseInfo.apiBaseUrl,
   print: () => ipcRenderer.invoke('desktop:print'),

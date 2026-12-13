@@ -2,7 +2,7 @@ name: Intel Mac validation artifact
 
 on:
   push:
-    branches: [dev/school-builders-performance-v0.1.17]
+    branches: [fix/existing-workspace-login-v0.1.17]
     paths:
       - '.github/workflows/macos-recovery-validation.yml'
       - 'apps/desktop/electron-builder.yml'
@@ -40,8 +40,10 @@ jobs:
       - name: Build and test desktop
         run: |
           set -euo pipefail
+          test "$(node -p "require('./apps/desktop/package.json').version")" = 0.1.17
           npm run test:desktop
           npm run build:desktop
+          if grep -R -l 'available-databases-title' apps/desktop/out/renderer --include='*.js'; then echo 'Obsolete database picker was bundled'; exit 1; fi
           source services/local-api/.venv/bin/activate
           npm run package:local-api:mac --workspace=@yenkasa/desktop
       - name: Build test-only Intel application (no release publication)
@@ -63,8 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           app="apps/desktop/release/mac/YenkasaBusinessSuite.app"
-          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.16-x64.pkg"
-          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.16 "$pkg"
+          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.17-x64.pkg"
+          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.17 "$pkg"
           test -s "$pkg"
           pkgutil --payload-files "$pkg" > "$RUNNER_TEMP/pkg-files.txt"
           grep -F 'Contents/Resources/local-api/local-api' "$RUNNER_TEMP/pkg-files.txt"
@@ -72,15 +74,15 @@ jobs:
         working-directory: apps/desktop/release
         run: |
           set -euo pipefail
-          pkg="YenkasaBusinessSuite-0.1.16-x64.pkg"
+          pkg="YenkasaBusinessSuite-0.1.17-x64.pkg"
           shasum -a 256 "$pkg" > SHA256SUMS.txt
           bytes="$(stat -f '%z' "$pkg")"
           printf '### Intel Mac validation installer\n\nSize: %s bytes (%s MiB)\n\nTest-only build; not Developer ID signed, notarized or published.\n' "$bytes" "$(( (bytes + 1048575) / 1048576 ))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: yenkasa-0.1.16-intel-mac-validation
+          name: yenkasa-0.1.17-intel-mac-validation
           path: |
-            apps/desktop/release/YenkasaBusinessSuite-0.1.16-x64.pkg
+            apps/desktop/release/YenkasaBusinessSuite-0.1.17-x64.pkg
             apps/desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0

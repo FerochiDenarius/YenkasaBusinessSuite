@@ -54,7 +54,7 @@ export function IndustryLauncherPage({
   const useLocalSource = localDevelopment && locallyAvailable;
   const releaseManifest = releases.find((item) => item.industryId === selected);
   const installedPackage = installed.find((item) => item.industryId === selected);
-  const bundled = selected === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
+  const bundled = (selected === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool) || (selected === 'BUILDERS_STOCK_MANAGEMENT' && window.desktopBridge?.bundledBuilders);
   const readyLocally = Boolean(bundled || installedPackage);
   const platformName = window.desktopBridge?.platform === 'win32' ? 'windows' : 'macos';
   const architecture = window.desktopBridge?.architecture === 'arm64' ? 'arm64' : 'x64';
@@ -86,7 +86,7 @@ export function IndustryLauncherPage({
   }, [selected, registryRetry]);
   const continueSetup = async (installUpdate = false) => {
     if (busy || !canContinue || !selected) return;
-    if (!useLocalSource && (!readyLocally || installUpdate)) {
+    if (!useLocalSource && !bundled && (!readyLocally || installUpdate)) {
       if (!window.desktopBridge?.industry) { setReleaseError('The secure desktop package service is unavailable.'); return; }
       if (!releaseAsset || !releaseManifest) { setReleaseError(`No signed ${platformName} ${architecture} package is published for this industry.`); return; }
       setDownloadSnapshot({ state: 'downloading', percent: 0, transferredBytes: 0, totalBytes: releaseAsset.packageSizeBytes, bytesPerSecond: null, secondsRemaining: null });
@@ -158,7 +158,7 @@ export function IndustryLauncherPage({
             const status = packageStatus(id);
             const releaseExists = releases.some((item) => item.industryId === id);
             const installedExists = installed.some((item) => item.industryId === id);
-            const bundledOption = id === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool;
+            const bundledOption = (id === 'SCHOOL_MANAGEMENT' && window.desktopBridge?.bundledSchool) || (id === 'BUILDERS_STOCK_MANAGEMENT' && window.desktopBridge?.bundledBuilders);
             const localSource = id === 'BEVERAGE_WATER_MANUFACTURING'
               ? beverageSourceAvailable
               : localDevelopment && status === 'AVAILABLE_LOCALLY';
@@ -179,7 +179,7 @@ export function IndustryLauncherPage({
         <button type="button" className="suite-welcome-continue" aria-busy={busy} disabled={busy || !canContinue} onClick={() => void continueSetup()}>{busy ? 'Loading workspace…' : !useLocalSource && !readyLocally ? 'Download & Install' : 'Continue'} {busy ? <LoaderCircle size={22} className="workspace-loading-spinner" /> : <ChevronRight size={22} />}</button>
         {busy && <div role="status" aria-live="polite" className="suite-welcome-footer-note">Please wait while your workspace is being prepared.</div>}
         <style>{`@keyframes workspace-loading-spin { to { transform: rotate(360deg); } } .workspace-loading-spinner { animation: workspace-loading-spin 1s linear infinite; } .suite-welcome-continue[aria-busy=true] { cursor: wait; } .suite-welcome-continue:active:not(:disabled) { transform: scale(.98); } @media(prefers-reduced-motion:reduce){.workspace-loading-spinner{animation:none}}`}</style>
-        {!useLocalSource && readyLocally && releaseAsset && releaseManifest &&
+        {!useLocalSource && readyLocally && selected !== 'BUILDERS_STOCK_MANAGEMENT' && releaseAsset && releaseManifest &&
           releaseManifest.version !== installedPackage?.version && <button type="button" disabled={busy}
             onClick={() => void continueSetup(true)}>Install industry update {releaseManifest.version}</button>}
         <div className="suite-welcome-footer-note">{localDevelopment ? 'Local development: industry source is loaded directly; package download and installation are skipped.' : readyLocally ? 'This industry can open from local files.' : online ? 'An internet connection is needed for the initial industry package download.' : 'Offline mode: installed industry applications remain available locally.'}</div>
