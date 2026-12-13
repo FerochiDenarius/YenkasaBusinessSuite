@@ -25,6 +25,7 @@ import {
   type SchoolReceiptTemplate,
   type SchoolRecord,
 } from '../../renderer/api';
+import { SchoolPaymentReceipt } from './SchoolPaymentReceipt';
 import { useSchoolAuth } from './school-auth';
 import './school-fees.css';
 
@@ -1353,7 +1354,7 @@ export function SchoolFeesPage() {
               <tbody>
                 {history.map((payment) => (
                   <tr key={payment.id}>
-                    <td>{payment.receiptNumber}</td>
+                    <td title={payment.receiptNumber}>{payment.receiptReference || payment.receiptNumber}</td>
                     <td>{payment.studentNumber}</td>
                     <td>{payment.studentName}</td>
                     <td>{money(payment.amountPesewas)}</td>
@@ -1650,110 +1651,7 @@ export function SchoolFeesPage() {
                 Receipt printing is not enabled for this account.
               </p>
             )}
-            <article
-              className="sc-receipt-print"
-              style={{ borderTop: `6px solid ${receiptTemplate.accentColor}` }}
-            >
-              <header className="sc-receipt-school">
-                {receiptTemplate.showSchoolLogo &&
-                  paymentResult.payment.snapshot.schoolLogoRef && (
-                  <img
-                    src={paymentResult.payment.snapshot.schoolLogoRef}
-                    alt=""
-                  />
-                )}
-                <div>
-                  <h3>{paymentResult.payment.snapshot.schoolName || 'School'}</h3>
-                  {receiptTemplate.showSchoolContact && (
-                    <>
-                      <p>{paymentResult.payment.snapshot.schoolAddress}</p>
-                      <p>
-                        {paymentResult.payment.snapshot.schoolTelephone}
-                        {paymentResult.payment.snapshot.schoolEmail &&
-                          ` · ${paymentResult.payment.snapshot.schoolEmail}`}
-                      </p>
-                    </>
-                  )}
-                </div>
-              </header>
-              <div
-                className="sc-receipt-title"
-                style={{ borderColor: receiptTemplate.accentColor }}
-              >
-                <strong>OFFICIAL PAYMENT RECEIPT</strong>
-                <span>{paymentResult.payment.receiptNumber}</span>
-              </div>
-              {paymentResult.payment.status === 'reversed' && (
-                <p className="sc-receipt-reversed">REVERSED</p>
-              )}
-              <div className="sc-receipt-student">
-                <div>
-                  <small>Student</small>
-                  <strong>{paymentResult.payment.snapshot.studentName}</strong>
-                </div>
-                <div>
-                  <small>Student ID</small>
-                  <strong>{paymentResult.payment.snapshot.studentNumber}</strong>
-                </div>
-                <div>
-                  <small>Class</small>
-                  <strong>{paymentResult.payment.snapshot.className || '—'}</strong>
-                </div>
-                <div>
-                  <small>Academic Period</small>
-                  <strong>
-                    {paymentResult.payment.snapshot.academicYear} ·{' '}
-                    {paymentResult.payment.snapshot.term}
-                  </strong>
-                </div>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Fee Description</th>
-                    <th>Amount Allocated</th>
-                    <th>Remaining</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paymentResult.payment.snapshot.fees.map((fee) => (
-                    <tr key={fee.id}>
-                      <td>{fee.description}</td>
-                      <td>{money(fee.allocatedPesewas)}</td>
-                      <td>{money(fee.remainingPesewas)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="sc-receipt-total">
-                <span>Amount Received</span>
-                <strong style={{ color: receiptTemplate.accentColor }}>{money(paymentResult.payment.amountPesewas)}</strong>
-              </div>
-              <div className="sc-receipt-meta">
-                <span>
-                  Method: {paymentResult.payment.method.replaceAll('_', ' ')}
-                </span>
-                {paymentResult.payment.transactionReference && (
-                  <span>
-                    Reference: {paymentResult.payment.transactionReference}
-                  </span>
-                )}
-                <span>Cashier: {paymentResult.payment.cashierName}</span>
-                <span>Date: {receiptDate(paymentResult.payment.createdAt)}</span>
-                <span>
-                  Remaining term balance:{' '}
-                  {money(
-                    paymentResult.payment.snapshot.remainingBalancePesewas,
-                  )}
-                </span>
-              </div>
-              {receiptTemplate.showSignatureLine && (
-                <p className="sc-receipt-signature">Cashier signature</p>
-              )}
-              <p className="sc-receipt-thanks">
-                {receiptTemplate.footerMessage || ' '}
-              </p>
-            </article>
+            <SchoolPaymentReceipt payment={paymentResult.payment} template={receiptTemplate} />
           </section>
         </div>
       )}
@@ -1768,7 +1666,7 @@ export function SchoolFeesPage() {
           >
             <h2 id="sc-reversal-title">Reverse Payment</h2>
             <p>
-              Reversing {reverseTarget.receiptNumber} records an accounting
+              Reversing {reverseTarget.receiptReference || reverseTarget.receiptNumber} records an accounting
               correction and does not issue a cash or Mobile Money refund.
             </p>
             <label className="sc-field">

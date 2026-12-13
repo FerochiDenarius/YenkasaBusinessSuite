@@ -1,10 +1,9 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-CHHzlfBP.js","./index-BcGtcSQ-.js","./index-DK4AONNZ.css","./CloudDatabaseSetupPage-DHq_jELB.js","./ProductLogo-De1nV0HK.js","./ProductLogo-DxhSr7ID.css","./OwnerLoginPage-6Q1PAJ5k.js","./refresh-cw-DUiVDD-s.js","./school-management-CLMPvDcG.css"])))=>i.map(i=>d[i]);
-import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-BcGtcSQ-.js";
-import { f as companyApi, c as Settings, F as defaultDocumentTemplates, o as ownerApi, U as Users, S as Save, u as EyeOff, E as Eye, K as KeyRound, D as Download, H as branchApi, l as ArrowLeft, J as authApi, L as staffApi, M as deviceApi, W as Wifi, N as salesApi, j as CircleCheck, O as paymentsApi, P as materialReleaseApi, Q as inventoryApi, R as purchasingApi, q as Cloud, T as syncApi, V as reportsApi, X as feedbackApi, Y as customersApi, Z as productionApi, y as industryApi, G as GraduationCap, C as CloudDatabaseSetupPage, z as installationApi } from "./CloudDatabaseSetupPage-DHq_jELB.js";
-import { c as createLucideIcon, P as ProductLogo, S as ShieldCheck, C as Check } from "./ProductLogo-De1nV0HK.js";
-import { b as Palette, I as Image, U as Upload, T as Trash2, o as LockKeyhole, P as Pencil, j as Smartphone, f as Search, a as Plus, X, A as ArrowRight, d as ClipboardList, F as FileText, H as History, g as CreditCard, L as Landmark, c as Printer, h as ClipboardCheck, C as CalendarDays, k as CloudOff, e as ChartColumn, M as MessageSquare, i as Paperclip, S as Send, m as LayoutDashboard, p as Crown, l as LogOut, n as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-6Q1PAJ5k.js";
-import { R as RefreshCw } from "./refresh-cw-DUiVDD-s.js";
-import { L as LogIn, R as RotateCcw, F as Factory, S as Settings2, I as IndustryDatabaseConfigurationPage, a as IndustryLauncherPage } from "./CoreLauncherApp-CSxXflEy.js";
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./school-management-DfGk1ass.js","./index-fSpzPGIF.js","./index-DJiWRmLw.css","./CloudDatabaseSetupPage-BmuEkRfs.js","./ProductLogo-CDYlFftq.js","./ProductLogo-D1oO3Jl_.css","./OwnerLoginPage-wXeCLvdx.js","./school-management-DO6nS0nL.css"])))=>i.map(i=>d[i]);
+import { r as reactExports, j as jsxRuntimeExports, _ as __vitePreload } from "./index-fSpzPGIF.js";
+import { r as companyApi, L as Building2, S as Settings, M as defaultDocumentTemplates, i as industryApi, o as ownerApi, U as Users, h as Save, E as EyeOff, g as Eye, d as Download, N as branchApi, A as ArrowLeft, O as authApi, P as staffApi, Q as deviceApi, W as Wifi, R as salesApi, a as CircleCheck, T as paymentsApi, V as materialReleaseApi, X as inventoryApi, F as Factory, Y as purchasingApi, b as Cloud, Z as syncApi, _ as reportsApi, $ as feedbackApi, a0 as customersApi, a1 as productionApi, G as GraduationCap, C as CloudDatabaseSetupPage, e as installationApi } from "./CloudDatabaseSetupPage-BmuEkRfs.js";
+import { c as createLucideIcon, P as ProductLogo, S as ShieldCheck, C as Check, R as RefreshCw } from "./ProductLogo-CDYlFftq.js";
+import { b as Palette, I as Image, U as Upload, T as Trash2, o as LockKeyhole, P as Pencil, K as KeyRound, j as Smartphone, f as Search, a as Plus, X, A as ArrowRight, d as ClipboardList, F as FileText, H as History, g as CreditCard, L as Landmark, c as Printer, h as ClipboardCheck, C as CalendarDays, k as CloudOff, e as ChartColumn, M as MessageSquare, i as Paperclip, S as Send, m as LayoutDashboard, p as Crown, l as LogOut, n as Menu, O as OwnerLoginPage } from "./OwnerLoginPage-wXeCLvdx.js";
+import { L as LogIn, R as RotateCcw, S as Settings2, I as IndustryDatabaseConfigurationPage, a as IndustryLauncherPage } from "./CoreLauncherApp-8SLoSSzX.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -82,21 +81,6 @@ const Boxes = createLucideIcon("Boxes", [
   ["path", { d: "M12 8 7.26 5.15", key: "1vbdud" }],
   ["path", { d: "m12 8 4.74-2.85", key: "3rx089" }],
   ["path", { d: "M12 13.5V8", key: "1io7kd" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const Building2 = createLucideIcon("Building2", [
-  ["path", { d: "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z", key: "1b4qmf" }],
-  ["path", { d: "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2", key: "i71pzd" }],
-  ["path", { d: "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2", key: "10jefs" }],
-  ["path", { d: "M10 6h4", key: "1itunk" }],
-  ["path", { d: "M10 10h4", key: "tcdvrf" }],
-  ["path", { d: "M10 14h4", key: "kelpxr" }],
-  ["path", { d: "M10 18h4", key: "1ulq68" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -1985,6 +1969,7 @@ const timezones = [
   "UTC (GMT+00:00)"
 ];
 const industries = [
+  { value: "BUILDERS_STOCK_MANAGEMENT", label: "Builders Stock Management", available: true },
   { value: "BLOCK_FACTORY_MANUFACTURING", label: "Block Factory Manufacturing", available: true },
   { value: "AGRICULTURE_FARMING_STOCK", label: "Agricultural and Farming Stock Management", available: false },
   { value: "WELDING_METAL_FABRICATION", label: "Welding and Metal Fabrication", available: false },
@@ -2000,10 +1985,14 @@ function BusinessInfoPage$1() {
   const [error, setError] = reactExports.useState("");
   const [fieldErrors, setFieldErrors] = reactExports.useState({});
   reactExports.useEffect(() => {
-    companyApi.get().then((data) => {
+    Promise.all([companyApi.get(), industryApi.selection()]).then(([data, selection]) => {
       if (data) {
         setValue({ ...initial, ...data });
         setSavedValue({ ...initial, ...data });
+      } else if (selection.industryProfile) {
+        const selected = { ...initial, industryProfile: selection.industryProfile };
+        setValue(selected);
+        setSavedValue(selected);
       }
     }).catch(
       (reason) => setError(
@@ -2357,7 +2346,7 @@ function IndustryField({ value, onChange, error }) {
         ] }, industry.value))
       }
     ),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "field-hint", children: "Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "field-hint", children: "Builders Stock, Block Factory Manufacturing and School Management are available now. Other industry profiles are reserved for later phases." }),
     error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { id: describedBy, className: "field-error", children: error })
   ] });
 }
@@ -10065,7 +10054,7 @@ function BatchPreview({ batch, onClose, onReverse }) {
     ] })
   ] }) });
 }
-reactExports.lazy(() => __vitePreload(() => import("./school-management-CHHzlfBP.js"), true ? __vite__mapDeps([0,1,2,3,4,5,6,7,8]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
+reactExports.lazy(() => __vitePreload(() => import("./school-management-DfGk1ass.js"), true ? __vite__mapDeps([0,1,2,3,4,5,6,7]) : void 0, import.meta.url).then((module) => ({ default: module.SchoolManagementApp })));
 const inventory = [
   {
     sku: "BLK-001",
@@ -10249,9 +10238,9 @@ const initialInstallationStatus = {
   cloudConnected: false,
   companyFound: false
 };
-function Dashboard() {
+function Dashboard({ buildersStock = false } = {}) {
   const [sidebarOpen, setSidebarOpen] = reactExports.useState(false);
-  const [active, setActive] = reactExports.useState("Installation Welcome");
+  const [active, setActive] = reactExports.useState(buildersStock ? "Business Information" : "Installation Welcome");
   const [setupExpanded, setSetupExpanded] = reactExports.useState(true);
   const [branchSession, setBranchSession] = reactExports.useState(() => {
     try {
@@ -10269,9 +10258,9 @@ function Dashboard() {
     }
   });
   const [installationStatus, setInstallationStatus] = reactExports.useState(initialInstallationStatus);
-  const [initialSetupMode, setInitialSetupMode] = reactExports.useState(false);
+  const [initialSetupMode, setInitialSetupMode] = reactExports.useState(buildersStock);
   const [companyLogo, setCompanyLogo] = reactExports.useState("");
-  const [industryProfile, setIndustryProfile] = reactExports.useState("");
+  const [industryProfile, setIndustryProfile] = reactExports.useState(buildersStock ? "BUILDERS_STOCK_MANAGEMENT" : "");
   const [launcherOnline, setLauncherOnline] = reactExports.useState(navigator.onLine);
   const [databaseStage, setDatabaseStage] = reactExports.useState(false);
   const [cloudConfigured, setCloudConfigured] = reactExports.useState(false);
@@ -10283,7 +10272,10 @@ function Dashboard() {
         const status = await installationApi.status();
         if (cancelled) return;
         setInstallationStatus(status);
-        setActive("Installation Welcome");
+        if (buildersStock) {
+          setInitialSetupMode(!status.companyFound);
+          setActive(status.companyFound ? "Owner Login" : "Business Information");
+        } else setActive("Installation Welcome");
       } catch {
         if (cancelled) return;
         setInstallationStatus((current) => current.databaseConfigured ? { ...current, state: "CLOUD_UNAVAILABLE", cloudConnected: false, companyFound: false } : initialInstallationStatus);
@@ -10294,7 +10286,7 @@ function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, [branchSession, ownerSession]);
+  }, [branchSession, ownerSession, buildersStock]);
   reactExports.useEffect(() => {
     void window.desktopBridge?.cloud.getConfig().then((config) => setCloudConfigured(Boolean(config.passwordConfigured))).catch(() => setCloudConfigured(false));
   }, []);
@@ -10450,7 +10442,7 @@ function Dashboard() {
         throw new Error("Workspace service is unavailable.");
       }
       const switching = await bridge.workspace.open(profile);
-      if (switching) return;
+      if (switching || profile === "BEVERAGE_WATER_MANUFACTURING") return;
       const workspace = await bridge.workspace.current();
       if (!workspace || workspace.industryId !== profile) {
         throw new Error("The selected industry workspace is not active.");
@@ -10716,6 +10708,13 @@ function Dashboard() {
           ] }) : active === "Cloud Database" ? /* @__PURE__ */ jsxRuntimeExports.jsx(
             CloudDatabaseSetupPage,
             {
+              onWorkspaceSelected: async () => {
+                setActive("Installation Welcome");
+                try {
+                  setInstallationStatus(await installationApi.status());
+                } catch {
+                }
+              },
               onSaved: () => {
                 setInstallationStatus((current) => ({
                   state: "CLOUD_CONNECTED_SCHEMA_PENDING",

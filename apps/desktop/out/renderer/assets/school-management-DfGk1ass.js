@@ -1,8 +1,7 @@
-import { r as reactExports, j as jsxRuntimeExports } from "./index-BcGtcSQ-.js";
-import { S as Save, s as schoolRecordsApi, a as schoolSetupApi, b as academicYearsApi, o as ownerApi, c as Settings, G as GraduationCap, I as Info$1, d as schoolAuthApi, A as ApiRequestError, B as BookOpen, e as defaultSchoolReceiptTemplate, f as companyApi, C as CloudDatabaseSetupPage, U as Users, g as schoolReportApi, h as schoolDashboardApi, i as schoolFeesApi, j as CircleCheck, k as schoolFeedbackApi, l as ArrowLeft, m as schoolDonationApi, n as schoolBillingApi, p as schoolAdmissionsApi, D as Download, E as Eye, q as Cloud, r as Database, t as schoolSyncApi, u as EyeOff, v as schoolRolesApi, w as schoolUsersApi, K as KeyRound, W as Wifi, x as WifiOff } from "./CloudDatabaseSetupPage-DHq_jELB.js";
-import { c as createLucideIcon, C as Check, S as ShieldCheck, P as ProductLogo } from "./ProductLogo-De1nV0HK.js";
-import { P as Pencil, T as Trash2, a as Plus, X, C as CalendarDays, F as FileText, b as Palette, c as Printer, S as Send, d as ClipboardList, e as ChartColumn, f as Search, g as CreditCard, h as ClipboardCheck, M as MessageSquare, i as Paperclip, L as Landmark, j as Smartphone, I as Image, U as Upload, A as ArrowRight, k as CloudOff, H as History, O as OwnerLoginPage, l as LogOut, m as LayoutDashboard, n as Menu } from "./OwnerLoginPage-6Q1PAJ5k.js";
-import { R as RefreshCw } from "./refresh-cw-DUiVDD-s.js";
+import { r as reactExports, j as jsxRuntimeExports, a as reactDomExports } from "./index-fSpzPGIF.js";
+import { h as Save, s as schoolRecordsApi, j as schoolSetupApi, k as academicYearsApi, o as ownerApi, S as Settings, G as GraduationCap, I as Info$1, l as schoolAuthApi, m as ApiRequestError, n as schoolFeesApi, p as schoolBooksApi, q as defaultSchoolReceiptTemplate, r as companyApi, C as CloudDatabaseSetupPage, U as Users, t as schoolReportApi, u as CircleAlert, v as schoolDashboardApi, a as CircleCheck, w as schoolFeedbackApi, A as ArrowLeft, x as schoolDonationApi, y as schoolBillingApi, z as schoolAdmissionsApi, d as Download, g as Eye, b as Cloud, D as Database, H as schoolSyncApi, E as EyeOff, J as schoolRolesApi, K as schoolUsersApi, W as Wifi, c as WifiOff } from "./CloudDatabaseSetupPage-BmuEkRfs.js";
+import { c as createLucideIcon, C as Check, S as ShieldCheck, R as RefreshCw, P as ProductLogo } from "./ProductLogo-CDYlFftq.js";
+import { P as Pencil, T as Trash2, a as Plus, X, C as CalendarDays, F as FileText, b as Palette, c as Printer, S as Send, d as ClipboardList, e as ChartColumn, f as Search, g as CreditCard, h as ClipboardCheck, M as MessageSquare, i as Paperclip, L as Landmark, j as Smartphone, I as Image, U as Upload, A as ArrowRight, k as CloudOff, K as KeyRound, H as History, O as OwnerLoginPage, l as LogOut, m as LayoutDashboard, n as Menu } from "./OwnerLoginPage-wXeCLvdx.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -47,6 +46,22 @@ const BookOpenCheck = createLucideIcon("BookOpenCheck", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const BookOpen = createLucideIcon("BookOpen", [
+  ["path", { d: "M12 7v14", key: "1akyts" }],
+  [
+    "path",
+    {
+      d: "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+      key: "ruj8y"
+    }
+  ]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Box = createLucideIcon("Box", [
   [
     "path",
@@ -81,17 +96,6 @@ const ChartNoAxesColumn = createLucideIcon("ChartNoAxesColumn", [
   ["line", { x1: "18", x2: "18", y1: "20", y2: "10", key: "1xfpm4" }],
   ["line", { x1: "12", x2: "12", y1: "20", y2: "4", key: "be30l9" }],
   ["line", { x1: "6", x2: "6", y1: "20", y2: "14", key: "1r4le6" }]
-]);
-/**
- * @license lucide-react v0.468.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const CircleAlert = createLucideIcon("CircleAlert", [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
-  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -208,6 +212,15 @@ const Lock = createLucideIcon("Lock", [
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
+const Moon = createLucideIcon("Moon", [
+  ["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z", key: "a7tn18" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
 const Power = createLucideIcon("Power", [
   ["path", { d: "M12 2v10", key: "mnfbl" }],
   ["path", { d: "M18.4 6.6a9 9 0 1 1-12.77.04", key: "obofu9" }]
@@ -261,6 +274,23 @@ const Shield = createLucideIcon("Shield", [
       key: "oel41y"
     }
   ]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const Sun = createLucideIcon("Sun", [
+  ["circle", { cx: "12", cy: "12", r: "4", key: "4exip2" }],
+  ["path", { d: "M12 2v2", key: "tus03m" }],
+  ["path", { d: "M12 20v2", key: "1lh1kg" }],
+  ["path", { d: "m4.93 4.93 1.41 1.41", key: "149t6j" }],
+  ["path", { d: "m17.66 17.66 1.41 1.41", key: "ptbguv" }],
+  ["path", { d: "M2 12h2", key: "1t8f8n" }],
+  ["path", { d: "M20 12h2", key: "1q8mjw" }],
+  ["path", { d: "m6.34 17.66-1.41 1.41", key: "1m8zz5" }],
+  ["path", { d: "m19.07 4.93-1.41 1.41", key: "1shlcs" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -695,7 +725,7 @@ function recordTitle(record) {
 function recordSubtitle(record) {
   return record.resource === "classes" ? `${record.data.educationalLevel} · capacity ${record.data.capacity}${Array.isArray(record.data.streams) && record.data.streams.length ? ` · streams ${record.data.streams.join(", ")}` : ""}` : record.resource === "subjects" ? `${record.data.code} · ${record.data.educationalLevels?.join(", ")}` : `${record.data.assessments?.map((a) => `${a.name} ${a.weight}%`).join(" · ")}`;
 }
-const emptyDraft = {
+const emptyDraft$1 = {
   schoolName: "",
   schoolAbbreviation: "",
   schoolType: "",
@@ -712,8 +742,8 @@ const emptyDraft = {
 };
 const emptyYear = { name: "", startDate: "", endDate: "", periodType: "TERMS", isActive: false, periods: [] };
 function SchoolSetupPage({ session, ownerRequired, onOwnerCreated, onCancel, onComplete }) {
-  const [draft, setDraft] = reactExports.useState(emptyDraft);
-  const [savedDraft, setSavedDraft] = reactExports.useState(emptyDraft);
+  const [draft, setDraft] = reactExports.useState(emptyDraft$1);
+  const [savedDraft, setSavedDraft] = reactExports.useState(emptyDraft$1);
   const [progress, setProgress] = reactExports.useState([]);
   const [activeStep, setActiveStep] = reactExports.useState(1);
   const [years, setYears] = reactExports.useState([]);
@@ -1263,9 +1293,24 @@ function SchoolSelect({ label: label2, value, options: options2, onChange, requi
     error && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { className: "school-field-error", children: error })
   ] });
 }
+let currentCompany;
 function applySchoolAppearance(company) {
+  currentCompany = company;
   const root = document.documentElement;
-  root.dataset.theme = company.uiTheme === "dark" || company.uiTheme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  root.dataset.theme = readPersonalTheme();
+  applyWorkspaceColours(company);
+  root.toggleAttribute("data-school-brand", Boolean(company.useBrandColours));
+  const validColour = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+  const primary = validColour(company.brandColor, "#2168e9");
+  const secondary = validColour(company.secondaryColor, "#f0eafa");
+  const accent = validColour(company.accentColor, "#247a58");
+  const rgb = [1, 3, 5].map((index) => parseInt(primary.slice(index, index + 2), 16) / 255);
+  const luminance = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const lightness = luminance[0] * 0.2126 + luminance[1] * 0.7152 + luminance[2] * 0.0722;
+  root.style.setProperty("--school-brand-primary", primary);
+  root.style.setProperty("--school-brand-secondary", secondary);
+  root.style.setProperty("--school-brand-accent", accent);
+  root.style.setProperty("--school-brand-on-primary", lightness > 0.179 ? "#000000" : "#ffffff");
   root.style.setProperty("--ui-font-scale", String(company.uiFontScale ?? 1));
   root.style.setProperty("--ui-icon-scale", String(company.uiIconScale ?? 1));
   root.style.setProperty(
@@ -1288,6 +1333,71 @@ function applySchoolAppearance(company) {
     "--brand-accent",
     company.useBrandColours ? company.accentColor : "#d7263d"
   );
+}
+function readPersonalTheme() {
+  try {
+    return localStorage.getItem("yenkasa.school.personal-theme") === "dark" ? "dark" : "light";
+  } catch {
+    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  }
+}
+function setPersonalTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  if (currentCompany) applyWorkspaceColours(currentCompany);
+  try {
+    localStorage.setItem("yenkasa.school.personal-theme", theme);
+  } catch {
+  }
+}
+function applyWorkspaceColours(company) {
+  const root = document.documentElement;
+  const mode = readPersonalTheme();
+  const palette = resolveWorkspacePalette(company.workspaceColours ?? {}, mode);
+  if (!workspacePaletteReadable(company.workspaceColours ?? {}, mode)) {
+    delete palette.background;
+    delete palette.surface;
+    delete palette.heading;
+    delete palette.text;
+    delete palette.mutedText;
+  }
+  const keys = ["button", "menu", "sidebar", "header", "background", "surface", "heading", "text", "mutedText", "card1", "card2", "card3", "card4", "card5"];
+  const valid = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+  for (const key of keys) {
+    const value = palette[key];
+    const enabled = Boolean(company.useBrandColours && valid(value));
+    root.toggleAttribute("data-workspace-" + key.toLowerCase(), enabled);
+    const property = "--workspace-" + key.toLowerCase();
+    if (enabled && valid(value)) {
+      root.style.setProperty(property, value);
+      if (key === "button" || key === "menu" || key === "sidebar" || key === "header" || key.startsWith("card")) {
+        const rgb = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        root.style.setProperty(property + "-ink", 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.179 ? "#000000" : "#ffffff");
+      }
+    } else {
+      root.style.removeProperty(property);
+      root.style.removeProperty(property + "-ink");
+    }
+  }
+}
+function resolveWorkspacePalette(raw, mode) {
+  const result = {};
+  const keys = ["button", "menu", "sidebar", "header", "background", "surface", "heading", "text", "mutedText", "card1", "card2", "card3", "card4", "card5"];
+  for (const key of keys) {
+    const value = raw[`${mode}_${key}`] ?? raw[key];
+    if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) result[key] = value;
+  }
+  return result;
+}
+function workspaceContrast(a, b) {
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function workspacePaletteReadable(raw, mode) {
+  const p = resolveWorkspacePalette(raw, mode);
+  const backgrounds = [p.background ?? (mode === "dark" ? "#0f172a" : "#f1f5f9"), p.surface ?? (mode === "dark" ? "#1e293b" : "#ffffff")];
+  const texts = [p.heading ?? (mode === "dark" ? "#f8fafc" : "#0f172a"), p.text ?? (mode === "dark" ? "#e2e8f0" : "#1e293b"), p.mutedText ?? (mode === "dark" ? "#94a3b8" : "#475569")];
+  return backgrounds.every((bg) => texts.every((fg) => workspaceContrast(bg, fg) >= 4.5));
 }
 const SchoolAuthContext = reactExports.createContext(null);
 const SCHOOL_PAGE_PERMISSIONS = {
@@ -1582,6 +1692,8 @@ function useSchoolAuth() {
   return context;
 }
 function hasSchoolPermission(identity, permission) {
+  if (["examinations_review", "examinations_approve", "examinations_publish"].includes(permission)) return identity?.kind === "staff" && identity.session.role === "HEADMASTER";
+  if (identity?.kind === "staff" && identity.session.role === "HEADMASTER" && ["reports_view", "examinations_view"].includes(permission)) return true;
   if (permission === "owner_settings") return identity?.kind === "owner";
   return identity?.kind === "owner" || identity?.kind === "staff" && identity.session.permissions.includes(permission);
 }
@@ -1608,7 +1720,828 @@ function SchoolAccessDenied({ message }) {
     /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: message })
   ] });
 }
+const paymentTypes = ["Tuition Fees", "Admission Fees", "Prospectus", "Books Fees", "Examination Fees", "Graduation Fees", "Uniform Fees", "PTA Dues"];
+function SchoolFeeStructureSettings() {
+  const [periods, setPeriods] = reactExports.useState(null);
+  const [classes, setClasses] = reactExports.useState([]);
+  const [year, setYear] = reactExports.useState("");
+  const [term, setTerm] = reactExports.useState("");
+  const [className, setClassName] = reactExports.useState("");
+  const [stream, setStream] = reactExports.useState("");
+  const [studentId, setStudentId] = reactExports.useState("");
+  const [students, setStudents] = reactExports.useState([]);
+  const [name2, setName] = reactExports.useState(paymentTypes[0]);
+  const [custom, setCustom] = reactExports.useState("");
+  const [amount, setAmount] = reactExports.useState("");
+  const [templates, setTemplates] = reactExports.useState([]);
+  const [ready, setReady] = reactExports.useState(false);
+  const [frequency, setFrequency] = reactExports.useState("TERM");
+  const [rows, setRows] = reactExports.useState([]);
+  const [tab, setTab] = reactExports.useState("payments");
+  const [editing, setEditing] = reactExports.useState(false);
+  const [copyClass, setCopyClass] = reactExports.useState("");
+  const [busy, setBusy] = reactExports.useState(false);
+  const [error, setError] = reactExports.useState("");
+  const [message, setMessage] = reactExports.useState("");
+  reactExports.useEffect(() => {
+    let active = true;
+    Promise.all([schoolFeesApi.periods(), schoolFeesApi.assignmentTargets(), schoolRecordsApi.list("school-settings")]).then(([p, targets, settings]) => {
+      if (!active) return;
+      setTemplates(settings.filter((r) => r.data.settingsType === "FEE_STRUCTURE"));
+      setReady(true);
+      setPeriods(p);
+      setClasses(targets.classes);
+      setStudents(targets.students);
+      setYear(p.activeAcademicYearId);
+      setTerm(p.activeTermId);
+    }).catch((e) => {
+      if (active) setError(String(e.message || e));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  reactExports.useEffect(() => {
+    let active = true;
+    setRows([]);
+    if (year && term) schoolFeesApi.assignments(year, term).then((r) => {
+      if (active) setRows(r.assignments);
+    }).catch((e) => {
+      if (active) setError(String(e.message || e));
+    });
+    return () => {
+      active = false;
+    };
+  }, [year, term]);
+  const selectedClass = classes.find((c) => c.name === className);
+  const classStudents = students.filter((student) => student.className === className);
+  const streams = Array.from(new Set(classStudents.flatMap((student) => student.stream ? [student.stream] : []))).sort();
+  const eligibleStudents = classStudents.filter((student) => (!stream || student.stream === stream) && (!studentId || student.id === studentId));
+  const scope = [year, term, className.trim().toLowerCase()];
+  if (stream || studentId) scope.push(stream.trim().toLowerCase(), studentId);
+  const templateKey = "FEE_STRUCTURE:" + JSON.stringify(scope);
+  const template = templates.find((r) => r.recordKey === templateKey);
+  const items = Array.isArray(template?.data.items) ? template.data.items : [];
+  async function saveTemplate() {
+    if (busy || !ready) return;
+    const description = (name2 === "Custom" ? custom : name2).trim();
+    const pesewas = Math.round(Number(amount) * 100);
+    if (!year || !term || !selectedClass || !description || !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(pesewas) || pesewas <= 0) {
+      setError("Choose a period, class, payment type and valid amount.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = { settingsType: "FEE_STRUCTURE", academicYearId: year, termId: term, className, stream, studentIds: studentId ? [studentId] : [], items: [...items.filter((i) => i.description.toLowerCase() !== description.toLowerCase()), { description, amountPesewas: pesewas, frequency }] };
+      const result = template ? await schoolRecordsApi.update("school-settings", template.id, { recordKey: templateKey, data }) : await schoolRecordsApi.create("school-settings", { recordKey: templateKey, data });
+      setTemplates((old) => [...old.filter((r) => r.id !== result.record.id), result.record]);
+      setEditing(false);
+      setMessage("Fee template saved. Use Apply School Fees to Class to bill eligible students.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save template.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteFeeItem(description) {
+    if (busy || !ready || !template || !validScope || items.length <= 1) return;
+    const remaining = items.filter((item) => item.description !== description);
+    if (remaining.length !== items.length - 1) return;
+    if (!window.confirm("Remove " + description + " from the selected fee template for " + className + (stream ? " / " + stream : "") + (studentId ? " (selected student)" : "") + "? Future applications of this template will omit this fee. Existing billed obligations, payments and receipts will remain unchanged.")) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await schoolRecordsApi.update("school-settings", template.id, {
+        recordKey: template.recordKey,
+        data: { ...template.data, items: remaining }
+      });
+      setTemplates((old) => [...old.filter((r) => r.id !== result.record.id), result.record]);
+      setEditing(false);
+      setMessage(description + " removed from this fee template. Existing student obligations are unchanged.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to remove fee item.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyTemplate() {
+    if (busy || !template || !eligibleStudents.length) return;
+    if (!window.confirm("Apply all saved school fees (including manual fees) to " + eligibleStudents.length + " eligible students in " + className + "? Existing obligations will be preserved. Admission-once fees already billed in any term will be skipped.")) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await schoolFeesApi.applyTemplate(template.id);
+      setMessage(result.created + " fee assignments created; " + result.skipped + " existing assignments skipped.");
+      setRows((await schoolFeesApi.assignments(year, term)).assignments);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to apply template.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    setMessage("");
+    const description = (name2 === "Custom" ? custom : name2).trim();
+    const pesewas = Math.round(Number(amount) * 100);
+    if (!year || !term || !selectedClass?.studentCount || !description || !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(pesewas) || pesewas <= 0) {
+      setError("Select a class and period, and enter a valid fee name and amount.");
+      return;
+    }
+    if (!window.confirm("Assign " + description + " (GH₵" + (pesewas / 100).toFixed(2) + ") to " + selectedClass.studentCount + " students in " + className + "?")) return;
+    setBusy(true);
+    try {
+      const result = await schoolFeesApi.createAssignment({ academic_year_id: year, term_id: term, class_name: className, description, amount_pesewas: pesewas, confirm_class_assignment: true });
+      setRows((old) => [...result.assignments, ...old]);
+      setMessage(result.assignments.length + " student fee obligations created. Payments will reduce these balances.");
+      setAmount("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to assign fees.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function copyFees() {
+    if (busy || !ready || stream || studentId || !copyClass || copyClass === className || !items.length) return;
+    const key = "FEE_STRUCTURE:" + JSON.stringify([year, term, copyClass.trim().toLowerCase()]);
+    if (templates.some((r) => r.recordKey === key)) {
+      setError("The destination class already has a template. Edit it directly to avoid overwriting fees.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await schoolRecordsApi.create("school-settings", { recordKey: key, data: { settingsType: "FEE_STRUCTURE", academicYearId: year, termId: term, className: copyClass, items } });
+      setTemplates((old) => [...old, result.record]);
+      setMessage("Fees copied to " + copyClass + ". No students billed.");
+      setCopyClass("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to copy fees.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const classTitle = className.replace(/^J\s*([123])$/i, "JHS $1").toUpperCase();
+  const totalPesewas = items.reduce((sum, item) => sum + item.amountPesewas, 0);
+  const validScope = ready && !!year && !!term && !!selectedClass;
+  const eligibleIds = new Set(eligibleStudents.flatMap((student) => [student.id, student.studentNumber]));
+  const filteredRows = rows.filter((row) => row.active !== false && row.data.className === className && (!stream && !studentId || eligibleIds.has(String(row.data.studentRecordId || row.data.studentNumber || ""))));
+  const totals = filteredRows.reduce((sum, row) => ({
+    billed: sum.billed + Number(row.data.billedPesewas ?? 0),
+    paid: sum.paid + Number(row.data.ledgerPaidPesewas ?? 0),
+    outstanding: sum.outstanding + Number(row.data.ledgerOutstandingPesewas ?? 0)
+  }), { billed: 0, paid: 0, outstanding: 0 });
+  const formatPesewas = (value) => typeof value === "number" ? (value / 100).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-settings-card fee-config", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: `
+      .fee-config .fee-tabs,.fee-config .fee-actions {display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+      .fee-config .fee-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:16px 0;border-block:1px solid #dce1ea}
+      .fee-config .fee-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 12px}
+      .fee-config .fee-heading {display:grid;grid-template-columns:1fr auto 1fr}
+      .fee-config .fee-heading > div {grid-column:2;text-align:center}
+      .fee-config .fee-heading > button {grid-column:3;justify-self:end}
+      .fee-config .fee-heading h3 {margin:0;font-size:22px;font-weight:800}
+      .fee-config .fee-total td {font-weight:800;background:rgba(15,118,110,.08);font-size:16px}
+      @media(max-width:700px){.fee-config .fee-heading{display:flex;flex-direction:column}}
+      .fee-config .fee-table {width:100%;border-collapse:collapse;text-align:left}
+      .fee-config .fee-table th,.fee-config .fee-table td {padding:14px 10px;border-bottom:1px solid #dce1ea}
+      .fee-config button {cursor:pointer;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;background:transparent;color:inherit;font:inherit}
+      .fee-config button.fee-primary {background:#0f766e;color:white;border-color:#0f766e}
+      .fee-config button[aria-pressed=true] {background:#ede9fe;color:#6d28d9;border-color:#ede9fe}
+      .fee-config button.fee-delete {margin-inline-start:8px;border-style:dashed}
+      .fee-config button:disabled {opacity:.45;cursor:not-allowed}
+      .fee-config .fee-editor {padding:16px;border:1px solid #dce1ea;border-radius:10px;margin:16px 0}
+      .fee-config .fee-scroll {overflow-x:auto}
+      .fee-config .fee-active {color:#15803d}
+      @media(max-width:700px){.fee-config .fee-filters{grid-template-columns:1fr}}
+    ` }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Fee Structure & Payment Types" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Configure school fees for a selected class." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fee-tabs", children: [["payments", "Payment Types"], ["templates", "Fee Templates"], ["assignments", "Student Assignments"]].map(([id, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-pressed": tab === id, disabled: busy, onClick: () => {
+      setTab(id);
+      setEditing(false);
+    }, children: label2 }, id)) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("fieldset", { disabled: busy, style: { border: 0, padding: 0, margin: 0, minWidth: 0 }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-filters", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+          "Academic year",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: year, onChange: (e) => {
+            setYear(e.target.value);
+            setTerm("");
+            setEditing(false);
+            setCopyClass("");
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select year" }),
+            periods?.academicYears.map((y) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: y.id, children: y.name }, y.id))
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+          "Term",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: term, onChange: (e) => {
+            setTerm(e.target.value);
+            setEditing(false);
+            setCopyClass("");
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select term" }),
+            periods?.academicYears.find((y) => y.id === year)?.periods.map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: t.id, children: t.name }, t.id))
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+          "Select class",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: className, onChange: (e) => {
+            setClassName(e.target.value);
+            setStream("");
+            setStudentId("");
+            setEditing(false);
+            setCopyClass("");
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select class" }),
+            classes.map((c) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: c.name, children: c.name }, c.name))
+          ] })
+        ] })
+      ] }),
+      validScope && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-actions", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+          "Stream",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs(
+            "select",
+            {
+              value: stream,
+              disabled: busy,
+              onChange: (event) => {
+                setStream(event.target.value);
+                setStudentId("");
+                setEditing(false);
+                setCopyClass("");
+              },
+              children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All streams" }),
+                streams.map((value) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: value }, value))
+              ]
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+          "Applicable students",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs(
+            "select",
+            {
+              value: studentId,
+              disabled: busy,
+              onChange: (event) => {
+                setStudentId(event.target.value);
+                setEditing(false);
+                setCopyClass("");
+              },
+              children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All eligible students" }),
+                classStudents.filter((student) => !stream || student.stream === stream).map((student) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: student.id, children: [
+                  student.fullName,
+                  " (",
+                  student.studentNumber,
+                  ")"
+                ] }, student.id))
+              ]
+            }
+          )
+        ] })
+      ] }),
+      !validScope ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Select an academic year, term and class to manage fees." }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-heading", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+              classTitle,
+              " ",
+              tab === "assignments" ? "STUDENT ASSIGNMENTS" : "SCHOOL FEES"
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+              periods?.academicYears.find((y) => y.id === year)?.name,
+              " · ",
+              periods?.academicYears.find((y) => y.id === year)?.periods.find((t) => t.id === term)?.name
+            ] })
+          ] }),
+          tab !== "assignments" && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "fee-primary", type: "button", onClick: () => {
+            setName(paymentTypes[0]);
+            setCustom("");
+            setAmount("");
+            setFrequency("TERM");
+            setEditing(true);
+          }, children: "+ Add Payment Type" })
+        ] }),
+        tab !== "assignments" && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fee-scroll", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "fee-table", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Payment type" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Amount (GH₵)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Frequency" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Status" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Actions" })
+            ] }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("tbody", { children: [
+              items.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: item.description }) }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: (item.amountPesewas / 100).toFixed(2) }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: { TERM: "Termly", ADMISSION_ONCE: "Once on admission", MANUAL: "Manual" }[item.frequency] || item.frequency }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "fee-active", children: "Active" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("td", { children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => {
+                    setName(paymentTypes.includes(item.description) ? item.description : "Custom");
+                    setCustom(item.description);
+                    setAmount((item.amountPesewas / 100).toFixed(2));
+                    setFrequency(item.frequency);
+                    setEditing(true);
+                  }, children: "Edit" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "fee-delete", type: "button", disabled: busy || items.length <= 1, title: items.length <= 1 ? "Keep at least one payment type in the template" : "Remove this payment type from the selected template", "aria-label": "Delete " + item.description, onClick: () => void deleteFeeItem(item.description), children: "Delete" })
+                ] })
+              ] }, item.description)),
+              !items.length && /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: 5, children: "No payment types configured for this class and period." }) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tfoot", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { className: "fee-total", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: "Total configured fees" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("td", { colSpan: 4, children: [
+                "GH₵",
+                (totalPesewas / 100).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              ] })
+            ] }) })
+          ] }) }),
+          editing && /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "fee-editor", onSubmit: (e) => {
+            e.preventDefault();
+            void saveTemplate();
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Configure payment type" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Payment type",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("select", { value: name2, onChange: (e) => setName(e.target.value), children: [...paymentTypes, "Custom"].map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: t }, t)) })
+            ] }),
+            name2 === "Custom" && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Custom payment type",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, value: custom, onChange: (e) => setCustom(e.target.value) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Amount per student (GH₵)",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "0.01", step: "0.01", value: amount, onChange: (e) => setAmount(e.target.value) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Frequency",
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: frequency, onChange: (e) => setFrequency(e.target.value), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "TERM", children: "Every term" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "ADMISSION_ONCE", children: "Once on admission" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "MANUAL", children: "Manual assignment" })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-actions", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "fee-primary", type: "submit", children: "Save Payment Type" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: !!stream || !!studentId || !selectedClass?.studentCount, onClick: (e) => void save(e), children: "Assign Fee to Existing Students" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => setEditing(false), children: "Cancel" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-actions", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "fee-primary", type: "button", disabled: !template || !eligibleStudents.length || !items.length, onClick: () => void applyTemplate(), children: "Apply School Fees to Class" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: !!stream || !!studentId || !items.length, onClick: () => setCopyClass(classes.find((c) => c.name !== className)?.name || ""), children: "Copy Fees to Another Class" })
+          ] }),
+          copyClass && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-editor", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Destination class",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("select", { value: copyClass, onChange: (e) => setCopyClass(e.target.value), children: classes.filter((c) => c.name !== className).map((c) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: c.name }, c.name)) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fee-actions", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void copyFees(), children: "Confirm copy" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => setCopyClass(""), children: "Cancel" })
+            ] })
+          ] }),
+          !selectedClass?.studentCount && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No students enrolled in this class. Save payment types now and apply fees after enrolment." })
+        ] }),
+        tab === "assignments" && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Student fee obligations for this class and period." }),
+          !filteredRows.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No student fee assignments." }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "fee-scroll", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "fee-table", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Payment type" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student number" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Billed (GH₵)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Paid (GH₵)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Outstanding (GH₵)" })
+            ] }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: filteredRows.map((row) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(row.data.feeName || "") }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(row.data.studentNumber || "") }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(row.data.billedPesewas) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(row.data.ledgerPaidPesewas) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(row.data.ledgerOutstandingPesewas) })
+            ] }, row.id)) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tfoot", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { className: "fee-total", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: 2, children: "Total student assignments" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(totals.billed) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(totals.paid) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: formatPesewas(totals.outstanding) })
+            ] }) })
+          ] }) })
+        ] })
+      ] })
+    ] }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: error }),
+    message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", children: message })
+  ] });
+}
+const emptyDraft = { subject: "", bookTitle: "", authorPublisher: "", copies: "1", unitPrice: "", required: true };
+const text$1 = (value) => typeof value === "string" ? value : "";
+const money$5 = (pesewas) => new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(pesewas / 100);
+function SchoolBookAllocationSettings() {
+  const [periods, setPeriods] = reactExports.useState(null);
+  const [classes, setClasses] = reactExports.useState([]);
+  const [students, setStudents] = reactExports.useState([]);
+  const [subjects, setSubjects] = reactExports.useState([]);
+  const [records, setRecords] = reactExports.useState([]);
+  const [year, setYear] = reactExports.useState("");
+  const [term, setTerm] = reactExports.useState("");
+  const [className, setClassName] = reactExports.useState("");
+  const [stream, setStream] = reactExports.useState("");
+  const [draft, setDraft] = reactExports.useState(emptyDraft);
+  const [editing, setEditing] = reactExports.useState(null);
+  const [loading, setLoading] = reactExports.useState(true);
+  const [busy, setBusy] = reactExports.useState(false);
+  const [error, setError] = reactExports.useState("");
+  const [message, setMessage] = reactExports.useState("");
+  reactExports.useEffect(() => {
+    let live = true;
+    void Promise.all([
+      schoolFeesApi.periods(),
+      schoolFeesApi.assignmentTargets(),
+      schoolRecordsApi.list("subjects"),
+      schoolRecordsApi.list("class-book-allocations")
+    ]).then(([p, targets, subjectRecords, bookRecords]) => {
+      if (!live) return;
+      setPeriods(p);
+      setYear(p.activeAcademicYearId);
+      setTerm(p.activeTermId);
+      setClasses(targets.classes.map((item) => item.name));
+      setStudents(targets.students);
+      setSubjects(subjectRecords.map((item) => text$1(item.data.name)).filter(Boolean));
+      setRecords(bookRecords.filter((item) => item.data.allocationType !== "STUDENT_ASSIGNMENT"));
+    }).catch((reason) => {
+      if (live) setError(reason instanceof Error ? reason.message : "Unable to load class books.");
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const selectedYear = periods?.academicYears.find((item) => item.id === year);
+  const classStudents = students.filter((item) => item.className === className);
+  const streams = [...new Set(classStudents.map((item) => item.stream || "").filter(Boolean))].sort();
+  const eligibleStudents = classStudents.filter((item) => !stream || item.stream === stream);
+  const books = records.filter((item) => item.data.academicYearId === year && item.data.termId === term && item.data.className === className && text$1(item.data.stream) === stream);
+  const scopeReady = Boolean(year && term && className);
+  function resetDraft() {
+    setDraft(emptyDraft);
+    setEditing(null);
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (busy || !scopeReady) return;
+    const copies = Number(draft.copies);
+    const unitPricePesewas = draft.unitPrice ? Math.round(Number(draft.unitPrice) * 100) : 0;
+    if (!draft.subject.trim() || !draft.bookTitle.trim() || !Number.isInteger(copies) || copies < 1 || !Number.isSafeInteger(unitPricePesewas) || unitPricePesewas < 0 || draft.unitPrice && !/^\d+(\.\d{1,2})?$/.test(draft.unitPrice)) {
+      setError("Enter a subject, book title, quantity and valid unit price.");
+      return;
+    }
+    if (books.some((item) => item.id !== editing?.id && text$1(item.data.subject).trim().toLowerCase() === draft.subject.trim().toLowerCase() && text$1(item.data.bookTitle).trim().toLowerCase() === draft.bookTitle.trim().toLowerCase())) {
+      setError("This book is already configured for the selected class and period.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = {
+        allocationType: "CONFIGURATION",
+        academicYearId: year,
+        termId: term,
+        className,
+        stream,
+        subject: draft.subject.trim(),
+        bookTitle: draft.bookTitle.trim(),
+        authorPublisher: draft.authorPublisher.trim(),
+        copies,
+        unitPricePesewas,
+        required: draft.required
+      };
+      const result = editing ? await schoolRecordsApi.update("class-book-allocations", editing.id, { recordKey: editing.recordKey, data }) : await schoolRecordsApi.create("class-book-allocations", { recordKey: `BOOK_CONFIG:${crypto.randomUUID()}`, data });
+      setRecords((old) => [...old.filter((item) => item.id !== result.record.id), result.record]);
+      resetDraft();
+      setMessage("Book configuration saved. Apply the list to allocate books to students.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to save the book.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function archive(record) {
+    if (busy || !window.confirm(`Archive ${text$1(record.data.bookTitle)}? Existing student allocations will remain unchanged.`)) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await schoolRecordsApi.deactivate("class-book-allocations", record.id);
+      setRecords((old) => old.filter((item) => item.id !== record.id));
+      setMessage("Book archived. Historical allocations remain available.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to archive the book.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (busy || !scopeReady || !books.length) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await schoolBooksApi.apply(year, term, className, stream);
+      setMessage(`Applied ${books.length} book(s) to ${result.affectedStudents} student(s): ${result.created} new allocation(s), ${result.skipped} already allocated. No school fee charges were created.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to apply books.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-settings", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-settings-card school-book-scope", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Class book list" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Choose the academic period and class before adding books." }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-fields", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Academic year",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: year, onChange: (event) => {
+            setYear(event.target.value);
+            setTerm("");
+            resetDraft();
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select year" }),
+            periods?.academicYears.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: item.id, children: item.name }, item.id))
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Academic term",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: term, onChange: (event) => {
+            setTerm(event.target.value);
+            resetDraft();
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select term" }),
+            selectedYear?.periods.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: item.id, children: item.name }, item.id))
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Class",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: className, onChange: (event) => {
+            setClassName(event.target.value);
+            setStream("");
+            resetDraft();
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select class" }),
+            classes.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: item }, item))
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Stream",
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: stream, onChange: (event) => {
+            setStream(event.target.value);
+            resetDraft();
+          }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All streams" }),
+            streams.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: item }, item))
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+        eligibleStudents.length,
+        " student(s) in the selected class and stream."
+      ] })
+    ] }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", className: "school-settings-alert error", children: error }),
+    message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", className: "school-settings-alert success", children: message }),
+    loading && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", children: "Loading class books…" }),
+    scopeReady && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-grid", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { className: "school-settings-card", onSubmit: (event) => void save(event), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: editing ? "Edit book" : "Add book" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-fields", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Subject",
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { required: true, value: draft.subject, onChange: (event) => setDraft({ ...draft, subject: event.target.value }), children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select subject" }),
+              subjects.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: item }, item))
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Book title",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, maxLength: 160, value: draft.bookTitle, onChange: (event) => setDraft({ ...draft, bookTitle: event.target.value }) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Author or publisher",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { maxLength: 160, value: draft.authorPublisher, onChange: (event) => setDraft({ ...draft, authorPublisher: event.target.value }) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Quantity per student",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, type: "number", min: "1", max: "100000", value: draft.copies, onChange: (event) => setDraft({ ...draft, copies: event.target.value }) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Unit price (GHS, optional)",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { inputMode: "decimal", value: draft.unitPrice, onChange: (event) => setDraft({ ...draft, unitPrice: event.target.value }) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Status",
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: draft.required ? "required" : "optional", onChange: (event) => setDraft({ ...draft, required: event.target.value === "required" }), children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "required", children: "Required" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "optional", children: "Optional" })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-actions", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "submit", className: "school-settings-primary", disabled: busy || !subjects.length, children: busy ? "Saving…" : editing ? "Save changes" : "Add book" }),
+          editing && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: resetDraft, children: "Cancel" })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-settings-card school-book-list", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+          className,
+          " book list"
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+          books.length,
+          " configured book(s). Existing student allocations remain fixed when this list changes."
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-print-target", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+            className,
+            stream ? ` / ${stream}` : "",
+            " · Book list"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+            selectedYear?.name,
+            " · ",
+            selectedYear?.periods.find((item) => item.id === term)?.name
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Subject" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Book" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Author / Publisher" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Qty" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Unit price" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Status" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "school-book-screen-only", children: "Actions" })
+            ] }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: books.map((item) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: text$1(item.data.subject) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: text$1(item.data.bookTitle) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: text$1(item.data.authorPublisher) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(item.data.copies || 1) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$5(Number(item.data.unitPricePesewas || 0)) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: item.data.required === false ? "Optional" : "Required" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("td", { className: "school-book-screen-only", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => {
+                  setEditing(item);
+                  setDraft({ subject: text$1(item.data.subject), bookTitle: text$1(item.data.bookTitle), authorPublisher: text$1(item.data.authorPublisher), copies: String(item.data.copies || 1), unitPrice: item.data.unitPricePesewas ? String(Number(item.data.unitPricePesewas) / 100) : "", required: item.data.required !== false });
+                }, children: "Edit" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void archive(item), children: "Archive" })
+              ] })
+            ] }, item.id)) })
+          ] }),
+          !books.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No books configured for this class and period." })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-book-actions", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "school-settings-primary", disabled: busy || !books.length || !eligibleStudents.length, onClick: () => void apply(), children: busy ? "Applying…" : "Apply Books to Class" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: !books.length, onClick: () => void window.desktopBridge?.print(), children: "Print class book list" })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Applying books records each student's allocation. Billing books is a separate action in Fee Structure & Payment Types." })
+      ] })
+    ] })
+  ] });
+}
+const money$4 = (pesewas) => new Intl.NumberFormat("en-GH", {
+  style: "currency",
+  currency: "GHS",
+  minimumFractionDigits: 2
+}).format(pesewas / 100);
+function SchoolPaymentReceipt({ payment, template, sample = false }) {
+  const { snapshot } = payment;
+  const thermal = template.paperSize === "80 mm" || template.paperSize === "58 mm";
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    "article",
+    {
+      className: `school-payment-receipt school-payment-receipt-${template.paperSize.replace(/\W/g, "")}`,
+      "data-paper-size": template.paperSize,
+      style: {
+        "--receipt-accent": template.accentColor,
+        "--receipt-margin": `${thermal ? Math.min(template.marginMm, 3) : template.marginMm}mm`,
+        "--receipt-spacing": `${template.spacingMm}mm`,
+        "--receipt-font": `${template.fontSize}px`,
+        "--receipt-logo": `${template.logoSize}px`,
+        "--receipt-header-align": template.headerAlignment
+      },
+      children: [
+        sample && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-payment-receipt-sample", children: "SAMPLE TRANSACTION · TEMPLATE PREVIEW" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "school-payment-receipt-school", children: [
+          template.showSchoolLogo && snapshot.schoolLogoRef && /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: snapshot.schoolLogoRef, alt: "School logo" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: snapshot.schoolName || "School" }),
+            template.showSchoolContact && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+              snapshot.schoolAddress && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: snapshot.schoolAddress }),
+              (snapshot.schoolTelephone || snapshot.schoolEmail) && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: [snapshot.schoolTelephone, snapshot.schoolEmail].filter(Boolean).join(" · ") })
+            ] })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-payment-receipt-heading", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: template.title || "OFFICIAL PAYMENT RECEIPT" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+            "Receipt No. ",
+            payment.receiptReference || payment.receiptNumber
+          ] })
+        ] }),
+        payment.status === "reversed" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-payment-receipt-reversed", children: "REVERSED" }),
+        template.showStudentInfo && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-payment-receipt-student", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Student" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: snapshot.studentName })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Student ID" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: snapshot.studentNumber })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Class / Stream" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: [snapshot.className, snapshot.stream].filter(Boolean).join(" / ") || "—" })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-payment-receipt-period", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Academic year" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: snapshot.academicYear }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Term" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: snapshot.term })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Fee description" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Amount payable" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Amount paid" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Item balance" })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: snapshot.fees.map((fee) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: fee.description }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$4(fee.billedPesewas) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$4(fee.allocatedPesewas) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$4(fee.remainingPesewas) })
+          ] }, fee.id)) })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-payment-receipt-totals", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Total amount received" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$4(payment.amountPesewas) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Total outstanding term balance" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$4(snapshot.remainingBalancePesewas) })
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-payment-receipt-meta", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Payment method" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: payment.method.replaceAll("_", " ") })
+          ] }),
+          payment.transactionReference && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Transaction reference" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: payment.transactionReference })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Cashier" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: payment.cashierName })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Payment date" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: new Date(payment.createdAt).toLocaleString("en-GH") })
+          ] })
+        ] }),
+        template.showSignatureLine && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-payment-receipt-signature", children: "Cashier signature" }),
+        template.footerMessage && /* @__PURE__ */ jsxRuntimeExports.jsx("footer", { children: template.footerMessage }),
+        thermal && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-payment-receipt-cut" })
+      ]
+    }
+  );
+}
 const sections = [
+  {
+    label: "Fee Structure & Payment Types",
+    icon: ReceiptText,
+    description: "Configure class fees and assign student payment obligations"
+  },
   {
     label: "Receipt Template",
     icon: ReceiptText,
@@ -1644,15 +2577,8 @@ const emptyProspectus = {
   applicationDeadline: "",
   items: []
 };
-const emptyAllocation = {
-  className: "",
-  subject: "",
-  bookTitle: "",
-  isbn: "",
-  copies: "1",
-  notes: ""
-};
 const defaultTheme = {
+  workspaceColours: {},
   brandColor: "#7146d9",
   secondaryColor: "#f0eafa",
   accentColor: "#247a58",
@@ -1703,18 +2629,14 @@ function SchoolSettingsPage({
   const [receipt, setReceipt] = reactExports.useState(defaultSchoolReceiptTemplate);
   const [receiptRecord, setReceiptRecord] = reactExports.useState(null);
   const [prospectus, setProspectus] = reactExports.useState([]);
-  const [allocations, setAllocations] = reactExports.useState([]);
-  const [classes, setClasses] = reactExports.useState([]);
-  const [subjects, setSubjects] = reactExports.useState([]);
   const [levels, setLevels] = reactExports.useState(educationalLevels);
   const [academicYears, setAcademicYears] = reactExports.useState([]);
   const [theme, setTheme] = reactExports.useState(defaultTheme);
   const [company, setCompany] = reactExports.useState(null);
+  const [schoolProfile, setSchoolProfile] = reactExports.useState(null);
   const [prospectusDraft, setProspectusDraft] = reactExports.useState(emptyProspectus);
-  const [allocationDraft, setAllocationDraft] = reactExports.useState(emptyAllocation);
   const [editingProspectus, setEditingProspectus] = reactExports.useState(null);
   const [printingProspectusId, setPrintingProspectusId] = reactExports.useState(null);
-  const [editingAllocation, setEditingAllocation] = reactExports.useState(null);
   const [loading, setLoading] = reactExports.useState(true);
   const [saving, setSaving] = reactExports.useState(false);
   const [error, setError] = reactExports.useState("");
@@ -1732,17 +2654,11 @@ function SchoolSettingsPage({
       if (!isOwner) return;
       const [
         settings,
-        allocationRecords,
-        classRecords,
-        subjectRecords,
         setup,
         years,
         companyDetails
       ] = await Promise.all([
         schoolRecordsApi.list("school-settings"),
-        schoolRecordsApi.list("class-book-allocations"),
-        schoolRecordsApi.list("classes"),
-        schoolRecordsApi.list("subjects"),
         schoolSetupApi.get(),
         academicYearsApi.list(),
         companyApi.get()
@@ -1754,17 +2670,16 @@ function SchoolSettingsPage({
         ...savedTemplate && typeof savedTemplate === "object" ? savedTemplate : {}
       });
       setReceiptRecord(savedReceipt);
-      setAllocations(allocationRecords);
-      setClasses(classRecords);
-      setSubjects(subjectRecords);
       setLevels(
         setup.profile?.schoolLevels.length ? setup.profile.schoolLevels : educationalLevels
       );
       setAcademicYears(years.academicYears.map((year) => year.name));
+      setSchoolProfile(setup.profile);
       setCompany(companyDetails);
       if (companyDetails) {
         applySchoolAppearance(companyDetails);
         setTheme({
+          workspaceColours: companyDetails.workspaceColours ?? {},
           brandColor: companyDetails.brandColor || defaultTheme.brandColor,
           secondaryColor: companyDetails.secondaryColor || defaultTheme.secondaryColor,
           accentColor: companyDetails.accentColor || defaultTheme.accentColor,
@@ -1865,62 +2780,19 @@ function SchoolSettingsPage({
       setSaving(false);
     }
   };
-  const saveAllocation = async (event) => {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    setMessage("");
-    const data = {
-      ...allocationDraft,
-      className: allocationDraft.className.trim(),
-      subject: allocationDraft.subject.trim(),
-      bookTitle: allocationDraft.bookTitle.trim(),
-      isbn: allocationDraft.isbn.trim(),
-      copies: Number(allocationDraft.copies),
-      notes: allocationDraft.notes.trim()
-    };
-    try {
-      const result = editingAllocation ? await schoolRecordsApi.update(
-        "class-book-allocations",
-        editingAllocation.id,
-        { recordKey: editingAllocation.recordKey, data }
-      ) : await schoolRecordsApi.create("class-book-allocations", {
-        recordKey: `${data.className}:${data.subject}:${data.bookTitle}`,
-        data
-      });
-      setAllocations(
-        (current) => editingAllocation ? current.map(
-          (record) => record.id === result.record.id ? result.record : record
-        ) : [result.record, ...current]
-      );
-      setAllocationDraft(emptyAllocation);
-      setEditingAllocation(null);
-      setMessage("Class book allocation saved.");
-    } catch (reason) {
-      setError(errorText(reason, "Unable to save the class book allocation."));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const archiveRecord = async (resource, record) => {
-    if (resource === "prospectus" && !window.confirm(
+  const archiveRecord = async (record) => {
+    if (!window.confirm(
       `Archive "${recordName(record, "title")}"? It will remain available in Archived Prospectuses and can be restored.`
     )) return;
     setError("");
     setMessage("");
     try {
-      const result = await schoolRecordsApi.deactivate(resource, record.id);
-      if (resource === "prospectus") {
-        setProspectus(
-          (current) => current.map(
-            (entry) => entry.id === result.record.id ? result.record : entry
-          )
-        );
-      } else {
-        setAllocations(
-          (current) => current.filter((entry) => entry.id !== result.record.id)
-        );
-      }
+      const result = await schoolRecordsApi.deactivate("prospectus", record.id);
+      setProspectus(
+        (current) => current.map(
+          (entry) => entry.id === result.record.id ? result.record : entry
+        )
+      );
       setMessage("Record archived; historical references are retained.");
     } catch (reason) {
       setError(errorText(reason, "Unable to archive this record."));
@@ -1959,6 +2831,10 @@ function SchoolSettingsPage({
       setError("Company settings are not available to save. Reload and retry.");
       return;
     }
+    if (!workspacePaletteReadable(theme.workspaceColours, "light") || !workspacePaletteReadable(theme.workspaceColours, "dark")) {
+      setError("Choose readable text and background colours in both palettes (minimum contrast 4.5:1).");
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -1981,14 +2857,9 @@ function SchoolSettingsPage({
   };
   const activeSection = visibleSections.find((item) => item.label === section) ?? sections[0];
   const Icon = activeSection.icon;
-  const classOptions = classes.map((record) => recordName(record, "name"));
   const visibleProspectus = prospectus.filter(
     (record) => prospectusView === "active" ? record.active !== false : record.active === false
   );
-  const subjectOptions = subjects.map((record) => ({
-    name: recordName(record, "name"),
-    code: recordName(record, "code")
-  }));
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-page", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "school-settings-heading", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-heading-icon", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 25 }) }),
@@ -2044,7 +2915,7 @@ function SchoolSettingsPage({
       /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 16 }),
       message
     ] }),
-    section === "Cloud & Sync" ? /* @__PURE__ */ jsxRuntimeExports.jsx(CloudDatabaseSetupPage, { onSaved: onCloudSaved }) : loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-loading", role: "status", children: "Loading saved settings…" }) : section === "Receipt Template" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-grid", children: [
+    section === "Cloud & Sync" ? /* @__PURE__ */ jsxRuntimeExports.jsx(CloudDatabaseSetupPage, { onSaved: onCloudSaved }) : loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-loading", role: "status", children: "Loading saved settings…" }) : section === "Fee Structure & Payment Types" && isOwner ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolFeeStructureSettings, {}) : section === "Receipt Template" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-grid", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "form",
         {
@@ -2053,6 +2924,42 @@ function SchoolSettingsPage({
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Receipt layout" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "These preferences are used on school fee payment receipts." }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Receipt title",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { required: true, maxLength: 80, value: receipt.title, onChange: (event) => setReceipt({ ...receipt, title: event.target.value }) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Header alignment",
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: receipt.headerAlignment, onChange: (event) => setReceipt({ ...receipt, headerAlignment: event.target.value }), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "center", children: "Center" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "left", children: "Left" })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Logo size (pixels)",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "32", max: "120", value: receipt.logoSize, onChange: (event) => setReceipt({ ...receipt, logoSize: Number(event.target.value) }) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Font size (pixels)",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "9", max: "16", value: receipt.fontSize, onChange: (event) => setReceipt({ ...receipt, fontSize: Number(event.target.value) }) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Paper size",
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: receipt.paperSize, onChange: (event) => setReceipt({ ...receipt, paperSize: event.target.value }), children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "A4" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "A5" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "80 mm" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: "58 mm" })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Margins (mm)",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "2", max: "20", value: receipt.marginMm, onChange: (event) => setReceipt({ ...receipt, marginMm: Number(event.target.value) }) })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+              "Spacing (mm)",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "number", min: "1", max: "12", value: receipt.spacingMm, onChange: (event) => setReceipt({ ...receipt, spacingMm: Number(event.target.value) }) })
+            ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
               "Accent colour",
               /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -2091,6 +2998,7 @@ function SchoolSettingsPage({
                 label: "Show school contact details"
               }
             ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Toggle, { checked: receipt.showStudentInfo, onChange: (checked) => setReceipt({ ...receipt, showStudentInfo: checked }), label: "Show student information" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               Toggle,
               {
@@ -2110,11 +3018,15 @@ function SchoolSettingsPage({
                   saving ? "Saving…" : "Save receipt template"
                 ]
               }
-            )
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-row-actions", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: saving, onClick: () => setReceipt(defaultSchoolReceiptTemplate), children: "Reset to Default" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void window.desktopBridge?.print(), children: "Test Print" })
+            ] })
           ]
         }
       ),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(ReceiptPreview, { template: receipt })
+      /* @__PURE__ */ jsxRuntimeExports.jsx(ReceiptPreview, { template: receipt, profile: schoolProfile })
     ] }) : section === "Prospectus Management" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-grid", children: [
       (canCreateProspectus || editingProspectus && canEditProspectus) && /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "form",
@@ -2471,7 +3383,7 @@ function SchoolSettingsPage({
                     {
                       type: "button",
                       "aria-label": `Archive ${recordName(record, "title")}`,
-                      onClick: () => void archiveRecord("prospectus", record),
+                      onClick: () => void archiveRecord(record),
                       children: /* @__PURE__ */ jsxRuntimeExports.jsx(Archive, { size: 15 })
                     }
                   ),
@@ -2491,224 +3403,7 @@ function SchoolSettingsPage({
           !visibleProspectus.length && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-empty", children: prospectusView === "active" ? "No prospectus entries yet. Add the first programme using the form." : "There are no archived prospectuses." })
         ] })
       ] })
-    ] }) : section === "Class Book Allocation" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-grid", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "form",
-        {
-          className: "school-settings-card",
-          onSubmit: (event) => void saveAllocation(event),
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: editingAllocation ? "Edit book allocation" : "Allocate a book" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Record the learning materials assigned to each class and subject." }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Class",
-              /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                "select",
-                {
-                  required: true,
-                  value: allocationDraft.className,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    className: event.target.value
-                  }),
-                  children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select a class" }),
-                    classOptions.map((name2) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: name2 }, name2))
-                  ]
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Subject",
-              /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                "select",
-                {
-                  required: true,
-                  value: allocationDraft.subject,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    subject: event.target.value
-                  }),
-                  children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select a subject" }),
-                    subjectOptions.map(({ name: name2, code }) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: name2, children: name2 || code }, code || name2))
-                  ]
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: editingAllocation ? "Edit book allocation" : "Allocate a book" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Record the learning materials assigned to each class and subject." }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Class",
-              /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                "select",
-                {
-                  required: true,
-                  value: allocationDraft.className,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    className: event.target.value
-                  }),
-                  children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select a class" }),
-                    classOptions.map((name2) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: name2 }, name2))
-                  ]
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Subject",
-              /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                "select",
-                {
-                  required: true,
-                  value: allocationDraft.subject,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    subject: event.target.value
-                  }),
-                  children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select a subject" }),
-                    subjectOptions.map(({ name: name2, code }) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: name2, children: name2 || code }, code || name2))
-                  ]
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Book title",
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "input",
-                {
-                  required: true,
-                  value: allocationDraft.bookTitle,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    bookTitle: event.target.value
-                  })
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "ISBN (optional)",
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "input",
-                {
-                  value: allocationDraft.isbn,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    isbn: event.target.value
-                  })
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Copies allocated",
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "input",
-                {
-                  required: true,
-                  type: "number",
-                  min: "1",
-                  max: "100000",
-                  step: "1",
-                  value: allocationDraft.copies,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    copies: event.target.value
-                  })
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
-              "Notes",
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "textarea",
-                {
-                  rows: 2,
-                  value: allocationDraft.notes,
-                  onChange: (event) => setAllocationDraft({
-                    ...allocationDraft,
-                    notes: event.target.value
-                  })
-                }
-              )
-            ] }),
-            (!classOptions.length || !subjectOptions.length) && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-hint", children: "Add classes and subjects in School Setup before creating allocations." }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx(
-              FormActions,
-              {
-                saving,
-                editing: Boolean(editingAllocation),
-                disabled: !classOptions.length || !subjectOptions.length,
-                onCancel: () => {
-                  setAllocationDraft(emptyAllocation);
-                  setEditingAllocation(null);
-                }
-              }
-            )
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-settings-card", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Current allocations" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-          allocations.length,
-          " saved allocation",
-          allocations.length === 1 ? "" : "s"
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-record-list", children: [
-          allocations.map((record) => /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: recordName(record, "bookTitle") }),
-              /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
-                recordName(record, "className"),
-                " ·",
-                " ",
-                recordName(record, "subject"),
-                " ·",
-                " ",
-                String(record.data.copies ?? 1),
-                " copies"
-              ] }),
-              recordName(record, "isbn") && /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
-                "ISBN ",
-                recordName(record, "isbn")
-              ] })
-            ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-settings-row-actions", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "button",
-                {
-                  type: "button",
-                  onClick: () => {
-                    setEditingAllocation(record);
-                    setAllocationDraft({
-                      className: recordName(record, "className"),
-                      subject: recordName(record, "subject"),
-                      bookTitle: recordName(record, "bookTitle"),
-                      isbn: recordName(record, "isbn"),
-                      copies: String(record.data.copies ?? 1),
-                      notes: recordName(record, "notes")
-                    });
-                  },
-                  children: "Edit"
-                }
-              ),
-              /* @__PURE__ */ jsxRuntimeExports.jsx(
-                "button",
-                {
-                  type: "button",
-                  "aria-label": `Archive ${recordName(record, "bookTitle")} allocation`,
-                  onClick: () => void archiveRecord("class-book-allocations", record),
-                  children: /* @__PURE__ */ jsxRuntimeExports.jsx(Archive, { size: 15 })
-                }
-              )
-            ] })
-          ] }, record.id)),
-          !allocations.length && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-settings-empty", children: "No allocations yet. Add books for your configured classes." })
-        ] })
-      ] })
-    ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(
+    ] }) : section === "Class Book Allocation" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolBookAllocationSettings, {}) : /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "form",
       {
         className: "school-settings-card school-settings-theme-form",
@@ -2769,6 +3464,7 @@ function SchoolSettingsPage({
               )
             ] })
           ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(WorkspacePalette, { theme, onChange: (workspaceColours) => setTheme((previous) => ({ ...previous, workspaceColours })) }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
             "Text size ",
             /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
@@ -2874,29 +3570,164 @@ function FormActions({
     )
   ] });
 }
-function ReceiptPreview({ template }) {
+function ReceiptPreview({ template, profile }) {
+  const payment = {
+    id: "sample",
+    studentId: "sample",
+    studentName: "Sample Student",
+    studentNumber: "SAMPLE-001",
+    receiptNumber: "SAMPLE-RECEIPT-001",
+    receiptReference: "SAMPLE-001",
+    amountPesewas: 25e3,
+    academicYearId: "sample",
+    termId: "sample",
+    method: "cash",
+    transactionReference: "",
+    cashierId: "sample",
+    cashierName: "Sample Cashier",
+    status: "completed",
+    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    snapshot: {
+      studentName: "Sample Student",
+      studentNumber: "SAMPLE-001",
+      className: "Primary 1",
+      stream: "A",
+      academicYear: "Sample academic year",
+      term: "Sample term",
+      schoolName: profile?.schoolName || "School name not configured",
+      schoolAddress: profile?.address || "",
+      schoolTelephone: profile?.telephone || "",
+      schoolEmail: profile?.email || "",
+      schoolLogoRef: profile?.logoRef || "",
+      remainingBalancePesewas: 25e3,
+      fees: [{
+        id: "sample-fee",
+        description: "Sample tuition fee",
+        billedPesewas: 5e4,
+        paidPesewas: 25e3,
+        balancePesewas: 25e3,
+        dueDate: "",
+        allocatedPesewas: 25e3,
+        remainingPesewas: 25e3
+      }]
+    }
+  };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-settings-card school-receipt-preview", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Live preview" }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Example only; actual payment details are populated when printing a receipt." }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { style: { borderTopColor: template.accentColor }, children: [
-      template.showSchoolLogo && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-receipt-preview-logo", children: "S" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Sample School" }),
-      template.showSchoolContact && /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Accra · 020 000 0000" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("hr", {}),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("b", { style: { color: template.accentColor }, children: "OFFICIAL PAYMENT RECEIPT" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-receipt-preview-row", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Student" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Sample Student" })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-receipt-preview-row", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Amount received" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "GH₵ 250.00" })
-      ] }),
-      template.showSignatureLine && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-receipt-signature", children: "Cashier signature" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("footer", { children: template.footerMessage || " " })
-    ] })
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Sample transaction details are shown with this school's configured identity." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolPaymentReceipt, { payment, template, sample: true })
   ] });
 }
+const paletteGroups = [
+  { title: "Navigation & controls", fields: [
+    ["button", "Application buttons", "#2563eb", "#2563eb"],
+    ["menu", "Active menu", "#2563eb", "#2563eb"],
+    ["sidebar", "Sidebar background", "#111c2e", "#111c2e"],
+    ["header", "Top navigation background", "#ffffff", "#172235"]
+  ] },
+  { title: "Surfaces & typography", fields: [
+    ["background", "Workspace background", "#f1f5f9", "#0f172a"],
+    ["surface", "Card and panel background", "#ffffff", "#1e293b"],
+    ["heading", "Headings", "#0f172a", "#f8fafc"],
+    ["text", "Normal text", "#1e293b", "#e2e8f0"],
+    ["mutedText", "Secondary text", "#475569", "#94a3b8"]
+  ] },
+  { title: "Dashboard accents", fields: [
+    ["card1", "Students", "#8b5cf6", "#8b5cf6"],
+    ["card2", "Teachers and staff", "#3b82f6", "#3b82f6"],
+    ["card3", "Classes and subjects", "#d97706", "#f59e0b"],
+    ["card4", "Attendance", "#059669", "#10b981"],
+    ["card5", "School fees", "#db2777", "#ec4899"]
+  ] }
+];
+function WorkspacePalette({ theme, onChange }) {
+  const [mode, setMode] = reactExports.useState(readPersonalTheme);
+  const dark = mode === "dark";
+  const resolved = resolveWorkspacePalette(theme.workspaceColours, mode);
+  const colours = Object.fromEntries(paletteGroups.flatMap((group) => group.fields.map(([key, , light, night]) => [key, resolved[key] ?? (key === "button" || key === "menu" ? theme.brandColor : dark ? night : light)])));
+  const foreground = (hex) => {
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.179 ? "#000000" : "#ffffff";
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "workspace-palette", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Advanced workspace colours" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Choose individual colours or leave them at their theme defaults. Preview changes before saving." }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      "Palette to edit ",
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: mode, onChange: (event) => setMode(event.target.value), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "light", children: "Light" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "dark", children: "Dark" })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      "Theme preset ",
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: "", onChange: (event) => {
+        const preset = workspacePresets[event.target.value];
+        if (!preset) return;
+        const next = { ...theme.workspaceColours };
+        for (const group of paletteGroups) for (const [key, , light, night] of group.fields) next[`${mode}_${key}`] = preset[key] ?? (dark ? night : light);
+        onChange(next);
+      }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Choose a preset" }),
+        Object.keys(workspacePresets).map((name2) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: name2 }, name2))
+      ] })
+    ] }),
+    !workspacePaletteReadable(theme.workspaceColours, mode) && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: "Text contrast is too low. Adjust the background or text colours before saving." }),
+    paletteGroups.map((group) => /* @__PURE__ */ jsxRuntimeExports.jsxs("fieldset", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("legend", { children: group.title }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "workspace-palette-grid", children: group.fields.map(([key, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-settings-field", children: [
+        label2,
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "workspace-palette-picker", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "color", value: colours[key], onChange: (event) => onChange({ ...theme.workspaceColours, [`${mode}_${key}`]: event.target.value }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { children: colours[key].toUpperCase() })
+        ] })
+      ] }, key)) })
+    ] }, group.title)),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "workspace-palette-preview", style: { background: colours.background, color: colours.text }, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("aside", { style: { background: colours.sidebar, color: foreground(colours.sidebar) }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { style: { color: foreground(colours.sidebar) }, children: "YKB" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { style: { background: colours.menu, color: foreground(colours.menu) }, children: "Dashboard" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Students" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "School fees" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { style: { color: colours.heading }, children: "School overview" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("small", { style: { color: colours.mutedText }, children: "Workspace preview · Sample data" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "workspace-palette-demo-button", style: { background: colours.button, color: foreground(colours.button) }, children: "Add student" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "workspace-palette-cards", children: ["card1", "card2", "card3", "card4", "card5"].map((key, i) => /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { style: { background: colours.surface, borderLeftColor: colours[key], color: colours.text }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: ["Students", "Staff", "Classes", "Attendance", "Fees"][i] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { style: { color: colours.heading }, children: ["120", "12", "8", "96%", "GH₵ 2,500"][i] })
+        ] }, key)) })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "school-settings-secondary", onClick: () => onChange({}), children: "Reset advanced colours" })
+  ] });
+}
+const workspacePresets = {
+  "Yenkasa Classic": { button: "#2168e9", menu: "#2168e9", card1: "#7146d9", card2: "#2563eb", card3: "#d97706", card4: "#059669", card5: "#db2777" },
+  "Royal Purple": { button: "#7146d9", menu: "#6025d9", sidebar: "#24163f", card1: "#8b5cf6", card2: "#6366f1", card3: "#d97706", card4: "#0d9488", card5: "#db2777" },
+  "Emerald Academy": { button: "#047857", menu: "#047857", sidebar: "#064e3b", card1: "#059669", card2: "#0284c7", card3: "#d97706", card4: "#0d9488", card5: "#be185d" },
+  "Midnight Professional": { button: "#2563eb", menu: "#334155", sidebar: "#0f172a", card1: "#6366f1", card2: "#0284c7", card3: "#d97706", card4: "#059669", card5: "#db2777" },
+  "African Heritage": { button: "#166534", menu: "#166534", sidebar: "#292524", card1: "#15803d", card2: "#2563eb", card3: "#d97706", card4: "#0d9488", card5: "#b91c1c" }
+};
+const xml = (value) => String(value).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character]);
+function createSchoolReportWorkbook(tables) {
+  const sheets = tables.map((table, index) => {
+    const rows = [
+      [table.title],
+      ...(table.notes ?? []).map((note) => [note]),
+      table.columns,
+      ...table.rows,
+      ...table.total ? [table.total] : []
+    ];
+    return `<Worksheet ss:Name="Report ${index + 1}"><Table>${rows.map((row) => `<Row>${row.map((value) => `<Cell><Data ss:Type="${typeof value === "number" ? "Number" : "String"}">${xml(value)}</Data></Cell>`).join("")}</Row>`).join("")}</Table></Worksheet>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheets}</Workbook>`;
+}
+const displayExamDate = (value, time = false) => {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", ...time ? { hour: "2-digit", minute: "2-digit" } : {}, timeZone: "UTC" }).format(date) : value;
+};
 const recordText = (record, key) => String(record.data[key] ?? "");
 const objectValue = (value) => typeof value === "object" && value !== null ? value : {};
 function parseResults(record) {
@@ -2915,7 +3746,7 @@ function parseResults(record) {
       studentName: String(row.studentName ?? ""),
       scores,
       absent: row.absent === true,
-      score: row.score === null ? null : Number(row.score),
+      score: row.score == null || row.score === "" ? null : Number(row.score),
       grade: String(row.grade ?? ""),
       remark: String(row.remark ?? "")
     };
@@ -2963,6 +3794,7 @@ function SchoolExamReviewPage({
   const [rows, setRows] = reactExports.useState([]);
   const [reviewComment, setReviewComment] = reactExports.useState("");
   const [loading, setLoading] = reactExports.useState(true);
+  const [refreshVersion, setRefreshVersion] = reactExports.useState(0);
   const [saving, setSaving] = reactExports.useState(false);
   const [error, setError] = reactExports.useState("");
   const [message, setMessage] = reactExports.useState("");
@@ -2985,7 +3817,10 @@ function SchoolExamReviewPage({
       ...mode === "entry" ? [schoolRecordsApi.list("grading"), schoolRecordsApi.list("students")] : [],
       ...mode === "terminal" ? [schoolRecordsApi.list("attendance")] : []
     ];
-    void Promise.all(requests).then((result) => {
+    void Promise.allSettled(requests).then((settled) => {
+      const result = settled.map((item) => item.status === "fulfilled" ? item.value : []);
+      const failure = settled.find((item) => item.status === "rejected");
+      if (active && failure?.status === "rejected") setError(failure.reason instanceof Error ? failure.reason.message : "Some examination data could not be loaded.");
       if (!active) return;
       const [examRecords, resultRecords] = result;
       setExams(examRecords);
@@ -3016,7 +3851,7 @@ function SchoolExamReviewPage({
     return () => {
       active = false;
     };
-  }, [mode]);
+  }, [mode, actorId, refreshVersion]);
   reactExports.useEffect(() => {
     if (mode !== "entry") return;
     setRows(makeRows(selectedExam, students, assessments, ownEditableSubmission));
@@ -3086,6 +3921,7 @@ function SchoolExamReviewPage({
         saved,
         ...current.filter((record) => record.id !== saved.id)
       ]);
+      if (submit && recordText(saved, "status") !== "SUBMITTED") throw new Error("The server did not confirm submission for review.");
       setMessage(submit ? "Examination results submitted for review." : "Draft saved.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to save results.");
@@ -3108,7 +3944,7 @@ function SchoolExamReviewPage({
         data: {
           ...record.data,
           status,
-          reviewerComment: status === "RETURNED" ? reviewComment.trim() : ""
+          reviewerComment: reviewComment.trim()
         }
       });
       setSubmissions(
@@ -3127,9 +3963,10 @@ function SchoolExamReviewPage({
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "school-exam-review-heading", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: title }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: mode === "entry" ? "Enter scores using the configured assessment weights, then submit them for review." : "View examination results that have been approved and published." })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: mode === "entry" ? "Enter marks out of each configured allocation. The total is the sum of the marks out of 100." : mode === "report" ? "Review and approve examination results submitted by teachers." : "View published examination results." })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      mode === "report" && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: loading || saving, onClick: () => setRefreshVersion((v) => v + 1), children: "Refresh submissions" }),
+      mode !== "report" && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
         "Examination",
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "select",
@@ -3156,7 +3993,7 @@ function SchoolExamReviewPage({
     ] }),
     error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-alert error", role: "alert", children: error }),
     message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-alert success", role: "status", children: message }),
-    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Loading examinations and saved results…" }) : !examId ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-empty", children: "No examinations are available for this account." }) : mode === "entry" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Loading examinations and saved results…" }) : !examId && mode !== "report" ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-empty", children: "No examinations are available for this account." }) : mode === "entry" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       !assessments.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-alert error", children: "Configure assessment types and weights before entering results." }),
       ownSubmission && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "school-exam-review-status", children: [
         "Your submission is ",
@@ -3171,9 +4008,9 @@ function SchoolExamReviewPage({
             /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student" }),
             assessments.map((assessment) => /* @__PURE__ */ jsxRuntimeExports.jsxs("th", { children: [
               assessment.name,
-              " (",
+              " (/",
               assessment.weight,
-              "%)"
+              ")"
             ] }, assessment.name)),
             /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Absent" })
           ] }) }),
@@ -3189,7 +4026,7 @@ function SchoolExamReviewPage({
                   "aria-label": `${assessment.name} score for ${row.studentName}`,
                   type: "number",
                   min: "0",
-                  max: "100",
+                  max: assessment.weight,
                   step: "0.01",
                   disabled: row.absent,
                   value: row.scores[assessment.name] ?? "",
@@ -3240,26 +4077,21 @@ function SchoolExamReviewPage({
         exam: selectedExam,
         reportContext
       }
-    ) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-exam-review-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-exam-review-table", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Score" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Grade" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Remark" })
-      ] }) }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("tbody", { children: [
-        publishedRows.map((row) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("th", { scope: "row", children: [
-            row.studentName,
-            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: row.studentNumber })
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: row.absent ? "Absent" : row.score ?? "—" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: row.grade || "—" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: row.remark || "—" })
-        ] }, row.studentNumber)),
-        !publishedRows.length && /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: 4, children: "No published results for this examination." }) })
-      ] })
-    ] }) })
+    ) : /* @__PURE__ */ jsxRuntimeExports.jsx(
+      ReviewDashboard,
+      {
+        records: submissions,
+        exams,
+        saving,
+        reportContext,
+        canReview,
+        canApprove,
+        canPublish,
+        comment: reviewComment,
+        onComment: setReviewComment,
+        onTransition: transition
+      }
+    )
   ] });
 }
 function SubmissionQueue({
@@ -3381,6 +4213,279 @@ function TerminalTable({
     ] })
   ] });
 }
+const reviewTabs = [
+  ["SUBMITTED", "Pending Review"],
+  ["APPROVED", "Approved Results"],
+  ["PUBLISHED", "Published Results"],
+  ["RETURNED", "Returned for Correction"],
+  ["ANALYTICS", "Analytics"]
+];
+function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPublish, comment, onComment, onTransition, reportContext }) {
+  const [referenceOptions, setReferenceOptions] = reactExports.useState({});
+  reactExports.useEffect(() => {
+    let active = true;
+    void Promise.allSettled(["classes", "subjects", "teachers"].map((resource) => schoolRecordsApi.list(resource))).then((results) => {
+      if (!active) return;
+      const names = (index, key) => {
+        const result = results[index];
+        return result.status === "fulfilled" ? result.value.map((record) => recordText(record, key) || record.recordKey) : [];
+      };
+      setReferenceOptions({ className: names(0, "name"), subject: names(1, "name"), teacher: names(2, "fullName") });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const [tab, setTab] = reactExports.useState("SUBMITTED");
+  const [filters, setFilters] = reactExports.useState({});
+  const [selectedId, setSelectedId] = reactExports.useState("");
+  const [preview, setPreview] = reactExports.useState(false);
+  const [exportBusy, setExportBusy] = reactExports.useState(false);
+  const [exportNotice, setExportNotice] = reactExports.useState("");
+  const visible = records.filter((r) => reviewTabs.some(([key]) => key === recordText(r, "status")));
+  const examFor = (r) => exams.find((e) => e.id === recordText(r, "examinationId"));
+  const field = (r, key) => recordText(r, key) || (examFor(r) ? recordText(examFor(r), key) : "");
+  const teacher = (r) => field(r, "submittedByName") || field(r, "createdByName");
+  const value = (r, key) => key === "teacher" ? teacher(r) : field(r, key);
+  const filterFields = [["academicYear", "Academic year"], ["period", "Term"], ["className", "Class"], ["subject", "Subject"], ["teacher", "Teacher"], ["examType", "Exam type"]];
+  const optionsFor = (key) => {
+    const years = reportContext?.academicYears ?? [];
+    const configured = key === "academicYear" ? years.map((y) => y.name) : key === "period" ? years.filter((y) => !filters.academicYear || y.name === filters.academicYear).flatMap((y) => y.periods.map((p) => p.name)) : referenceOptions[key] ?? [];
+    const relevant = visible.filter((r) => key !== "period" || !filters.academicYear || value(r, "academicYear") === filters.academicYear);
+    const examValues = key === "teacher" ? [] : exams.filter((e) => key !== "period" || !filters.academicYear || recordText(e, "academicYear") === filters.academicYear).map((e) => recordText(e, key));
+    return [...new Set([...configured, ...examValues, ...relevant.map((r) => value(r, key))].filter(Boolean))].sort();
+  };
+  const scoped = visible.filter((r) => filterFields.every(([key]) => !filters[key] || value(r, key) === filters[key]));
+  const matching = scoped.filter((r) => tab === "ANALYTICS" ? recordText(r, "status") === "PUBLISHED" : recordText(r, "status") === tab);
+  const selected = matching.find((r) => r.id === selectedId) || matching[0];
+  const rows = selected ? parseResults(selected) : [];
+  const snapshot = selected?.data.assessmentSnapshot;
+  const weights = /* @__PURE__ */ new Map();
+  if (Array.isArray(snapshot)) for (const item of snapshot) {
+    const a = objectValue(item);
+    if (typeof a.name === "string" && typeof a.weight === "number" && Number.isFinite(a.weight)) weights.set(a.name, a.weight);
+  }
+  const columns = [.../* @__PURE__ */ new Set([...weights.keys(), ...rows.flatMap((r) => Object.keys(r.scores))])];
+  const passMark = selected?.data.passMarkSnapshot;
+  const boundaries = selected?.data.gradeBoundariesSnapshot;
+  const assessmentLabel = (name2) => weights.has(name2) ? `${name2} (/${weights.get(name2)})` : `${name2} (weight not recorded)`;
+  const statsRows = tab === "ANALYTICS" ? matching.flatMap(parseResults) : rows;
+  const scored = statsRows.filter((r) => !r.absent && typeof r.score === "number" && Number.isFinite(r.score));
+  const scores = scored.map((r) => r.score);
+  const rawRows = tab === "ANALYTICS" ? matching.flatMap((r) => Array.isArray(r.data.results) ? r.data.results.map(objectValue) : []) : selected && Array.isArray(selected.data.results) ? selected.data.results.map(objectValue) : [];
+  const passRows = rawRows.filter((r) => r.absent !== true && typeof r.passed === "boolean" && typeof r.score === "number");
+  const metrics = [["Average", scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "—"], ["Highest", scores.length ? Math.max(...scores) : "—"], ["Lowest", scores.length ? Math.min(...scores) : "—"], ["Pass rate", passRows.length ? (100 * passRows.filter((r) => r.passed === true).length / passRows.length).toFixed(1) + "%" : "—"], ["Absentees", statsRows.filter((r) => r.absent).length]];
+  const status = selected ? recordText(selected, "status") : "";
+  const reportHeaders = ["Admission No.", "Student", ...columns.map(assessmentLabel), "Total", "Grade", "Remark"];
+  const reportRows = rows.map((r) => [r.studentNumber, r.studentName, ...columns.map((c) => r.absent ? "" : r.scores[c] ?? ""), r.absent ? "Absent" : r.score ?? "", r.grade ?? "", r.remark ?? ""]);
+  const profile = reportContext?.profile;
+  const metadata = selected ? [["School", profile?.schoolName || "Not recorded"], ["Status", status], ["Class", field(selected, "className")], ["Subject", field(selected, "subject")], ["Teacher", teacher(selected)], ["Staff ID", field(selected, "teacherStaffId")], ["Academic year", field(selected, "academicYear")], ["Term", field(selected, "period")], ["Exam type", field(selected, "examType")], ["Exam date", displayExamDate(field(selected, "date"))], ["Invigilator", field(selected, "invigilator")], ["Submitted", displayExamDate(field(selected, "submittedAt"), true)], ["Pass mark", typeof passMark === "number" ? String(passMark) + "%" : "Not recorded"], ["Reviewer comment", field(selected, "reviewerComment")]] : [];
+  const exportReport = async (format) => {
+    if (!selected || exportBusy) return;
+    setExportBusy(true);
+    setExportNotice("");
+    try {
+      if (format === "excel") {
+        if (!window.desktopBridge) throw new Error("Desktop export is unavailable.");
+        const workbook = createSchoolReportWorkbook([{
+          title: "Examination Results Report",
+          notes: metadata.map(([key, value2]) => `${key}: ${value2}`),
+          columns: reportHeaders,
+          rows: reportRows.map((row) => row.map((value2) => value2 ?? ""))
+        }]);
+        const file = await window.desktopBridge.exportSpreadsheet(workbook, "Yenkasa-examination-results.xml");
+        setExportNotice(file ? `Excel spreadsheet saved to ${file}` : "Excel export cancelled.");
+      } else {
+        if (!window.desktopBridge) throw new Error("Desktop printing is unavailable.");
+        if (format === "print") {
+          const ok = await window.desktopBridge.print();
+          setExportNotice(ok ? "Print request completed." : "Printing cancelled or unavailable.");
+        } else {
+          const file = await window.desktopBridge.exportPdf("Yenkasa-examination-results.pdf", "A4");
+          setExportNotice(file ? "PDF exported successfully." : "PDF export cancelled or unavailable.");
+        }
+      }
+    } catch (e) {
+      setExportNotice(e instanceof Error ? e.message : "Report export failed.");
+    } finally {
+      setExportBusy(false);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "exam-review-dashboard", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-exam-review-actions", role: "tablist", "aria-label": "Submission status", children: reviewTabs.map(([key, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsx("button", { role: "tab", "aria-selected": tab === key, type: "button", onClick: () => {
+      setTab(key);
+      setSelectedId("");
+      onComment("");
+      setPreview(false);
+    }, children: label2 }, key)) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "exam-review-metrics", children: [["ALL", "Total submissions"], ...reviewTabs.filter(([key]) => key !== "ANALYTICS")].map(([key, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label2 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: scoped.filter((r) => key === "ALL" || recordText(r, "status") === key).length })
+    ] }, key)) }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "exam-review-filters", children: filterFields.map(([key, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+      label2,
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: filters[key] || "", onChange: (e) => {
+        setFilters((old) => ({ ...old, [key]: e.target.value, ...key === "academicYear" ? { period: "" } : {} }));
+        setSelectedId("");
+        onComment("");
+        setPreview(false);
+      }, children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All" }),
+        optionsFor(key).map((v) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: v }, v))
+      ] })
+    ] }, key)) }),
+    tab !== "ANALYTICS" && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-exam-review-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-exam-review-table", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: ["Class", "Subject", "Teacher", "Exam type", "Exam date", "Invigilator", "Submitted on", "Status", "Actions"].map((h) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: h }, h)) }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("tbody", { children: [
+        matching.map((r) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { "aria-selected": selected?.id === r.id, children: [
+          [field(r, "className"), field(r, "subject"), teacher(r), field(r, "examType"), displayExamDate(field(r, "date")), field(r, "invigilator"), displayExamDate(field(r, "submittedAt"), true), recordText(r, "status")].map((v, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: v || "—" }, i)),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => {
+            setSelectedId(r.id);
+            onComment("");
+            setPreview(true);
+          }, children: "View Results" }) })
+        ] }, r.id)),
+        !matching.length && /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: 9, children: "No matching submissions." }) })
+      ] })
+    ] }) }),
+    selected && tab !== "ANALYTICS" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "exam-review-details", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Submission Details" }),
+        selected.data.scoreCalculation !== "ALLOCATED_MARKS_SUM_V1" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-exam-review-alert error", children: "Legacy calculation: verify marks before relying on these totals. Published results have not been changed." }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("dl", { children: [["Class", field(selected, "className")], ["Subject", field(selected, "subject")], ["Teacher", teacher(selected)], ["Staff ID", field(selected, "teacherStaffId")], ["Exam type", field(selected, "examType")], ["Exam date", displayExamDate(field(selected, "date"))], ["Invigilator", field(selected, "invigilator")], ["Total students", String(rows.length)], ["Submitted", displayExamDate(field(selected, "submittedAt"), true)]].map(([k, v]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("dt", { children: k }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("dd", { children: v || "Not recorded" })
+        ] }, k)) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Students’ Results" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-exam-review-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-exam-review-table", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Admission No." }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student" }),
+            columns.map((c) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: assessmentLabel(c) }, c)),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Total" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Grade" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Remark" })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: rows.map((r) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.studentNumber }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.studentName }),
+            columns.map((c) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.absent ? "—" : r.scores[c] ?? "—" }, c)),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.absent ? "Absent" : r.score ?? "—" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.grade || "—" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: r.remark || "—" })
+          ] }, r.studentNumber)) })
+        ] }) })
+      ] })
+    ] }),
+    selected && tab !== "ANALYTICS" && /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { className: "exam-review-print", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Assessment configuration at submission" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+        "Assessment weights: ",
+        weights.size ? [...weights].map(([name2, weight]) => `${name2}: ${weight}%`).join(" · ") : "Not recorded"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+        "Pass mark: ",
+        typeof passMark === "number" && Number.isFinite(passMark) ? `${passMark}%` : "Not recorded"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h4", { children: "Grading boundaries" }),
+      Array.isArray(boundaries) && boundaries.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-exam-review-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-exam-review-table", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Grade" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Minimum (%)" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Maximum (%)" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Description" })
+        ] }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: boundaries.map((item, i) => {
+          const b = objectValue(item);
+          return /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(b.grade ?? "—") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(b.minimum ?? "—") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(b.maximum ?? "—") }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(b.description ?? "—") })
+          ] }, i);
+        }) })
+      ] }) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Not recorded" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Scores are the saved assessment percentages; totals and grades are the saved server-calculated results." })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "exam-review-details", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { children: [
+          "Performance Summary",
+          tab === "ANALYTICS" ? " (published results)" : ""
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "exam-review-metrics", children: metrics.map(([k, v]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: k }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: v })
+        ] }, k)) })
+      ] }),
+      selected && tab !== "ANALYTICS" && /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Reviewer Comments" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: field(selected, "reviewerComment") }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("textarea", { "aria-label": "Reviewer comments", value: comment, onChange: (e) => onComment(e.target.value), disabled: saving || !(status === "SUBMITTED" && (canReview || canApprove) || status === "APPROVED" && canPublish), placeholder: "Comment required when returning results" })
+      ] })
+    ] }),
+    selected && tab !== "ANALYTICS" && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-exam-review-actions", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => setPreview(!preview), children: preview ? "Close preview" : "Print Preview" }),
+        status === "SUBMITTED" && canReview && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: saving || !comment.trim(), onClick: () => onTransition(selected, "RETURNED"), children: "Reject / Return for Correction" }),
+        status === "SUBMITTED" && canApprove && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: saving, onClick: () => onTransition(selected, "APPROVED"), children: "Approve Results" }),
+        status === "APPROVED" && canPublish && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: saving, onClick: () => onTransition(selected, "PUBLISHED"), children: "Publish Results" })
+      ] }),
+      preview && reactDomExports.createPortal(/* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "exam-export-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Examination report print preview", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "exam-export-toolbar", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: exportBusy, onClick: () => void exportReport("print"), children: "Print Report" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: exportBusy, onClick: () => void exportReport("pdf"), children: "Export PDF" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: exportBusy, onClick: () => void exportReport("excel"), children: "Export Excel" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", disabled: exportBusy, onClick: () => {
+            setPreview(false);
+            setExportNotice("");
+          }, children: "Close Preview" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { role: "status", children: exportNotice })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { className: "exam-export-document", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
+            profile?.logoRef && /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: profile.logoRef, alt: "School logo" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: profile?.schoolName || "School name not recorded" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: [profile?.address, profile?.telephone, profile?.email].filter(Boolean).join(" · ") }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Examination Results Report" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: status === "PUBLISHED" ? "Published results" : status + " — INTERNAL REVIEW COPY" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("dl", { children: metadata.filter(([k]) => k !== "School").map(([k, v]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("dt", { children: k }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("dd", { children: v || "Not recorded" })
+          ] }, k)) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+            "Assessment weights: ",
+            weights.size ? [...weights].map(([k, v]) => k + ": " + v + "%").join(" · ") : "Not recorded"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: reportHeaders.map((h, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: h }, i)) }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: reportRows.map((row, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: row.map((v, j) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: v }, j)) }, i)) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Performance summary" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: metrics.map(([k, v]) => k + ": " + v).join(" · ") }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Grading boundaries" }),
+          Array.isArray(boundaries) && boundaries.length ? /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Grade" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Minimum" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Maximum" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Description" })
+            ] }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: boundaries.map((item, i) => {
+              const b = objectValue(item);
+              return /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: ["grade", "minimum", "maximum", "description"].map((k) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: String(b[k] ?? "—") }, k)) }, i);
+            }) })
+          ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Not recorded" })
+        ] })
+      ] }), document.body)
+    ] })
+  ] });
+}
 const categories = [
   { id: "students", label: "Student Reports", icon: GraduationCap, resources: ["students"] },
   { id: "finance", label: "Financial Reports", icon: Wallet, resources: [] },
@@ -3391,37 +4496,130 @@ const categories = [
   { id: "staff", label: "Staff Reports", icon: Users, resources: ["teachers"] },
   { id: "inventory", deferred: true, label: "Inventory Reports", icon: Box, resources: [] }
 ];
-const defaults = { year: "", term: "", className: "", stream: "", student: "", subject: "", from: "", to: "" };
+const defaults = { year: "", term: "", className: "", stream: "", student: "", subject: "", from: "", to: "", method: "", status: "", staff: "" };
 const text = (value) => typeof value === "string" || typeof value === "number" ? String(value) : "";
 const normalize = (value) => text(value).trim().toLowerCase();
 const matches = (value, filter) => !filter || normalize(value) === normalize(filter);
 const options = (values) => [...new Set(values.map(text).filter(Boolean))].sort((a, b) => a.localeCompare(b, void 0, { numeric: true }));
-const money$3 = (value) => value === void 0 ? "â€”" : new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(value / 100);
+const money$3 = (value) => value === void 0 ? "—" : new Intl.NumberFormat("en-GH", { style: "currency", currency: "GHS" }).format(value / 100);
+const ghs = (pesewas) => Number((pesewas / 100).toFixed(2));
 const studentName = (data) => [data.firstName, data.lastName].map(text).filter(Boolean).join(" ");
 const inRange = (value, from, to) => {
   const date = text(value).slice(0, 10);
   return !from && !to || date !== "" && (!from || date >= from) && (!to || date <= to);
 };
-const xml = (value) => String(value).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
-function exportWorkbook(tables) {
-  const sheets = tables.map((table, i) => {
-    const rows = [[table.title], ...(table.notes ?? []).map((note) => [note]), table.columns, ...table.rows];
-    return '<Worksheet ss:Name="Report ' + (i + 1) + '"><Table>' + rows.map((row) => "<Row>" + row.map((value) => '<Cell><Data ss:Type="' + (typeof value === "number" ? "Number" : "String") + '">' + xml(value) + "</Data></Cell>").join("") + "</Row>").join("") + "</Table></Worksheet>";
-  }).join("");
-  const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' + sheets + "</Workbook>"], { type: "application/vnd.ms-excel" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "Yenkasa-school-report.xml";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+const financialTypes = [
+  ["summary", "Fee summary"],
+  ["assignments", "School fees assigned"],
+  ["class", "Class fee collection"],
+  ["student", "Student payment statements"],
+  ["category", "Fee category breakdown"],
+  ["methods", "Payment method breakdown"],
+  ["daily", "Daily collections"],
+  ["transactions", "Detailed transactions"],
+  ["reversals", "Reversed payments and adjustments"]
+];
+function financialTables(data, kind, notes) {
+  const heading = financialTypes.find((item) => item[0] === kind)?.[1] || "Financial report";
+  const base = { title: heading, notes };
+  const payments = data.payments.filter((item) => item.status === "completed");
+  const aggregate = (items, key, value) => {
+    const values = /* @__PURE__ */ new Map();
+    for (const item of items) values.set(key(item), (values.get(key(item)) || 0) + value(item));
+    return [...values].sort((a, b) => a[0].localeCompare(b[0]));
+  };
+  switch (kind) {
+    case "summary":
+      return [{ ...base, columns: ["Ledger measure", "Value"], moneyColumns: [1], rows: [
+        ["School fees assigned", ghs(data.assignedPesewas)],
+        ["Total fees collected", ghs(data.collectedPesewas)],
+        ["Outstanding fees", ghs(data.outstandingPesewas)],
+        ["Previous-term arrears", ghs(data.previousArrearsPesewas)],
+        ["Collection percentage", data.assignedPesewas ? `${(100 * data.collectedPesewas / data.assignedPesewas).toFixed(1)}%` : "0.0%"]
+      ] }];
+    case "assignments":
+      return [{
+        ...base,
+        columns: ["Student ID", "Student", "Class", "Fee category", "Assigned", "Collected", "Outstanding"],
+        moneyColumns: [4, 5, 6],
+        rows: data.fees.map((item) => [item.studentNumber, item.studentName, item.className, item.description, ghs(item.billedPesewas), ghs(item.paidPesewas), ghs(item.balancePesewas)]),
+        total: ["Grand total", "", "", "", ghs(data.assignedPesewas), ghs(data.collectedPesewas), ghs(data.outstandingPesewas)]
+      }];
+    case "class": {
+      const groups = /* @__PURE__ */ new Map();
+      for (const item of data.students) {
+        const values = groups.get(item.className) || [0, 0, 0];
+        values[0] += item.assignedPesewas;
+        values[1] += item.collectedPesewas;
+        values[2] += item.outstandingPesewas;
+        groups.set(item.className, values);
+      }
+      return [{
+        ...base,
+        columns: ["Class", "Assigned", "Collected", "Outstanding", "Collection %"],
+        moneyColumns: [1, 2, 3],
+        rows: [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([name2, values]) => [name2, ghs(values[0]), ghs(values[1]), ghs(values[2]), values[0] ? `${(100 * values[1] / values[0]).toFixed(1)}%` : "0.0%"]),
+        total: ["Grand total", ghs(data.assignedPesewas), ghs(data.collectedPesewas), ghs(data.outstandingPesewas), data.assignedPesewas ? `${(100 * data.collectedPesewas / data.assignedPesewas).toFixed(1)}%` : "0.0%"]
+      }];
+    }
+    case "student":
+      return [{
+        ...base,
+        columns: ["Student ID", "Student", "Class", "Assigned", "Collected", "Outstanding", "Prior arrears"],
+        moneyColumns: [3, 4, 5, 6],
+        rows: data.students.map((item) => [item.studentNumber, item.studentName, item.className, ghs(item.assignedPesewas), ghs(item.collectedPesewas), ghs(item.outstandingPesewas), ghs(item.previousArrearsPesewas)]),
+        total: ["Grand total", "", "", ghs(data.assignedPesewas), ghs(data.collectedPesewas), ghs(data.outstandingPesewas), ghs(data.previousArrearsPesewas)]
+      }];
+    case "category": {
+      const groups = /* @__PURE__ */ new Map();
+      for (const item of data.fees) {
+        const values = groups.get(item.description) || [0, 0, 0];
+        values[0] += item.billedPesewas;
+        values[1] += item.paidPesewas;
+        values[2] += item.balancePesewas;
+        groups.set(item.description, values);
+      }
+      return [{
+        ...base,
+        columns: ["Fee category", "Assigned", "Collected", "Outstanding"],
+        moneyColumns: [1, 2, 3],
+        rows: [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([name2, values]) => [name2, ...values.map(ghs)]),
+        total: ["Grand total", ghs(data.assignedPesewas), ghs(data.collectedPesewas), ghs(data.outstandingPesewas)]
+      }];
+    }
+    case "methods":
+      return [{ ...base, columns: ["Payment method", "Amount received"], moneyColumns: [1], rows: aggregate(payments, (item) => item.method.replaceAll("_", " "), (item) => item.amountPesewas).map(([name2, amount]) => [name2, ghs(amount)]), total: ["Grand total", ghs(payments.reduce((sum, item) => sum + item.amountPesewas, 0))] }];
+    case "daily":
+      return [{ ...base, columns: ["Payment date", "Amount received"], moneyColumns: [1], rows: aggregate(payments, (item) => item.createdAt.slice(0, 10), (item) => item.amountPesewas).map(([day, amount]) => [day, ghs(amount)]), total: ["Grand total", ghs(payments.reduce((sum, item) => sum + item.amountPesewas, 0))] }];
+    case "transactions":
+      return [{
+        ...base,
+        columns: ["Date", "Receipt", "Student ID", "Student", "Class", "Method", "Amount", "Status", "Cashier"],
+        moneyColumns: [6],
+        rows: data.payments.map((item) => [item.createdAt.slice(0, 16).replace("T", " "), item.receiptReference || item.receiptNumber, item.studentNumber, item.studentName, item.snapshot.className, item.method.replaceAll("_", " "), ghs(item.amountPesewas), item.status, item.cashierName]),
+        total: ["Completed total", "", "", "", "", "", ghs(payments.reduce((sum, item) => sum + item.amountPesewas, 0)), "", ""]
+      }];
+    case "reversals": {
+      const byPayment = new Map(data.payments.map((item) => [item.id, item]));
+      return [{
+        ...base,
+        columns: ["Reversal date", "Receipt", "Student", "Amount", "Reason", "Reversed by"],
+        moneyColumns: [3],
+        rows: data.reversals.map((item) => {
+          const payment = byPayment.get(item.paymentId);
+          return [item.createdAt.slice(0, 16).replace("T", " "), payment?.receiptReference || payment?.receiptNumber || "", payment?.studentName || "", ghs(payment?.amountPesewas || 0), item.reason, item.reversedByName];
+        })
+      }];
+    }
+  }
 }
 function SchoolReportsPage({ resources }) {
   const [category, setCategory] = reactExports.useState(categories[0]);
+  const [financialType, setFinancialType] = reactExports.useState("summary");
   const [filters, setFilters] = reactExports.useState(defaults);
   const [records, setRecords] = reactExports.useState({});
   const [context, setContext] = reactExports.useState();
-  const [dashboard, setDashboard] = reactExports.useState();
+  const [financialSummary, setFinancialSummary] = reactExports.useState();
   const [report, setReport] = reactExports.useState([]);
   const [error, setError] = reactExports.useState("");
   const [notice, setNotice] = reactExports.useState("");
@@ -3432,12 +4630,14 @@ function SchoolReportsPage({ resources }) {
   const update = (patch) => {
     setFilters((old) => ({ ...old, ...patch }));
     setReport([]);
+    setFinancialSummary(void 0);
     setNotice("");
   };
   function select(next) {
     setCategory(next);
     setFilters(defaults);
     setReport([]);
+    setFinancialSummary(void 0);
     setPreview(false);
     setError("");
     setNotice("");
@@ -3449,9 +4649,6 @@ function SchoolReportsPage({ resources }) {
     }).catch((e) => {
       if (live) setError(String(e.message));
     });
-    void schoolDashboardApi.get().then((value) => {
-      if (live) setDashboard(value);
-    }).catch(() => void 0);
     return () => {
       live = false;
     };
@@ -3475,15 +4672,16 @@ function SchoolReportsPage({ resources }) {
       live = false;
     };
   }, [category, allowed]);
-  const { year, term, className, stream, student, subject, from, to } = filters;
+  const { year, term, className, stream, student, subject, from, to, method, status, staff } = filters;
   const selectedYear = context?.academicYears.find((item) => item.name === year);
   const selectedTerm = selectedYear?.periods.find((item) => item.name === term);
   const students = records.students ?? [];
   const exams = records.examinations ?? [];
   const examCategory = ["academic", "results", "terminal"].includes(category.id);
-  const classFilter = ["students", "attendance", "academic", "results", "terminal"].includes(category.id);
-  const studentFilter = ["students", "attendance", "results", "terminal"].includes(category.id);
-  const dateFilter = ["students", "attendance", "academic", "results"].includes(category.id);
+  const classFilter = ["students", "attendance", "academic", "results", "terminal", "finance"].includes(category.id);
+  const studentFilter = ["students", "attendance", "results", "terminal", "finance"].includes(category.id);
+  const transactionReport = category.id === "finance" && ["methods", "daily", "transactions", "reversals"].includes(financialType);
+  const dateFilter = ["students", "attendance", "academic", "results"].includes(category.id) || transactionReport;
   const classOptions = options([...students.map((item) => item.data.className), ...exams.map((item) => item.data.className)]);
   const streamOptions = options(students.filter((item) => matches(item.data.className, className)).map((item) => item.data.stream));
   const studentOptions = students.filter((item) => matches(item.data.className, className) && matches(item.data.stream, stream));
@@ -3515,20 +4713,31 @@ function SchoolReportsPage({ resources }) {
         table(["Student ID", "Student", "Class", "Stream", "Admission date"], selectedStudents.filter(({ data }) => inRange(data.admissionDate, from, to)).map(({ data, recordKey: recordKey2 }) => [text(data.studentNumber || recordKey2), studentName(data), text(data.className), text(data.stream), text(data.admissionDate)]));
         break;
       case "staff":
-        table(["Staff ID", "Name", "Role"], (records.teachers ?? []).map(({ data, recordKey: recordKey2 }) => [text(data.staffNumber || recordKey2), text(data.fullName), text(data.role)]));
+        table(["Staff ID", "Name", "Role"], (records.teachers ?? []).filter(({ data, recordKey: recordKey2 }) => matches(data.staffNumber || recordKey2, staff)).map(({ data, recordKey: recordKey2 }) => [text(data.staffNumber || recordKey2), text(data.fullName), text(data.role)]));
         break;
       case "finance": {
-        const f = dashboard?.financial;
-        if (!f?.available) {
-          setNotice("Fee ledger totals are unavailable for this account or academic period.");
+        if (!selectedYear || !selectedTerm) {
+          setError("Choose an academic year and term.");
           return;
         }
-        setReport([{
-          title,
-          notes: [f.academicYear, f.term],
-          columns: ["Assigned fees", "Collected", "Outstanding"],
-          rows: [[money$3(f.assignedPesewas), money$3(f.collectedPesewas), money$3(f.outstandingPesewas)]]
-        }]);
+        setBusy(true);
+        void schoolReportApi.financial({
+          academic_year_id: selectedYear.id,
+          term_id: selectedTerm.id,
+          class_name: className,
+          stream,
+          student_id: studentOptions.find((item) => text(item.data.studentNumber || item.recordKey) === student)?.id || "",
+          date_from: transactionReport ? from : "",
+          date_to: transactionReport ? to : "",
+          method: transactionReport ? method : "",
+          status: transactionReport ? status : ""
+        }).then((data) => {
+          setFinancialSummary(data);
+          setReport(financialTables(data, financialType, [
+            ...notes,
+            ...transactionReport ? [`From: ${from || "Any"}`, `To: ${to || "Any"}`, `Method: ${method || "All"}`, `Status: ${status || "All"}`] : []
+          ]));
+        }).catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to generate financial report.")).finally(() => setBusy(false));
         break;
       }
       case "attendance":
@@ -3559,13 +4768,24 @@ function SchoolReportsPage({ resources }) {
   const perform = async (format) => {
     try {
       if (format === "print") {
-        if (await window.desktopBridge?.print() !== true) setError("Printing was cancelled or unavailable.");
+        if (await window.desktopBridge?.print() !== true) setNotice("Printing was cancelled or unavailable.");
+        else setNotice("Report sent to the printer.");
       } else {
         const path = await window.desktopBridge?.exportPdf("Yenkasa-school-report.pdf", "A4");
-        if (!path) setNotice("PDF export was cancelled or unavailable.");
+        setNotice(path ? `PDF saved to ${path}` : "PDF export cancelled.");
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to export the report.");
+    }
+  };
+  const exportExcel = async () => {
+    setError("");
+    setNotice("");
+    try {
+      const path = await window.desktopBridge?.exportSpreadsheet(createSchoolReportWorkbook(report), "Yenkasa-school-report.xml");
+      setNotice(path ? `Excel spreadsheet saved to ${path}` : "Excel export cancelled.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to export the Excel spreadsheet.");
     }
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-module-page school-reports", children: [
@@ -3576,16 +4796,6 @@ function SchoolReportsPage({ resources }) {
         /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Generate and manage school reports." })
       ] })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-report-metrics", children: [
-      ["Total students", dashboard?.studentCount ?? records.students?.length],
-      ["Total staff", dashboard?.staffCount ?? records.teachers?.length],
-      ["Fees collected", money$3(dashboard?.financial?.available ? dashboard.financial.collectedPesewas : void 0)],
-      ["Outstanding fees", money$3(dashboard?.financial?.available ? dashboard.financial.outstandingPesewas : void 0)]
-    ].map(([label2, value]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label2 }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: value ?? "â€”" })
-    ] }, label2)) }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Report categories" }),
     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-report-categories", role: "tablist", "aria-label": "Report categories", children: categories.map(({ icon: Icon, ...item }) => /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", role: "tab", disabled: "deferred" in item || !item.resources.every((key) => resources.includes(key)), "aria-selected": category.id === item.id, className: category.id === item.id ? "active" : "", onClick: () => select({ ...item, icon: Icon }), children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(Icon, { "aria-hidden": "true" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("strong", { children: [
@@ -3593,6 +4803,15 @@ function SchoolReportsPage({ resources }) {
         "deferred" in item ? " · Coming soon" : ""
       ] })
     ] }, item.id)) }),
+    category.id === "finance" && !transactionReport && financialSummary && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-report-metrics", children: [
+      ["Assigned fees", money$3(financialSummary.assignedPesewas)],
+      ["Fees collected", money$3(financialSummary.collectedPesewas)],
+      ["Outstanding fees", money$3(financialSummary.outstandingPesewas)],
+      ["Previous-term arrears", money$3(financialSummary.previousArrearsPesewas)]
+    ].map(([label2, value]) => /* @__PURE__ */ jsxRuntimeExports.jsxs("article", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: label2 }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: value })
+    ] }, label2)) }),
     category.id === "results" || category.id === "terminal" ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-report-dedicated", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
       SchoolExamReviewPage,
       {
@@ -3612,8 +4831,17 @@ function SchoolReportsPage({ resources }) {
             "deferred" in item ? " (Coming soon)" : ""
           ] }, item.id)) })
         ] }),
+        category.id === "finance" && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+          "Financial report",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("select", { value: financialType, onChange: (event) => {
+            setFinancialType(event.target.value);
+            setReport([]);
+            setFinancialSummary(void 0);
+            setNotice("");
+          }, children: financialTypes.map(([id, label2]) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: id, children: label2 }, id)) })
+        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-report-filters", children: [
-          (examCategory || category.id === "attendance") && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          (examCategory || category.id === "attendance" || category.id === "finance") && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
             field("Academic year", year, context?.academicYears.map((item) => item.name) ?? [], (value) => update({ year: value, term: "" })),
             field("Academic term", term, selectedYear?.periods.map((item) => item.name) ?? [], (value) => update({ term: value }))
           ] }),
@@ -3632,6 +4860,11 @@ function SchoolReportsPage({ resources }) {
             ] })
           ] }),
           examCategory && field("Subject", subject, options(exams.map((item) => item.data.subject)), (value) => update({ subject: value })),
+          category.id === "staff" && field("Staff member", staff, options((records.teachers ?? []).map((item) => item.data.staffNumber || item.recordKey)), (value) => update({ staff: value })),
+          transactionReport && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+            field("Payment method", method, ["cash", "mobile_money", "bank_transfer"], (value) => update({ method: value })),
+            field("Payment status", status, ["completed", "reversed"], (value) => update({ status: value }))
+          ] }),
           dateFilter && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
               "From",
@@ -3643,7 +4876,7 @@ function SchoolReportsPage({ resources }) {
             ] })
           ] })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "submit", className: "compact-primary", disabled: busy || !access, children: busy ? "Loading recordsâ€¦" : "Generate report" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "submit", className: "compact-primary", disabled: busy || !access, children: busy ? "Loading records…" : "Generate report" }),
         !access && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Access to the underlying school records is required." }),
         error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: error }),
         notice && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", children: notice })
@@ -3657,25 +4890,181 @@ function SchoolReportsPage({ resources }) {
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
               school && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: school.schoolName }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: [school.address, school.telephone, school.email].filter(Boolean).join(" Â· ") })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: [school.address, school.telephone, school.email].filter(Boolean).join(" · ") })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: entry.title })
             ] })
           ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "school-report-generated", children: [
+            "Generated ",
+            (/* @__PURE__ */ new Date()).toLocaleString("en-GH")
+          ] }),
+          entry.notes?.length ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-report-filters-line", children: entry.notes.join(" · ") }) : null,
           /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: entry.columns.map((column) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { scope: "col", children: column }, column)) }) }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: entry.rows.length ? entry.rows.map((row, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: row.map((cell, k) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: cell }, k)) }, i)) : /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: entry.columns.length, children: "No matching records." }) }) })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: entry.rows.length ? entry.rows.map((row, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: row.map((cell, k) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: entry.moneyColumns?.includes(k) ? "school-report-money" : "", children: entry.moneyColumns?.includes(k) && typeof cell === "number" ? money$3(Math.round(cell * 100)) : cell }, k)) }, i)) : /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("td", { colSpan: entry.columns.length, children: "No matching records." }) }) }),
+            entry.total && /* @__PURE__ */ jsxRuntimeExports.jsx("tfoot", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("tr", { children: entry.total.map((cell, k) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: entry.moneyColumns?.includes(k) ? "school-report-money" : "", children: entry.moneyColumns?.includes(k) && typeof cell === "number" ? money$3(Math.round(cell * 100)) : cell }, k)) }) })
           ] }),
-          entry.notes?.map((note, i) => /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: note }, i))
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "school-report-page-number", children: [
+            "Page ",
+            index + 1,
+            " of ",
+            report.length
+          ] })
         ] }, index)) }),
         report.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-report-actions", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", "aria-expanded": preview, onClick: () => setPreview(!preview), children: preview ? "Collapse preview" : "Expand preview" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void perform("print"), children: "Print" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void perform("pdf"), children: "PDF" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => exportWorkbook(report), children: "Excel" })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => void exportExcel(), children: "Excel" })
         ] })
       ] })
     ] })
+  ] });
+}
+const statuses$1 = ["PRESENT", "ABSENT", "LATE", "EXCUSED"];
+const localDate = () => {
+  const d = /* @__PURE__ */ new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+};
+function SchoolAttendanceRegister({ canCreate, canEdit }) {
+  const [classes, setClasses] = reactExports.useState([]);
+  const [students, setStudents] = reactExports.useState([]);
+  const [records, setRecords] = reactExports.useState([]);
+  const [className, setClassName] = reactExports.useState("");
+  const [stream, setStream] = reactExports.useState("");
+  const [date, setDate] = reactExports.useState(localDate);
+  const [marks, setMarks] = reactExports.useState({});
+  const [loading, setLoading] = reactExports.useState(true);
+  const [busy, setBusy] = reactExports.useState(false);
+  const [error, setError] = reactExports.useState("");
+  const [message, setMessage] = reactExports.useState("");
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [roster2, saved] = await Promise.all([schoolRecordsApi.attendanceRoster(), schoolRecordsApi.list("attendance")]);
+      setClasses(roster2.classes);
+      setStudents(roster2.students);
+      setRecords(saved);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load attendance");
+    } finally {
+      setLoading(false);
+    }
+  };
+  reactExports.useEffect(() => {
+    void load();
+  }, []);
+  const same = (a, b) => String(a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
+  const classStudents = students.filter((s) => same(s.data.className, className));
+  const streams = [...new Set(classStudents.map((s) => String(s.data.stream ?? "")).filter(Boolean))].sort();
+  const roster = classStudents.filter((s) => !stream || same(s.data.stream, stream)).sort((a, b) => String(a.data.lastName ?? "").localeCompare(String(b.data.lastName ?? "")));
+  const existing = (student) => records.find((r) => r.data.date === date && same(r.data.studentNumber, student.recordKey));
+  const value = (student) => marks[student.recordKey] ?? String(existing(student)?.data.status ?? "");
+  const editable = (student) => existing(student) ? canEdit : canCreate;
+  const reset = () => {
+    setMarks({});
+    setMessage("");
+    setError("");
+  };
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    let count = 0;
+    try {
+      for (const student of roster) {
+        const old = existing(student), status = value(student);
+        if (!editable(student) || !status || status === old?.data.status) continue;
+        const payload = { recordKey: old?.recordKey ?? date + ":" + student.recordKey, data: { ...old?.data, date, studentNumber: student.recordKey, className, status, stream: String(student.data.stream ?? "") } };
+        const result = old ? await schoolRecordsApi.update("attendance", old.id, payload) : await schoolRecordsApi.create("attendance", payload);
+        setRecords((previous) => [result.record, ...previous.filter((r) => r.id !== result.record.id)]);
+        count++;
+      }
+      setMarks({});
+      setMessage(count + " attendance records saved locally.");
+    } catch (e) {
+      setError(count + " records saved before the error. Retry remaining marks: " + (e instanceof Error ? e.message : "Unable to save"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-module-page school-attendance-register", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Class Attendance Register" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Select a class and mark the students in its register." })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-module-panel", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-resource-form", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-config-field", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Class" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { disabled: loading || busy, value: className, onChange: (e) => {
+          setClassName(e.target.value);
+          setStream("");
+          reset();
+        }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select class" }),
+          classes.map((c) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: c.recordKey, children: String(c.data.name ?? c.recordKey) }, c.id))
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-config-field", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Date" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "date", value: date, disabled: busy, onChange: (e) => {
+          setDate(e.target.value);
+          reset();
+        } })
+      ] }),
+      streams.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-config-field", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Stream" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: stream, disabled: busy, onChange: (e) => {
+          setStream(e.target.value);
+          reset();
+        }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "All streams" }),
+          streams.map((x) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: x }, x))
+        ] })
+      ] })
+    ] }) }),
+    loading ? /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", children: "Loading class registers…" }) : className && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-module-panel", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { children: [
+        className,
+        " — ",
+        roster.length,
+        " students"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "attendance-totals", children: [
+        statuses$1.map((status) => /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          status,
+          ": ",
+          roster.filter((s) => value(s) === status).length
+        ] }, status)),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+          "Unmarked: ",
+          roster.filter((s) => !value(s)).length
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "school-outline-button", disabled: busy || !roster.some(editable), onClick: () => setMarks(Object.fromEntries(roster.filter(editable).map((s) => [s.recordKey, "PRESENT"]))), children: "Mark all present" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-resource-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-resource-table", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Student number" }),
+          statuses$1.map((x) => /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: x }, x))
+        ] }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: roster.map((student) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("td", { children: [
+            String(student.data.firstName ?? ""),
+            " ",
+            String(student.data.lastName ?? "")
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: student.recordKey }),
+          statuses$1.map((status) => /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: /* @__PURE__ */ jsxRuntimeExports.jsx("input", { type: "radio", name: "attendance-" + student.id, "aria-label": student.recordKey + " " + status, checked: value(student) === status, disabled: busy || !editable(student), onChange: () => setMarks((old) => ({ ...old, [student.recordKey]: status })) }) }, status))
+        ] }, student.id)) })
+      ] }) }),
+      !roster.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No active students in this class." }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "school-primary-button", disabled: busy || !date || !roster.length || roster.some((s) => !value(s)) || !roster.some((s) => editable(s) && value(s) !== existing(s)?.data.status), onClick: () => void save(), children: busy ? "Saving attendance…" : "Save class attendance" })
+    ] }),
+    error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", className: "school-config-error", children: error }),
+    message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "status", className: "school-config-success", children: message })
   ] });
 }
 const configs = {
@@ -3819,7 +5208,8 @@ const configs = {
       { key: "subject", label: "Subject" },
       { key: "date", label: "Date", type: "date" },
       { key: "academicYear", label: "Academic Year" },
-      { key: "period", label: "Term / Semester" }
+      { key: "period", label: "Term / Semester" },
+      { key: "invigilator", label: "Invigilator" }
     ]
   },
   Results: {
@@ -3869,6 +5259,7 @@ function SchoolResourcePage({
 }) {
   const [records, setRecords] = reactExports.useState([]);
   const [counts, setCounts] = reactExports.useState({});
+  const [examYears, setExamYears] = reactExports.useState([]);
   const [references, setReferences] = reactExports.useState({});
   const [loadingReferences, setLoadingReferences] = reactExports.useState(true);
   const [tab, setTab] = reactExports.useState(initialTab);
@@ -3923,6 +5314,14 @@ function SchoolResourcePage({
     try {
       const loaded = await schoolRecordsApi.list(config.resource);
       setRecords(loaded);
+      if (selectedModule === "Examinations") {
+        const result = await schoolRecordsApi.examinationOptions();
+        setExamYears(result.academicYears);
+        setReferences({ ...result.options, academicYear: result.academicYears.map((y) => y.name) });
+        const year = result.academicYears.find((y) => y.isActive);
+        if (year) setDraft((old) => ({ ...old, academicYear: old.academicYear || year.name, period: old.period || year.periods.find((p) => p.isCurrent)?.name || "" }));
+        return;
+      }
       const refs = {};
       const [students, classes, subjects, teachers, exams] = await Promise.all([
         ["School Fees", "Attendance", "Results"].includes(selectedModule) ? schoolRecordsApi.list("students") : Promise.resolve([]),
@@ -3967,7 +5366,7 @@ function SchoolResourcePage({
     }
   };
   reactExports.useEffect(() => {
-    void load();
+    if (module !== "Attendance") void load();
   }, [module, selectedModule, visibleResources.join("|")]);
   const reset = () => {
     setDraft({});
@@ -3984,6 +5383,11 @@ function SchoolResourcePage({
     setError("");
     try {
       const data = { ...draft };
+      if (selectedModule === "Examinations") {
+        const year = examYears.find((y) => y.name === draft.academicYear);
+        if (!year || !year.periods.some((p) => p.name === draft.period) || !draft.date || !["title", "className", "subject"].every((k) => references[k]?.includes(draft[k]))) throw new Error("Select valid examination, class, subject, academic year, term and date.");
+        data.examType = draft.title;
+      }
       if (isStaffResource && !editing) delete data.staffNumber;
       const payload = isStaffResource ? { data, ...editing ? { recordKey: editing.recordKey } : {} } : { data, recordKey: recordKey(config.resource, draft) };
       const result = editing ? await schoolRecordsApi.update(config.resource, editing.id, payload) : await schoolRecordsApi.create(config.resource, payload);
@@ -4018,6 +5422,7 @@ function SchoolResourcePage({
       setError(e instanceof Error ? e.message : "Unable to deactivate record.");
     }
   };
+  if (module === "Attendance") return /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolAttendanceRegister, { canCreate, canEdit });
   if (module === "Dashboard")
     return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-module-page", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
@@ -4098,7 +5503,7 @@ function SchoolResourcePage({
     (canCreate || editing && canEdit) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-module-panel", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: editing ? `Edit ${title} record` : `Add ${title} record` }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-resource-form", children: config.fields.map((field) => {
-        const options2 = field.options ?? references[field.key];
+        const options2 = selectedModule === "Examinations" && field.key !== "date" ? field.key === "period" ? examYears.find((y) => y.name === draft.academicYear)?.periods.map((p) => p.name) ?? [] : references[field.key] ?? [] : field.options ?? references[field.key];
         const isStaffIdField = isStaffResource && field.key === "staffNumber";
         return /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "school-config-field", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: field.label }),
@@ -4106,7 +5511,7 @@ function SchoolResourcePage({
             "select",
             {
               value: draft[field.key] ?? "",
-              onChange: (e) => setDraft((v) => ({ ...v, [field.key]: e.target.value })),
+              onChange: (e) => setDraft((v) => ({ ...v, [field.key]: e.target.value, ...selectedModule === "Examinations" && field.key === "academicYear" ? { period: "" } : {} })),
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select…" }),
                 options2.map((option) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { children: option }, option))
@@ -4237,6 +5642,7 @@ function human(value) {
   return value.replaceAll("-", " ").replaceAll("_", " ").replace(/\b\w/g, (v) => v.toUpperCase());
 }
 function recordKey(resource, draft) {
+  if (resource === "examinations") return JSON.stringify([draft.title, draft.className, draft.subject, draft.academicYear, draft.period, draft.date]);
   if (resource === "attendance") return `${draft.date}:${draft.studentNumber}`;
   if (resource === "exam-results")
     return `${draft.examName}:${draft.subject}:${draft.studentNumber}`;
@@ -4274,6 +5680,7 @@ function studentFromPayment(payment) {
     studentNumber: payment.studentNumber,
     fullName: payment.studentName,
     className: payment.snapshot.className,
+    stream: payment.snapshot.stream,
     status: "ACTIVE",
     photoRef: payment.snapshot.schoolLogoRef,
     photoDataUrl: ""
@@ -4310,6 +5717,10 @@ function SchoolFeesPage() {
   const [termId, setTermId] = reactExports.useState("");
   const [selectedStudent, setSelectedStudent] = reactExports.useState(null);
   const [studentQuery, setStudentQuery] = reactExports.useState("");
+  const [studentClass, setStudentClass] = reactExports.useState("");
+  const [studentClasses, setStudentClasses] = reactExports.useState([]);
+  const [classError, setClassError] = reactExports.useState("");
+  const [loadingClasses, setLoadingClasses] = reactExports.useState(true);
   const [studentMatches, setStudentMatches] = reactExports.useState([]);
   const [statement, setStatement] = reactExports.useState(null);
   const [selectedFees, setSelectedFees] = reactExports.useState([]);
@@ -4385,6 +5796,9 @@ function SchoolFeesPage() {
   const term = academicYear?.periods.find((period) => period.id === termId);
   const fees = statement?.fees ?? [];
   const selectedFeeItems = fees.filter((fee) => selectedFees.includes(fee.id));
+  const paymentTypes2 = Array.from(new Set(fees.filter((fee) => fee.balancePesewas > 0).map((fee) => fee.description))).sort();
+  const selectedDescriptions = Array.from(new Set(selectedFeeItems.map((fee) => fee.description)));
+  const selectedPaymentType = selectedDescriptions.length === 1 ? selectedDescriptions[0] : selectedDescriptions.length > 1 ? "__multiple__" : "";
   const selectedTotal = selectedFeeItems.reduce(
     (sum, fee) => sum + fee.balancePesewas,
     0
@@ -4451,7 +5865,7 @@ function SchoolFeesPage() {
       setTermId(
         result.activeTermId || periodsForYear.find((entry) => entry.isCurrent)?.id || periodsForYear.find((entry) => entry.active)?.id || periodsForYear[0]?.id || ""
       );
-      setPageError("");
+      setPageError(!year ? "No academic years configured. Ask the school administrator to configure an academic year and term." : !periodsForYear.length ? "No terms configured for this academic year." : "");
     }).catch((reason) => {
       if (active)
         setPageError(
@@ -4465,15 +5879,34 @@ function SchoolFeesPage() {
     };
   }, [session]);
   reactExports.useEffect(() => {
+    let active = true;
+    setLoadingClasses(true);
+    schoolFeesApi.studentClasses(session).then((result) => {
+      if (active) {
+        setStudentClasses(result.classes);
+        setClassError("");
+      }
+    }).catch((reason) => {
+      if (active) setClassError(reason instanceof Error ? reason.message : "Unable to load classes");
+    }).finally(() => {
+      if (active) setLoadingClasses(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [session]);
+  reactExports.useEffect(() => {
     const query = studentQuery.trim();
-    if (!query) {
+    if (!query && !studentClass) {
+      setLoadingStudents(false);
       setStudentMatches([]);
       return void 0;
     }
     let active = true;
+    setStudentMatches([]);
+    setLoadingStudents(true);
     const timer = window.setTimeout(() => {
-      setLoadingStudents(true);
-      schoolFeesApi.students(query, session).then((result) => {
+      schoolFeesApi.students(query, session, studentClass).then((result) => {
         if (active) setStudentMatches(result.students);
       }).catch((reason) => {
         if (active)
@@ -4488,14 +5921,16 @@ function SchoolFeesPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [session, studentQuery]);
+  }, [session, studentQuery, studentClass]);
   reactExports.useEffect(() => {
     if (!selectedStudent || !academicYearId || !termId) {
       setStatement(null);
+      setLoadingStatement(false);
       return void 0;
     }
     let active = true;
     setLoadingStatement(true);
+    setPageError("");
     schoolFeesApi.statement(selectedStudent.id, academicYearId, termId, session).then((result) => {
       if (active) {
         setStatement(result);
@@ -4593,6 +6028,7 @@ function SchoolFeesPage() {
   }
   function selectStudent(student) {
     setSelectedStudent(student);
+    setStudentClass("");
     setStudentQuery("");
     setStudentMatches([]);
     setSelectedFees([]);
@@ -4604,12 +6040,14 @@ function SchoolFeesPage() {
     setPaymentResult(null);
   }
   function toggleFee(id) {
+    if (submitting || pendingPaymentRef.current) return;
     setSelectedFees(
       (current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]
     );
     setPaymentError("");
   }
   function toggleSelectAll() {
+    if (submitting || pendingPaymentRef.current) return;
     const outstandingIds = fees.filter((fee) => fee.balancePesewas > 0).map((fee) => fee.id);
     setSelectedFees(
       (current) => current.length === outstandingIds.length ? [] : outstandingIds
@@ -4652,7 +6090,7 @@ function SchoolFeesPage() {
     }
   }
   async function recordPayment() {
-    if (submissionLock.current || !canCreatePayment) return;
+    if (submissionLock.current || loadingStatement || !canCreatePayment) return;
     const parsedAmount = parsePesewas(amount);
     if (!selectedStudent || !academicYearId || !termId || !selectedFees.length || parsedAmount === null || parsedAmount <= 0 || parsedAmount > selectedTotal) {
       setPaymentError("Select outstanding fees and enter a valid payment amount.");
@@ -4927,7 +6365,7 @@ function SchoolFeesPage() {
           "select",
           {
             value: academicYearId,
-            disabled: loadingPeriods,
+            disabled: loadingPeriods || submitting || Boolean(pendingPayment),
             onChange: (event) => setAcademicYear(event.target.value),
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select academic year" }),
@@ -4945,7 +6383,7 @@ function SchoolFeesPage() {
           "select",
           {
             value: termId,
-            disabled: !academicYear || loadingPeriods,
+            disabled: !academicYear || loadingPeriods || submitting || Boolean(pendingPayment),
             onChange: (event) => {
               setTermId(event.target.value);
               setSelectedFees([]);
@@ -4966,28 +6404,43 @@ function SchoolFeesPage() {
     tab === "collect" && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "sc-card", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Find Student" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-search", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 20 }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "input",
-            {
-              value: studentQuery,
-              onChange: (event) => setStudentQuery(event.target.value),
-              placeholder: "Search by student ID, first name or last name",
-              "aria-label": "Search students by name or student ID"
-            }
-          )
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-student-filters", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { children: [
+            "Class",
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { value: studentClass, disabled: loadingClasses || submitting || Boolean(pendingPayment), onChange: (event) => setStudentClass(event.target.value), children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: loadingClasses ? "Loading classes…" : "All classes" }),
+              studentClasses.map((name2) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: name2, children: name2 }, name2))
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-search", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Search, { size: 20 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                value: studentQuery,
+                onChange: (event) => setStudentQuery(event.target.value),
+                placeholder: "Search by student ID, first name or last name",
+                "aria-label": "Search students by name or student ID"
+              }
+            )
+          ] })
         ] }),
-        studentQuery && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-search-results", role: "listbox", children: [
+        classError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { role: "alert", children: classError }),
+        (studentQuery || studentClass) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-search-results", role: "listbox", children: [
           studentMatches.map((student) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
             "button",
             {
               type: "button",
               role: "option",
+              disabled: loadingStatement || submitting || Boolean(pendingPayment),
               onClick: () => selectStudent(student),
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: displayName(student) }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: student.studentNumber })
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+                  student.studentNumber,
+                  " · ",
+                  student.className || "Unassigned"
+                ] })
               ]
             },
             student.id
@@ -5009,23 +6462,27 @@ function SchoolFeesPage() {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Class" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: selectedStudent.className || "Not assigned" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: [selectedStudent.className, selectedStudent.stream].filter(Boolean).join(" / ") || "Not assigned" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Academic Year" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: academicYear?.name || "Not selected" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Current Term" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Selected Term" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: term?.name || "Not selected" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Status" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { className: "sc-active", children: selectedStudent.status })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { className: "sc-active", children: loadingStatement ? "Loading fees" : !statement ? "Statement unavailable" : !statement.fees.length ? "No fees assigned" : !statement.outstandingPesewas ? "Fully paid" : statement.totalPaidPesewas ? "Partially paid" : "Unpaid" })
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-summary", children: [
+      loadingStatement && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { role: "status", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("progress", { "aria-hidden": "true" }),
+        " Loading student fees and previous term balances…"
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-summary", "aria-busy": loadingStatement, children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-card", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Total Billed" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: money$2(statement?.totalBilledPesewas ?? 0) })
@@ -5038,6 +6495,33 @@ function SchoolFeesPage() {
           /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Outstanding Balance" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "sc-outstanding", children: money$2(statement?.outstandingPesewas ?? 0) })
         ] })
+      ] }),
+      !!statement?.arrears?.length && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "sc-card", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Previous Term Arrears" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: statement.arrears.map((period) => /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
+          period.academicYear,
+          " · ",
+          period.term,
+          " · ",
+          money$2(period.outstandingPesewas),
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
+            {
+              type: "button",
+              className: "sc-clear",
+              disabled: loadingStatement || submitting || Boolean(pendingPayment),
+              onClick: () => {
+                setAcademicYear(period.academicYearId);
+                setTermId(period.termId);
+                setAmount("");
+                setReference("");
+                setNotes("");
+              },
+              children: "Open term"
+            }
+          )
+        ] }, period.termId)) })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-payment-grid", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "sc-card", children: [
@@ -5074,7 +6558,7 @@ function SchoolFeesPage() {
                   {
                     type: "checkbox",
                     checked: selectedFees.includes(fee.id),
-                    disabled: fee.balancePesewas === 0 || !canCreatePayment,
+                    disabled: fee.balancePesewas === 0 || !canCreatePayment || submitting || Boolean(pendingPayment),
                     onChange: () => toggleFee(fee.id),
                     "aria-label": `Select ${fee.description}`
                   }
@@ -5114,6 +6598,27 @@ function SchoolFeesPage() {
                 children: resolvingPending ? "Checking…" : "Check Previous Payment"
               }
             )
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-field", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: "sc-payment-type", children: "Payment Type" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("select", { id: "sc-payment-type", value: selectedPaymentType, disabled: !canCreatePayment || !selectedStudent || loadingStatement || submitting || Boolean(pendingPayment), onChange: (event) => {
+              const type = event.target.value;
+              setSelectedFees(fees.filter((fee) => fee.description === type && fee.balancePesewas > 0).map((fee) => fee.id));
+              setAmount("");
+              setPaymentError("");
+            }, children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "Select outstanding payment type" }),
+              selectedPaymentType === "__multiple__" && /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "__multiple__", disabled: true, children: "Multiple fee items selected" }),
+              paymentTypes2.map((type) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: type, children: [
+                type,
+                " — ",
+                money$2(fees.filter((fee) => fee.description === type).reduce((total, fee) => total + fee.balancePesewas, 0))
+              ] }, type))
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("small", { children: [
+              "Selected fee balance: ",
+              money$2(selectedTotal)
+            ] })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-field", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("label", { children: "Payment Method" }),
@@ -5190,7 +6695,7 @@ function SchoolFeesPage() {
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Estimated Remaining Balance" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: money$2(estimatedRemaining) })
           ] }),
-          allocationPreview.length > 1 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-allocation-preview", children: [
+          allocationPreview.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-allocation-preview", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Allocation preview" }),
             allocationPreview.map(({ fee, amount: allocation }) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: fee.description }),
@@ -5219,7 +6724,7 @@ function SchoolFeesPage() {
               {
                 type: "button",
                 className: "sc-submit",
-                disabled: submitting || !canCreatePayment || !selectedStudent || !selectedFees.length || !validAmount || paymentMethod !== "cash" && !reference.trim() || Boolean(pendingPayment && !pendingMatchesCurrent),
+                disabled: submitting || loadingStatement || !canCreatePayment || !selectedStudent || !selectedFees.length || !validAmount || paymentMethod !== "cash" && !reference.trim() || Boolean(pendingPayment && !pendingMatchesCurrent),
                 onClick: () => void recordPayment(),
                 children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Printer, { size: 18 }),
@@ -5286,7 +6791,7 @@ function SchoolFeesPage() {
         ] }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("tbody", { children: [
           history2.map((payment) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: payment.receiptNumber }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("td", { title: payment.receiptNumber, children: payment.receiptReference || payment.receiptNumber }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: payment.studentNumber }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: payment.studentName }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$2(payment.amountPesewas) }),
@@ -5545,112 +7050,7 @@ function SchoolFeesPage() {
             ] })
           ] }),
           !canPrintReceipts && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "sc-warning", children: "Receipt printing is not enabled for this account." }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            "article",
-            {
-              className: "sc-receipt-print",
-              style: { borderTop: `6px solid ${receiptTemplate.accentColor}` },
-              children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { className: "sc-receipt-school", children: [
-                  receiptTemplate.showSchoolLogo && paymentResult.payment.snapshot.schoolLogoRef && /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "img",
-                    {
-                      src: paymentResult.payment.snapshot.schoolLogoRef,
-                      alt: ""
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: paymentResult.payment.snapshot.schoolName || "School" }),
-                    receiptTemplate.showSchoolContact && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: paymentResult.payment.snapshot.schoolAddress }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-                        paymentResult.payment.snapshot.schoolTelephone,
-                        paymentResult.payment.snapshot.schoolEmail && ` · ${paymentResult.payment.snapshot.schoolEmail}`
-                      ] })
-                    ] })
-                  ] })
-                ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                  "div",
-                  {
-                    className: "sc-receipt-title",
-                    style: { borderColor: receiptTemplate.accentColor },
-                    children: [
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "OFFICIAL PAYMENT RECEIPT" }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: paymentResult.payment.receiptNumber })
-                    ]
-                  }
-                ),
-                paymentResult.payment.status === "reversed" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "sc-receipt-reversed", children: "REVERSED" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-receipt-student", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Student" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: paymentResult.payment.snapshot.studentName })
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Student ID" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: paymentResult.payment.snapshot.studentNumber })
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Class" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: paymentResult.payment.snapshot.className || "—" })
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "Academic Period" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsxs("strong", { children: [
-                      paymentResult.payment.snapshot.academicYear,
-                      " ·",
-                      " ",
-                      paymentResult.payment.snapshot.term
-                    ] })
-                  ] })
-                ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Fee Description" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Amount Allocated" }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Remaining" })
-                  ] }) }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: paymentResult.payment.snapshot.fees.map((fee) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: fee.description }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$2(fee.allocatedPesewas) }),
-                    /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: money$2(fee.remainingPesewas) })
-                  ] }, fee.id)) })
-                ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-receipt-total", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Amount Received" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { style: { color: receiptTemplate.accentColor }, children: money$2(paymentResult.payment.amountPesewas) })
-                ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "sc-receipt-meta", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                    "Method: ",
-                    paymentResult.payment.method.replaceAll("_", " ")
-                  ] }),
-                  paymentResult.payment.transactionReference && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                    "Reference: ",
-                    paymentResult.payment.transactionReference
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                    "Cashier: ",
-                    paymentResult.payment.cashierName
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                    "Date: ",
-                    receiptDate(paymentResult.payment.createdAt)
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                    "Remaining term balance:",
-                    " ",
-                    money$2(
-                      paymentResult.payment.snapshot.remainingBalancePesewas
-                    )
-                  ] })
-                ] }),
-                receiptTemplate.showSignatureLine && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "sc-receipt-signature", children: "Cashier signature" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "sc-receipt-thanks", children: receiptTemplate.footerMessage || " " })
-              ]
-            }
-          )
+          /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolPaymentReceipt, { payment: paymentResult.payment, template: receiptTemplate })
         ]
       }
     ) }),
@@ -5665,7 +7065,7 @@ function SchoolFeesPage() {
           /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { id: "sc-reversal-title", children: "Reverse Payment" }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
             "Reversing ",
-            reverseTarget.receiptNumber,
+            reverseTarget.receiptReference || reverseTarget.receiptNumber,
             " records an accounting correction and does not issue a cash or Mobile Money refund."
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "sc-field", children: [
@@ -6024,7 +7424,7 @@ function DonutChart({
   valuesArePesewas = false
 }) {
   const circumference = 2 * Math.PI * 47;
-  const colors = ["#7146d9", "#a990f2", "#d2c4fa", "#f1b6e4", "#91a5f8"];
+  const colors = valuesArePesewas ? ["var(--workspace-card5, #7146d9)", "#d79542"] : ["var(--workspace-card1, #7146d9)", "var(--workspace-card2, #a990f2)", "var(--workspace-card3, #d2c4fa)", "var(--workspace-card4, #f1b6e4)", "var(--workspace-card5, #91a5f8)"];
   let offset = 0;
   const segments = data.map((item, index) => {
     const ratio = total ? Math.max(0, item.count) / total : 0;
@@ -6044,7 +7444,7 @@ function DonutChart({
             cy: "60",
             r: "47",
             fill: "none",
-            stroke: segment.color,
+            style: { stroke: segment.color },
             strokeWidth: "15",
             strokeDasharray: `${segment.length} ${circumference}`,
             strokeDashoffset: -segment.offset,
@@ -6071,7 +7471,7 @@ function AttendanceChart({ days }) {
     ...days.map((day) => day.hasRecords ? day.recorded + day.unrecorded : 0)
   );
   const series = [
-    { key: "present", label: "Present", color: "#7146d9" },
+    { key: "present", label: "Present", color: "var(--workspace-card4, #7146d9)" },
     { key: "late", label: "Late", color: "#b18af1" },
     { key: "absent", label: "Absent", color: "#ee8d9d" },
     { key: "excused", label: "Excused", color: "#f0be62" },
@@ -8555,30 +9955,33 @@ function msg(e) {
   return e instanceof Error ? e.message : "Student operation failed.";
 }
 function SchoolSyncPage({ online, onStatus }) {
-  const [status, setStatus] = reactExports.useState(null), [busy, setBusy] = reactExports.useState(false), [message, setMessage] = reactExports.useState("");
+  const [status, setStatus] = reactExports.useState(null);
+  const [busy, setBusy] = reactExports.useState(false);
+  const [message, setMessage] = reactExports.useState("");
   async function refresh() {
     try {
       const value = await schoolSyncApi.status();
       setStatus(value);
       onStatus(value);
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Unable to read synchronization status.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Unable to read synchronization status.");
     }
   }
   async function sync() {
     if (!online) {
-      setMessage("You are offline. Changes remain safely queued on this device.");
+      setMessage("You are offline. Changes remain queued on this device.");
       return;
     }
     setBusy(true);
     setMessage("");
     try {
       const value = await schoolSyncApi.run();
-      setStatus(value);
-      onStatus(value);
+      const current = await schoolSyncApi.status();
+      setStatus({ ...current, failureReason: value.failureReason });
+      onStatus(current);
       setMessage(value.message || value.syncState);
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Synchronization failed. Local changes remain queued.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Synchronization failed. Local changes remain queued.");
     } finally {
       setBusy(false);
     }
@@ -8586,7 +9989,10 @@ function SchoolSyncPage({ online, onStatus }) {
   reactExports.useEffect(() => {
     void refresh();
   }, []);
-  const configured = Boolean(status?.cloudConfigured), pending = status?.pendingCount ?? 0, conflicts = status?.conflictCount ?? 0;
+  const configured = Boolean(status?.cloudConfigured);
+  const pending = status?.pendingCount ?? 0;
+  const conflicts = status?.conflictCount ?? 0;
+  const entries = status?.pendingRecords ?? [];
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-module-page school-sync-page", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Cloud Synchronization" }),
@@ -8626,12 +10032,41 @@ function SchoolSyncPage({ online, onStatus }) {
           /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { className: busy ? "school-sync-spin" : "" }),
           busy ? "Synchronizing…" : "Sync Now"
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "school-outline-button", onClick: () => void refresh(), children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "school-outline-button", disabled: busy, onClick: () => void refresh(), children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(Database, {}),
           "Refresh Status"
         ] })
       ] }),
-      message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-config-success", role: "status", children: message })
+      message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-config-success", role: "status", children: message }),
+      status?.failureReason && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { role: "alert", children: [
+        "Failure type: ",
+        status.failureReason,
+        ". The local queue is retained for a safe retry."
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-module-panel", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Pending records and conflicts" }),
+      !entries.length && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No queued school records or conflicts." }),
+      !!entries.length && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "school-sync-table-wrap", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("table", { className: "school-sync-table", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("thead", { children: /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Record type" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Record" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Operation" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Status" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("th", { children: "Reason and recovery" })
+        ] }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("tbody", { children: entries.map((entry) => /* @__PURE__ */ jsxRuntimeExports.jsxs("tr", { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: entry.entityType.replace(/^school_/, "").replaceAll("_", " ") }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: entry.recordKey }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: entry.operation }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("td", { children: entry.conflictStatus !== "NONE" ? "Conflict" : entry.status }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("td", { children: [
+            entry.reason || "Awaiting upload",
+            entry.conflictStatus === "REMOTE_NEWER" && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Review the local record in School Settings and the corresponding cloud record. Resolve the differing edit before retrying. This page will not discard either version." })
+          ] })
+        ] }, entry.id)) })
+      ] }) }),
+      entries.length === 100 && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Showing the first 100 records. The totals above include all records." })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-module-panel", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Automatic synchronization" }),
@@ -10344,6 +11779,8 @@ function SchoolDeviceActivation({
   const [error, setError] = reactExports.useState("");
   const [message, setMessage] = reactExports.useState("");
   const [busy, setBusy] = reactExports.useState(false);
+  const [enrollmentToken, setEnrollmentToken] = reactExports.useState("");
+  const [showToken, setShowToken] = reactExports.useState(false);
   const sessionRef = reactExports.useRef(session);
   const onActivatedRef = reactExports.useRef(onActivated);
   const activationDeliveredRef = reactExports.useRef(false);
@@ -10353,6 +11790,10 @@ function SchoolDeviceActivation({
     let cancelled = false;
     activationDeliveredRef.current = false;
     setError("");
+    setStatus(null);
+    setMessage("");
+    setEnrollmentToken("");
+    setShowToken(false);
     schoolAuthApi.activationStatus(sessionRef.current).then((value) => {
       if (cancelled) return;
       setStatus(value);
@@ -10370,12 +11811,18 @@ function SchoolDeviceActivation({
     };
   }, [session.companyId, session.token]);
   const activate = async () => {
+    if (busy || !status || status.revoked) return;
+    const activatingSession = sessionRef.current;
     setBusy(true);
     setError("");
     try {
-      const result = await schoolAuthApi.activate(sessionRef.current);
+      const result = await schoolAuthApi.activate(activatingSession, "School Workstation", status.registered ? "" : enrollmentToken.trim());
+      if (sessionRef.current.token !== activatingSession.token) return;
+      setEnrollmentToken("");
+      setShowToken(false);
       setMessage(result.message);
-      const refreshed = await schoolAuthApi.activationStatus(sessionRef.current);
+      const refreshed = await schoolAuthApi.activationStatus(activatingSession);
+      if (sessionRef.current.token !== activatingSession.token) return;
       setStatus(refreshed);
       if (result.dashboardAllowed && refreshed.dashboardAllowed && !activationDeliveredRef.current) {
         activationDeliveredRef.current = true;
@@ -10388,6 +11835,7 @@ function SchoolDeviceActivation({
     }
   };
   const info = status?.deviceInformation;
+  const accountOnly = Boolean(status?.registered && !status.revoked && !status.dashboardAllowed);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-device-activation", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("header", { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(ProductLogo, { className: "school-device-product-logo" }),
@@ -10400,12 +11848,23 @@ function SchoolDeviceActivation({
         " First Time Login – Device Activation"
       ] })
     ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("style", { children: `
+        .school-device-activation .yk-enrollment-panel { margin: 20px 0; padding: 20px; border: 1px solid #94a3b8; border-radius: 12px; }
+        .school-device-activation .yk-enrollment-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+        .school-device-activation .yk-enrollment-heading h3 { margin: 0 0 4px; font-size: 17px; }
+        .school-device-activation .yk-enrollment-panel p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }
+        .school-device-activation .yk-enrollment-panel label { display: block; font-weight: 600; margin-bottom: 8px; }
+        .school-device-activation .yk-token-row { display: flex; align-items: stretch; gap: 8px; }
+        .school-device-activation .yk-token-row input { flex: 1; min-width: 0; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #94a3b8; border-radius: 8px; font-size: 15px; color: inherit; background: transparent; }
+        .school-device-activation .yk-token-row input:focus { outline: 2px solid #0d9488; outline-offset: 2px; }
+        .school-device-activation .school-device-card dd { overflow-wrap: anywhere; }
+      ` }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-device-hero", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(Laptop, { size: 64 }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, {}),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: "Activate This Device" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "Register and activate this installation for secure school access and Developer Console support." })
+        status?.registered && /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, {}),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("h1", { children: accountOnly ? "Activate Your Account on This Device" : "Activate This Device" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: accountOnly ? "This computer is already registered. Confirm activation for your school account to continue." : "Register and activate this installation for secure school access and Developer Console support." })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "school-device-card", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { children: [
@@ -10423,7 +11882,7 @@ function SchoolDeviceActivation({
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("dt", { children: "Operating System" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("dd", { children: info ? `${info.operating_system} ${info.operating_system_version}` : "Detecting…" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("dd", { children: info ? info.operating_system.toLowerCase() === "darwin" ? "macOS" : `${info.operating_system} ${info.operating_system_version}` : "Detecting…" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("dt", { children: "Architecture" }),
@@ -10460,8 +11919,24 @@ function SchoolDeviceActivation({
             /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: status?.device?.registrationStatus || "NOT REGISTERED" })
           ] })
         ] }),
-        error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "login-error", children: error }),
-        message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-support-notice", children: message }),
+        !accountOnly && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "yk-enrollment-panel", "aria-labelledby": "yk-enrollment-heading", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "yk-enrollment-heading", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(KeyRound, { size: 22 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { id: "yk-enrollment-heading", children: "Enrollment authorization" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "For Yenkasa installation team members" })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("label", { htmlFor: "yk-enrollment-token", children: "Enrollment token" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "yk-token-row", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("input", { id: "yk-enrollment-token", type: showToken ? "text" : "password", autoComplete: "off", spellCheck: false, autoCapitalize: "none", value: enrollmentToken, disabled: busy, onChange: (event) => setEnrollmentToken(event.target.value), placeholder: "Paste enrollment token here", "aria-describedby": "yk-token-help" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "button secondary", disabled: busy, "aria-label": showToken ? "Hide enrollment token" : "Show enrollment token", onClick: () => setShowToken((value) => !value), children: showToken ? /* @__PURE__ */ jsxRuntimeExports.jsx(EyeOff, { size: 18 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Eye, { size: 18 }) })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { id: "yk-token-help", children: "New installations require a valid token issued by Yenkasa. If this device already has installation credentials, you may retry with the field empty." })
+        ] }),
+        accountOnly && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { children: "No new enrollment token is required. Your account will use the existing installation." }),
+        error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "login-error", role: "alert", children: error }),
+        message && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "school-support-notice", role: "status", children: message }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("footer", { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "button secondary", onClick: onLogout, children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(LogOut, { size: 17 }),
@@ -10469,7 +11944,7 @@ function SchoolDeviceActivation({
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { className: "primary-button", disabled: busy || !status || status.revoked, onClick: () => void activate(), children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 18 }),
-            busy ? "Registering…" : "Save & Activate Device"
+            busy ? "Activating…" : accountOnly ? "Activate My Account" : "Save & Activate Device"
           ] })
         ] })
       ] })
@@ -10524,6 +11999,9 @@ function SchoolManagementShell() {
   const [syncBusy, setSyncBusy] = reactExports.useState(false);
   const [syncMessage, setSyncMessage] = reactExports.useState("");
   const [setupComplete, setSetupComplete] = reactExports.useState(false);
+  const [activationVerifiedToken, setActivationVerifiedToken] = reactExports.useState("");
+  const activationSession = staff || owner;
+  const activationPending = Boolean(setupComplete && activationSession && activationVerifiedToken !== activationSession.token);
   const [initialized, setInitialized] = reactExports.useState(false);
   const [initializationError, setInitializationError] = reactExports.useState("");
   const [initializationAttempt, setInitializationAttempt] = reactExports.useState(0);
@@ -10531,6 +12009,10 @@ function SchoolManagementShell() {
   const [deniedMessage, setDeniedMessage] = reactExports.useState("");
   const [appearanceError, setAppearanceError] = reactExports.useState("");
   const [sidebarOpen, setSidebarOpen] = reactExports.useState(false);
+  const [theme, setTheme] = reactExports.useState(readPersonalTheme);
+  reactExports.useEffect(() => {
+    setPersonalTheme(theme);
+  }, [theme]);
   reactExports.useEffect(() => {
     const update = () => setNetworkOnline(navigator.onLine);
     window.addEventListener("online", update);
@@ -10583,6 +12065,8 @@ function SchoolManagementShell() {
   }, [initializationAttempt]);
   reactExports.useEffect(() => {
     if (!initialized || restoring) return;
+    setDeniedMessage("");
+    setSetupNotice("");
     if (!setupComplete) {
       setActive(ownerRequired && !identity ? "School Login" : "School Setup");
       return;
@@ -10591,10 +12075,8 @@ function SchoolManagementShell() {
       setActive("School Login");
       return;
     }
-    setActive(
-      identity.kind === "staff" && identity.session.deviceActivationRequired ? "Device Activation" : "Dashboard"
-    );
-  }, [identity, initialized, ownerRequired, restoring, setupComplete]);
+    setActive(activationPending ? "Device Activation" : "Dashboard");
+  }, [identity, initialized, ownerRequired, restoring, setupComplete, activationPending]);
   reactExports.useEffect(() => {
     if (!identity) {
       setSyncStatus(null);
@@ -10615,9 +12097,12 @@ function SchoolManagementShell() {
     };
   }, [identity]);
   reactExports.useEffect(() => {
-    if (!identity || !networkOnline) return void 0;
+    if (!identity || !networkOnline || activationPending || !setupComplete) return void 0;
     let cancelled = false;
+    let inFlight = false;
     const synchronize = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const result = await schoolSyncApi.run();
         if (!cancelled) {
@@ -10630,6 +12115,8 @@ function SchoolManagementShell() {
           setSyncMessage(
             reason instanceof Error ? reason.message : "Automatic sync could not run."
           );
+      } finally {
+        inFlight = false;
       }
     };
     void synchronize();
@@ -10638,7 +12125,7 @@ function SchoolManagementShell() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [identity, networkOnline]);
+  }, [identity, networkOnline, activationPending, setupComplete]);
   reactExports.useEffect(() => {
     if (!identity || !hasSchoolPermission(
       identity,
@@ -10716,13 +12203,14 @@ function SchoolManagementShell() {
       setSidebarOpen(false);
       return;
     }
-    if (setupComplete && identity?.kind === "staff" && identity.session.deviceActivationRequired && label2 !== "Device Activation") {
+    if (activationPending && label2 !== "Device Activation") {
       setActive("Device Activation");
       setSidebarOpen(false);
       return;
     }
     if (ownerRequired && !identity) {
       setSetupNotice("Sign in to continue.");
+      setDeniedMessage("");
       setActive("School Login");
       setSidebarOpen(false);
       return;
@@ -10759,6 +12247,8 @@ function SchoolManagementShell() {
       return;
     }
     if (!identity && label2 !== "School Setup") {
+      setDeniedMessage("");
+      setSetupNotice("Sign in to continue.");
       setActive("School Login");
       setSidebarOpen(false);
       return;
@@ -10869,10 +12359,15 @@ function SchoolManagementShell() {
           /* @__PURE__ */ jsxRuntimeExports.jsx("small", { children: "YenkasaBusinessSuite - School workspace" })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "school-app-top-actions", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("button", { type: "button", className: "school-theme-toggle", "aria-label": theme === "dark" ? "Switch to light theme" : "Switch to dark theme", "aria-pressed": theme === "dark", onClick: () => setTheme((value) => value === "dark" ? "light" : "dark"), children: [
+            theme === "dark" ? /* @__PURE__ */ jsxRuntimeExports.jsx(Sun, { size: 17 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Moon, { size: 17 }),
+            theme === "dark" ? "Light mode" : "Dark mode"
+          ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
             networkOnline ? /* @__PURE__ */ jsxRuntimeExports.jsx(Wifi, { size: 16 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(WifiOff, { size: 16 }),
             networkOnline ? "Online" : "Offline"
           ] }),
+          !identity && initialized && !restoring && /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", onClick: () => navigate("School Login"), children: "Sign in" }),
           identity && /* @__PURE__ */ jsxRuntimeExports.jsxs(
             "span",
             {
@@ -10938,13 +12433,14 @@ function SchoolManagementShell() {
             children: "Retry initialization"
           }
         )
-      ] }) : !initialized || restoring ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "um-empty", role: "status", children: restoring ? "Validating saved school session..." : "Initializing School Management..." }) : deniedMessage ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolAccessDenied, { message: deniedMessage }) : setupNotice && active !== "School Setup" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolAccessDenied, { message: setupNotice }) : active === "Device Activation" && staff ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+      ] }) : !initialized || restoring ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "um-empty", role: "status", children: restoring ? "Validating saved school session..." : "Initializing School Management..." }) : deniedMessage && identity ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolAccessDenied, { message: deniedMessage }) : setupNotice && identity && active !== "School Setup" && active !== "School Login" ? /* @__PURE__ */ jsxRuntimeExports.jsx(SchoolAccessDenied, { message: setupNotice }) : (active === "Device Activation" || activationPending) && activationSession ? /* @__PURE__ */ jsxRuntimeExports.jsx(
         SchoolDeviceActivation,
         {
-          session: staff,
+          session: activationSession,
           onActivated: () => {
-            const updated = { ...staff, deviceActivationRequired: false };
-            updateStaffSession(updated);
+            setActivationVerifiedToken(activationSession.token);
+            if (staff) updateStaffSession({ ...staff, deviceActivationRequired: false });
+            setActive("Dashboard");
           },
           onLogout: () => void signOutAndReturnToLogin()
         }
@@ -10962,7 +12458,8 @@ function SchoolManagementShell() {
             onComplete: () => {
               setSetupComplete(true);
               setSetupNotice("");
-              navigate("Dashboard", true);
+              setActivationVerifiedToken("");
+              setActive("Device Activation");
             }
           }
         ) }) }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -10977,7 +12474,8 @@ function SchoolManagementShell() {
             onComplete: () => {
               setSetupComplete(true);
               setSetupNotice("");
-              navigate("Dashboard", true);
+              setActivationVerifiedToken("");
+              setActive("Device Activation");
             }
           }
         )
@@ -10987,9 +12485,13 @@ function SchoolManagementShell() {
           {
             message: authError || setupNotice,
             onOwnerAuthenticated: (session) => {
+              setDeniedMessage("");
+              setSetupNotice("");
               void authenticateOwner(session);
             },
             onStaffAuthenticated: async (session) => {
+              setDeniedMessage("");
+              setSetupNotice("");
               await authenticateStaff(session);
             }
           }

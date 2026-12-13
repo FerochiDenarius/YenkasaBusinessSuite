@@ -1,0 +1,47 @@
+.school-payment-receipt { box-sizing: border-box; width: min(100%, 210mm); margin: 0 auto; padding: var(--receipt-margin); color: #17243a; background: #fff; border-top: 4px solid var(--receipt-accent); font-size: var(--receipt-font); line-height: 1.35; overflow-wrap: anywhere; }
+.school-payment-receipt-A5 { width: min(100%, 148mm); }
+.school-payment-receipt-80mm { width: min(100%, 80mm); }
+.school-payment-receipt-58mm { width: min(100%, 58mm); }
+.school-payment-receipt-sample { margin: 0 0 var(--receipt-spacing); padding: 4px; background: #fff3d6; color: #694000; text-align: center; font-size: .75em; font-weight: 700; }
+.school-payment-receipt-school { display: flex; align-items: center; justify-content: var(--receipt-header-align); gap: var(--receipt-spacing); text-align: var(--receipt-header-align); }
+.school-payment-receipt-school img { width: var(--receipt-logo); height: var(--receipt-logo); flex: none; object-fit: contain; }
+.school-payment-receipt-school h3 { margin: 0; font-size: 1.35em; line-height: 1.1; }
+.school-payment-receipt-school p { margin: 2px 0 0; }
+.school-payment-receipt-heading { display: flex; justify-content: space-between; gap: 8px; margin: var(--receipt-spacing) 0; padding: var(--receipt-spacing) 0; border-block: 1px solid #cad4df; }
+.school-payment-receipt-heading strong { color: var(--receipt-accent); }
+.school-payment-receipt-heading span { text-align: right; font-size: .9em; }
+.school-payment-receipt-student { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: var(--receipt-spacing) 0; }
+.school-payment-receipt-student small, .school-payment-receipt-student strong { display: block; }
+.school-payment-receipt-student small, .school-payment-receipt-period span, .school-payment-receipt-meta span { color: #53657a; }
+.school-payment-receipt-period { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 4px 8px; margin: var(--receipt-spacing) 0; }
+.school-payment-receipt table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.school-payment-receipt th, .school-payment-receipt td { padding: 6px 4px; border-bottom: 1px solid #dce4ed; text-align: right; vertical-align: top; }
+.school-payment-receipt th:first-child, .school-payment-receipt td:first-child { text-align: left; }
+.school-payment-receipt th { color: #31445d; background: #f3f6fa; }
+.school-payment-receipt-totals { margin: var(--receipt-spacing) 0; border-top: 2px solid var(--receipt-accent); }
+.school-payment-receipt-totals div, .school-payment-receipt-meta div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.school-payment-receipt-totals strong { color: var(--receipt-accent); font-size: 1.12em; text-align: right; }
+.school-payment-receipt-meta strong { text-align: right; font-weight: 600; }
+.school-payment-receipt-signature { width: 55%; margin: 12mm 0 0 auto; padding-top: 3px; border-top: 1px solid #64748b; text-align: center; font-size: .85em; }
+.school-payment-receipt footer { margin-top: var(--receipt-spacing); padding-top: var(--receipt-spacing); border-top: 1px solid #cad4df; text-align: center; }
+.school-payment-receipt-reversed { margin: 5px 0; padding: 4px; border: 2px solid #b91c1c; color: #b91c1c; text-align: center; font-weight: 800; }
+.school-payment-receipt-80mm .school-payment-receipt-student, .school-payment-receipt-58mm .school-payment-receipt-student { grid-template-columns: 1fr 1fr; }
+.school-payment-receipt-80mm .school-payment-receipt-period, .school-payment-receipt-58mm .school-payment-receipt-period { grid-template-columns: auto 1fr; }
+.school-payment-receipt-80mm, .school-payment-receipt-58mm { font-size: min(var(--receipt-font), 11px); }
+.school-payment-receipt-58mm table { font-size: .72em; }
+.school-payment-receipt-cut { height: 8mm; }
+@page school-receipt-a4 { size: A4; margin: 0; }
+@page school-receipt-a5 { size: A5; margin: 0; }
+@page school-receipt-80 { size: 80mm 200mm; margin: 0; }
+@page school-receipt-58 { size: 58mm 200mm; margin: 0; }
+@media print {
+  body:has(.school-payment-receipt) * { visibility: hidden !important; }
+  body:has(.school-payment-receipt) .school-payment-receipt,
+  body:has(.school-payment-receipt) .school-payment-receipt * { visibility: visible !important; }
+  body:has(.school-payment-receipt) .school-payment-receipt { position: absolute; inset: 0 auto auto 0; max-width: 100%; margin: 0; border-top-color: var(--receipt-accent); print-color-adjust: exact; }
+  body:has(.school-payment-receipt) .school-payment-receipt tr { break-inside: avoid; }
+  .school-payment-receipt-A4 { page: school-receipt-a4; }
+  .school-payment-receipt-A5 { page: school-receipt-a5; }
+  .school-payment-receipt-80mm { page: school-receipt-80; }
+  .school-payment-receipt-58mm { page: school-receipt-58; }
+}

@@ -709,7 +709,7 @@
     margin: 12mm;
   }
 
-  body * {
+  body:has(.sc-receipt-modal) * {
     visibility: hidden !important;
   }
 

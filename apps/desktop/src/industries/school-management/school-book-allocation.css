@@ -1,0 +1,19 @@
+.school-book-settings { display: grid; gap: 16px; }
+.school-book-grid { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.school-book-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.school-book-fields label { display: grid; gap: 5px; }
+.school-book-fields input, .school-book-fields select { min-width: 0; width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: transparent; color: inherit; }
+.school-book-list { min-width: 0; }
+.school-book-list table { width: 100%; border-collapse: collapse; }
+.school-book-list th, .school-book-list td { padding: 8px 6px; border-bottom: 1px solid #dbe3ec; text-align: left; }
+.school-book-list th:nth-child(4), .school-book-list td:nth-child(4), .school-book-list th:nth-child(5), .school-book-list td:nth-child(5) { text-align: right; }
+.school-book-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.school-book-actions button, .school-book-list td button { cursor: pointer; }
+@media (max-width: 1050px) { .school-book-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .school-book-fields { grid-template-columns: 1fr; } .school-book-list { overflow-x: auto; } }
+@media print {
+  body:has(.school-book-print-target) * { visibility: hidden !important; }
+  body:has(.school-book-print-target) .school-book-print-target, body:has(.school-book-print-target) .school-book-print-target * { visibility: visible !important; }
+  body:has(.school-book-print-target) .school-book-print-target { position: absolute; inset: 0 auto auto 0; width: 100%; color: #17243a; background: #fff; }
+  body:has(.school-book-print-target) .school-book-screen-only { display: none !important; }
+}

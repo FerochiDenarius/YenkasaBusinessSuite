@@ -779,6 +779,19 @@ export type SchoolReportContext = {
 
 export const schoolReportApi = {
   context: () => request<SchoolReportContext>('/api/school/report-context', { headers: schoolSetupHeaders() }),
+  financial: (filters: Record<string, string>) => request<SchoolFinancialReport>(
+    `/api/school/fees/report?${new URLSearchParams(filters)}`,
+    { headers: schoolAccountHeaders() },
+  ),
+};
+
+export type SchoolFinancialReport = {
+  academicYear: string; term: string;
+  assignedPesewas: number; collectedPesewas: number; outstandingPesewas: number; previousArrearsPesewas: number;
+  students: Array<{ id: string; studentNumber: string; studentName: string; className: string; stream: string; assignedPesewas: number; collectedPesewas: number; outstandingPesewas: number; previousArrearsPesewas: number }>;
+  fees: Array<{ id: string; studentId: string; studentNumber: string; studentName: string; className: string; stream: string; description: string; billedPesewas: number; paidPesewas: number; balancePesewas: number }>;
+  payments: SchoolPayment[];
+  reversals: Array<{ paymentId: string; reason: string; reversedByName: string; createdAt: string }>;
 };
 
 export type SchoolRecord = {
@@ -795,14 +808,30 @@ export type SchoolReceiptTemplate = {
   footerMessage: string;
   showSchoolLogo: boolean;
   showSchoolContact: boolean;
+  showStudentInfo: boolean;
   showSignatureLine: boolean;
+  logoSize: number;
+  headerAlignment: 'left' | 'center';
+  title: string;
+  fontSize: number;
+  paperSize: 'A4' | 'A5' | '80 mm' | '58 mm';
+  marginMm: number;
+  spacingMm: number;
 };
 export const defaultSchoolReceiptTemplate: SchoolReceiptTemplate = {
   accentColor: '#7146d9',
   footerMessage: 'Thank you for your payment.',
   showSchoolLogo: true,
   showSchoolContact: true,
+  showStudentInfo: true,
   showSignatureLine: false,
+  logoSize: 64,
+  headerAlignment: 'center',
+  title: 'OFFICIAL PAYMENT RECEIPT',
+  fontSize: 12,
+  paperSize: 'A5',
+  marginMm: 8,
+  spacingMm: 3,
 };
 export type SchoolDashboardDay = {
   date: string;
@@ -960,6 +989,7 @@ export type SchoolPayment = {
     studentName: string;
     studentNumber: string;
     receiptNumber: string;
+    receiptReference?: string;
     amountPesewas: number;
     academicYearId: string;
     termId: string;
@@ -1160,6 +1190,15 @@ export const schoolFeesApi = {
       ),
 };
 
+export const schoolBooksApi = {
+  apply: (academicYearId: string, termId: string, className: string, stream = '') => {
+    const params = new URLSearchParams({ academicYearId, termId, className, stream });
+    return request<{ affectedStudents: number; created: number; skipped: number }>(
+      `/api/school/books/apply?${params}`, { method: 'POST', headers: schoolAccountHeaders(), body: JSON.stringify({}) },
+    );
+  },
+};
+
 export const schoolAdmissionsApi = {
   nextStudentNumber: () =>
     request<{ studentNumber: string }>(
@@ -1186,6 +1225,8 @@ export type SchoolSyncStatus = {
   conflictCount?: number;
   lastSyncedAt?: string;
   message?: string;
+  failureReason?: string;
+  pendingRecords?: Array<{ id: string; entityType: string; recordKey: string; operation: string; status: string; conflictStatus: string; reason: string; createdAt: string }>;
 };
 export const schoolSyncApi = {
   status: () =>

@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import type { CompanyRegistration, WorkspaceColours, WorkspaceColourKey } from '@yenkasa/contracts';
+import type { CompanyRegistration, SchoolProfile, WorkspaceColours, WorkspaceColourKey } from '@yenkasa/contracts';
 import { CloudDatabaseSetupPage } from '../../renderer/CloudDatabaseSetupPage';
 import {
   academicYearsApi,
@@ -22,11 +22,14 @@ import {
   schoolSetupApi,
   defaultSchoolReceiptTemplate,
   type SchoolReceiptTemplate,
+  type SchoolPayment,
   type SchoolRecord,
 } from '../../renderer/api';
 import { applySchoolAppearance, resolveWorkspacePalette, workspacePaletteReadable, readPersonalTheme } from './school-appearance';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
 import { SchoolFeeStructureSettings } from './SchoolFeeStructureSettings';
+import { SchoolBookAllocationSettings } from './SchoolBookAllocationSettings';
+import { SchoolPaymentReceipt } from './SchoolPaymentReceipt';
 import './school-settings.css';
 
 type SettingsSection =
@@ -52,15 +55,6 @@ type ProspectusDraft = {
   admissionRequirements: string;
   applicationDeadline: string;
   items: ProspectusItem[];
-};
-
-type AllocationDraft = {
-  className: string;
-  subject: string;
-  bookTitle: string;
-  isbn: string;
-  copies: string;
-  notes: string;
 };
 
 type ThemeDraft = {
@@ -118,15 +112,6 @@ const emptyProspectus: ProspectusDraft = {
   admissionRequirements: '',
   applicationDeadline: '',
   items: [],
-};
-
-const emptyAllocation: AllocationDraft = {
-  className: '',
-  subject: '',
-  bookTitle: '',
-  isbn: '',
-  copies: '1',
-  notes: '',
 };
 
 const defaultTheme: ThemeDraft = {
@@ -199,22 +184,17 @@ export function SchoolSettingsPage({
   const [receipt, setReceipt] = useState(defaultSchoolReceiptTemplate);
   const [receiptRecord, setReceiptRecord] = useState<SchoolRecord | null>(null);
   const [prospectus, setProspectus] = useState<SchoolRecord[]>([]);
-  const [allocations, setAllocations] = useState<SchoolRecord[]>([]);
-  const [classes, setClasses] = useState<SchoolRecord[]>([]);
-  const [subjects, setSubjects] = useState<SchoolRecord[]>([]);
   const [levels, setLevels] = useState<string[]>(educationalLevels);
   const [academicYears, setAcademicYears] = useState<string[]>([]);
   const [theme, setTheme] = useState(defaultTheme);
   const [company, setCompany] = useState<CompanyRegistration | null>(null);
+  const [schoolProfile, setSchoolProfile] = useState<SchoolProfile | null>(null);
   const [prospectusDraft, setProspectusDraft] = useState(emptyProspectus);
-  const [allocationDraft, setAllocationDraft] = useState(emptyAllocation);
   const [editingProspectus, setEditingProspectus] =
     useState<SchoolRecord | null>(null);
   const [printingProspectusId, setPrintingProspectusId] = useState<
     string | null
   >(null);
-  const [editingAllocation, setEditingAllocation] =
-    useState<SchoolRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -233,17 +213,11 @@ export function SchoolSettingsPage({
       if (!isOwner) return;
       const [
         settings,
-        allocationRecords,
-        classRecords,
-        subjectRecords,
         setup,
         years,
         companyDetails,
       ] = await Promise.all([
         schoolRecordsApi.list('school-settings'),
-        schoolRecordsApi.list('class-book-allocations'),
-        schoolRecordsApi.list('classes'),
-        schoolRecordsApi.list('subjects'),
         schoolSetupApi.get(),
         academicYearsApi.list(),
         companyApi.get(),
@@ -259,15 +233,13 @@ export function SchoolSettingsPage({
           : {}),
       });
       setReceiptRecord(savedReceipt);
-      setAllocations(allocationRecords);
-      setClasses(classRecords);
-      setSubjects(subjectRecords);
       setLevels(
         setup.profile?.schoolLevels.length
           ? setup.profile.schoolLevels
           : educationalLevels,
       );
       setAcademicYears(years.academicYears.map((year) => year.name));
+      setSchoolProfile(setup.profile);
       setCompany(companyDetails);
       if (companyDetails) {
         applySchoolAppearance(companyDetails);
@@ -390,70 +362,21 @@ export function SchoolSettingsPage({
     }
   };
 
-  const saveAllocation = async (event: FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
-    setError('');
-    setMessage('');
-    const data = {
-      ...allocationDraft,
-      className: allocationDraft.className.trim(),
-      subject: allocationDraft.subject.trim(),
-      bookTitle: allocationDraft.bookTitle.trim(),
-      isbn: allocationDraft.isbn.trim(),
-      copies: Number(allocationDraft.copies),
-      notes: allocationDraft.notes.trim(),
-    };
-    try {
-      const result = editingAllocation
-        ? await schoolRecordsApi.update(
-            'class-book-allocations',
-            editingAllocation.id,
-            { recordKey: editingAllocation.recordKey, data },
-          )
-        : await schoolRecordsApi.create('class-book-allocations', {
-            recordKey: `${data.className}:${data.subject}:${data.bookTitle}`,
-            data,
-          });
-      setAllocations((current) =>
-        editingAllocation
-          ? current.map((record) =>
-              record.id === result.record.id ? result.record : record,
-            )
-          : [result.record, ...current],
-      );
-      setAllocationDraft(emptyAllocation);
-      setEditingAllocation(null);
-      setMessage('Class book allocation saved.');
-    } catch (reason) {
-      setError(errorText(reason, 'Unable to save the class book allocation.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const archiveRecord = async (
-    resource: 'prospectus' | 'class-book-allocations',
     record: SchoolRecord,
   ) => {
-    if (resource === 'prospectus' && !window.confirm(
+    if (!window.confirm(
       `Archive "${recordName(record, 'title')}"? It will remain available in Archived Prospectuses and can be restored.`,
     )) return;
     setError('');
     setMessage('');
     try {
-      const result = await schoolRecordsApi.deactivate(resource, record.id);
-      if (resource === 'prospectus') {
-        setProspectus((current) =>
-          current.map((entry) =>
-            entry.id === result.record.id ? result.record : entry,
-          ),
-        );
-      } else {
-        setAllocations((current) =>
-          current.filter((entry) => entry.id !== result.record.id),
-        );
-      }
+      const result = await schoolRecordsApi.deactivate('prospectus', record.id);
+      setProspectus((current) =>
+        current.map((entry) =>
+          entry.id === result.record.id ? result.record : entry,
+        ),
+      );
       setMessage('Record archived; historical references are retained.');
     } catch (reason) {
       setError(errorText(reason, 'Unable to archive this record.'));
@@ -523,14 +446,9 @@ export function SchoolSettingsPage({
   const activeSection =
     visibleSections.find((item) => item.label === section) ?? sections[0];
   const Icon = activeSection.icon;
-  const classOptions = classes.map((record) => recordName(record, 'name'));
   const visibleProspectus = prospectus.filter((record) =>
     prospectusView === 'active' ? record.active !== false : record.active === false,
   );
-  const subjectOptions = subjects.map((record) => ({
-    name: recordName(record, 'name'),
-    code: recordName(record, 'code'),
-  }));
 
   return (
     <div className="school-settings-page">
@@ -612,6 +530,31 @@ export function SchoolSettingsPage({
           >
             <h3>Receipt layout</h3>
             <p>These preferences are used on school fee payment receipts.</p>
+            <label className="school-settings-field">Receipt title
+              <input required maxLength={80} value={receipt.title} onChange={(event) => setReceipt({ ...receipt, title: event.target.value })} />
+            </label>
+            <label className="school-settings-field">Header alignment
+              <select value={receipt.headerAlignment} onChange={(event) => setReceipt({ ...receipt, headerAlignment: event.target.value as SchoolReceiptTemplate['headerAlignment'] })}>
+                <option value="center">Center</option><option value="left">Left</option>
+              </select>
+            </label>
+            <label className="school-settings-field">Logo size (pixels)
+              <input type="number" min="32" max="120" value={receipt.logoSize} onChange={(event) => setReceipt({ ...receipt, logoSize: Number(event.target.value) })} />
+            </label>
+            <label className="school-settings-field">Font size (pixels)
+              <input type="number" min="9" max="16" value={receipt.fontSize} onChange={(event) => setReceipt({ ...receipt, fontSize: Number(event.target.value) })} />
+            </label>
+            <label className="school-settings-field">Paper size
+              <select value={receipt.paperSize} onChange={(event) => setReceipt({ ...receipt, paperSize: event.target.value as SchoolReceiptTemplate['paperSize'] })}>
+                <option>A4</option><option>A5</option><option>80 mm</option><option>58 mm</option>
+              </select>
+            </label>
+            <label className="school-settings-field">Margins (mm)
+              <input type="number" min="2" max="20" value={receipt.marginMm} onChange={(event) => setReceipt({ ...receipt, marginMm: Number(event.target.value) })} />
+            </label>
+            <label className="school-settings-field">Spacing (mm)
+              <input type="number" min="1" max="12" value={receipt.spacingMm} onChange={(event) => setReceipt({ ...receipt, spacingMm: Number(event.target.value) })} />
+            </label>
             <label className="school-settings-field">
               Accent colour
               <input
@@ -646,6 +589,7 @@ export function SchoolSettingsPage({
               }
               label="Show school contact details"
             />
+            <Toggle checked={receipt.showStudentInfo} onChange={(checked) => setReceipt({ ...receipt, showStudentInfo: checked })} label="Show student information" />
             <Toggle
               checked={receipt.showSignatureLine}
               onChange={(checked) =>
@@ -661,8 +605,12 @@ export function SchoolSettingsPage({
               <Save size={16} />
               {saving ? 'Saving…' : 'Save receipt template'}
             </button>
+            <div className="school-settings-row-actions">
+              <button type="button" disabled={saving} onClick={() => setReceipt(defaultSchoolReceiptTemplate)}>Reset to Default</button>
+              <button type="button" onClick={() => void window.desktopBridge?.print()}>Test Print</button>
+            </div>
           </form>
-          <ReceiptPreview template={receipt} />
+          <ReceiptPreview template={receipt} profile={schoolProfile} />
         </div>
       ) : section === 'Prospectus Management' ? (
         <div className="school-settings-grid">
@@ -1018,7 +966,7 @@ export function SchoolSettingsPage({
                       <button
                         type="button"
                         aria-label={`Archive ${recordName(record, 'title')}`}
-                        onClick={() => void archiveRecord('prospectus', record)}
+                        onClick={() => void archiveRecord(record)}
                       >
                         <Archive size={15} />
                       </button>
@@ -1045,227 +993,7 @@ export function SchoolSettingsPage({
           </section>
         </div>
       ) : section === 'Class Book Allocation' ? (
-        <div className="school-settings-grid">
-          <form
-            className="school-settings-card"
-            onSubmit={(event) => void saveAllocation(event)}
-          >
-            <h3>
-              {editingAllocation ? 'Edit book allocation' : 'Allocate a book'}
-            </h3>
-            <p>
-              Record the learning materials assigned to each class and subject.
-            </p>
-            <label className="school-settings-field">
-              Class
-              <select
-                required
-                value={allocationDraft.className}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    className: event.target.value,
-                  })
-                }
-              >
-                <option value="">Select a class</option>
-                {classOptions.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="school-settings-field">
-              Subject
-              <select
-                required
-                value={allocationDraft.subject}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    subject: event.target.value,
-                  })
-                }
-              >
-                <option value="">Select a subject</option>
-                {subjectOptions.map(({ name, code }) => (
-                  <option key={code || name} value={name}>
-                    {name || code}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <h3>
-              {editingAllocation ? 'Edit book allocation' : 'Allocate a book'}
-            </h3>
-            <p>
-              Record the learning materials assigned to each class and subject.
-            </p>
-            <label className="school-settings-field">
-              Class
-              <select
-                required
-                value={allocationDraft.className}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    className: event.target.value,
-                  })
-                }
-              >
-                <option value="">Select a class</option>
-                {classOptions.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="school-settings-field">
-              Subject
-              <select
-                required
-                value={allocationDraft.subject}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    subject: event.target.value,
-                  })
-                }
-              >
-                <option value="">Select a subject</option>
-                {subjectOptions.map(({ name, code }) => (
-                  <option key={code || name} value={name}>
-                    {name || code}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="school-settings-field">
-              Book title
-              <input
-                required
-                value={allocationDraft.bookTitle}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    bookTitle: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="school-settings-field">
-              ISBN (optional)
-              <input
-                value={allocationDraft.isbn}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    isbn: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="school-settings-field">
-              Copies allocated
-              <input
-                required
-                type="number"
-                min="1"
-                max="100000"
-                step="1"
-                value={allocationDraft.copies}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    copies: event.target.value,
-                  })
-                }
-              />
-            </label>
-            <label className="school-settings-field">
-              Notes
-              <textarea
-                rows={2}
-                value={allocationDraft.notes}
-                onChange={(event) =>
-                  setAllocationDraft({
-                    ...allocationDraft,
-                    notes: event.target.value,
-                  })
-                }
-              />
-            </label>
-            {(!classOptions.length || !subjectOptions.length) && (
-              <div className="school-settings-hint">
-                Add classes and subjects in School Setup before creating
-                allocations.
-              </div>
-            )}
-            <FormActions
-              saving={saving}
-              editing={Boolean(editingAllocation)}
-              disabled={!classOptions.length || !subjectOptions.length}
-              onCancel={() => {
-                setAllocationDraft(emptyAllocation);
-                setEditingAllocation(null);
-              }}
-            />
-          </form>
-          <section className="school-settings-card">
-            <h3>Current allocations</h3>
-            <p>
-              {allocations.length} saved allocation
-              {allocations.length === 1 ? '' : 's'}
-            </p>
-            <div className="school-settings-record-list">
-              {allocations.map((record) => (
-                <article key={record.id}>
-                  <div>
-                    <strong>{recordName(record, 'bookTitle')}</strong>
-                    <small>
-                      {recordName(record, 'className')} ·{' '}
-                      {recordName(record, 'subject')} ·{' '}
-                      {String(record.data.copies ?? 1)} copies
-                    </small>
-                    {recordName(record, 'isbn') && (
-                      <small>ISBN {recordName(record, 'isbn')}</small>
-                    )}
-                  </div>
-                  <div className="school-settings-row-actions">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingAllocation(record);
-                        setAllocationDraft({
-                          className: recordName(record, 'className'),
-                          subject: recordName(record, 'subject'),
-                          bookTitle: recordName(record, 'bookTitle'),
-                          isbn: recordName(record, 'isbn'),
-                          copies: String(record.data.copies ?? 1),
-                          notes: recordName(record, 'notes'),
-                        });
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Archive ${recordName(record, 'bookTitle')} allocation`}
-                      onClick={() =>
-                        void archiveRecord('class-book-allocations', record)
-                      }
-                    >
-                      <Archive size={15} />
-                    </button>
-                  </div>
-                </article>
-              ))}
-              {!allocations.length && (
-                <div className="school-settings-empty">
-                  No allocations yet. Add books for your configured classes.
-                </div>
-              )}
-            </div>
-          </section>
-        </div>
+        <SchoolBookAllocationSettings />
       ) : (
         <form
           className="school-settings-card school-settings-theme-form"
@@ -1429,37 +1157,26 @@ function FormActions({
   );
 }
 
-function ReceiptPreview({ template }: { template: SchoolReceiptTemplate }) {
-  return (
-    <section className="school-settings-card school-receipt-preview">
-      <h3>Live preview</h3>
-      <p>
-        Example only; actual payment details are populated when printing a
-        receipt.
-      </p>
-      <article style={{ borderTopColor: template.accentColor }}>
-        {template.showSchoolLogo && (
-          <div className="school-receipt-preview-logo">S</div>
-        )}
-        <strong>Sample School</strong>
-        {template.showSchoolContact && <small>Accra · 020 000 0000</small>}
-        <hr />
-        <b style={{ color: template.accentColor }}>OFFICIAL PAYMENT RECEIPT</b>
-        <div className="school-receipt-preview-row">
-          <span>Student</span>
-          <strong>Sample Student</strong>
-        </div>
-        <div className="school-receipt-preview-row">
-          <span>Amount received</span>
-          <strong>GH₵ 250.00</strong>
-        </div>
-        {template.showSignatureLine && (
-          <div className="school-receipt-signature">Cashier signature</div>
-        )}
-        <footer>{template.footerMessage || ' '}</footer>
-      </article>
-    </section>
-  );
+function ReceiptPreview({ template, profile }: { template: SchoolReceiptTemplate; profile: SchoolProfile | null }) {
+  const payment: SchoolPayment = {
+    id: 'sample', studentId: 'sample', studentName: 'Sample Student', studentNumber: 'SAMPLE-001',
+    receiptNumber: 'SAMPLE-RECEIPT-001', receiptReference: 'SAMPLE-001', amountPesewas: 25000,
+    academicYearId: 'sample', termId: 'sample', method: 'cash', transactionReference: '',
+    cashierId: 'sample', cashierName: 'Sample Cashier', status: 'completed', createdAt: new Date().toISOString(),
+    snapshot: {
+      studentName: 'Sample Student', studentNumber: 'SAMPLE-001', className: 'Primary 1', stream: 'A',
+      academicYear: 'Sample academic year', term: 'Sample term',
+      schoolName: profile?.schoolName || 'School name not configured', schoolAddress: profile?.address || '',
+      schoolTelephone: profile?.telephone || '', schoolEmail: profile?.email || '', schoolLogoRef: profile?.logoRef || '',
+      remainingBalancePesewas: 25000,
+      fees: [{ id: 'sample-fee', description: 'Sample tuition fee', billedPesewas: 50000,
+        paidPesewas: 25000, balancePesewas: 25000, dueDate: '', allocatedPesewas: 25000, remainingPesewas: 25000 }],
+    },
+  };
+  return <section className="school-settings-card school-receipt-preview">
+    <h3>Live preview</h3><p>Sample transaction details are shown with this school's configured identity.</p>
+    <SchoolPaymentReceipt payment={payment} template={template} sample />
+  </section>;
 }
 
 const paletteGroups: { title: string; fields: [WorkspaceColourKey, string, string, string][] }[] = [

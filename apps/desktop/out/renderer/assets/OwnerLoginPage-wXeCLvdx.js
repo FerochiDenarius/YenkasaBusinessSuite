@@ -1,6 +1,6 @@
-import { c as createLucideIcon, P as ProductLogo } from "./ProductLogo-De1nV0HK.js";
-import { r as reactExports, j as jsxRuntimeExports } from "./index-BcGtcSQ-.js";
-import { u as EyeOff, E as Eye, o as ownerApi } from "./CloudDatabaseSetupPage-DHq_jELB.js";
+import { c as createLucideIcon, P as ProductLogo } from "./ProductLogo-CDYlFftq.js";
+import { r as reactExports, j as jsxRuntimeExports } from "./index-fSpzPGIF.js";
+import { E as EyeOff, g as Eye, o as ownerApi } from "./CloudDatabaseSetupPage-BmuEkRfs.js";
 /**
  * @license lucide-react v0.468.0 - ISC
  *
@@ -152,6 +152,22 @@ const Image = createLucideIcon("Image", [
   ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
   ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
   ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
+]);
+/**
+ * @license lucide-react v0.468.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const KeyRound = createLucideIcon("KeyRound", [
+  [
+    "path",
+    {
+      d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+      key: "1s6t7t"
+    }
+  ],
+  ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor", key: "w0ekpg" }]
 ]);
 /**
  * @license lucide-react v0.468.0 - ISC
@@ -530,6 +546,7 @@ export {
   FileText as F,
   History as H,
   Image as I,
+  KeyRound as K,
   Landmark as L,
   MessageSquare as M,
   OwnerLoginPage as O,

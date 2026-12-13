@@ -35,6 +35,7 @@ declare global {
         requestedPath?: string,
         pageSize?: string,
       ) => Promise<string | null>;
+      exportSpreadsheet: (content: string, suggestedName?: string) => Promise<string | null>;
       school: {
         pickLogo: () => Promise<{
           fileName: string;

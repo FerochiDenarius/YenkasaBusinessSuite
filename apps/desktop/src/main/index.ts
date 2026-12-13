@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
 import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-registry';
@@ -15,6 +15,7 @@ import { independentIndustry } from './industry-runtime-selection';
 import { SuiteAuthorityRuntime } from './suite-authority-runtime';
 import { PairedIndustryRuntime } from './paired-industry-runtime';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
+import { exportDocument } from './document-export';
 import type { RuntimeWorkspace } from './industry-runtime-contract';
 
 let localApi: ChildProcess | undefined;
@@ -344,31 +345,43 @@ ipcMain.handle(
   async (event, requestedPath?: string, requestedPageSize?: string) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) return null;
-    let filePath = requestedPath;
-    if (!filePath) {
-      const result = await dialog.showSaveDialog(window, {
+    const suggestedName = basename(requestedPath || 'Yenkasa-Invoice.pdf');
+    return exportDocument(
+      () => dialog.showSaveDialog(window, {
         title: 'Save document as PDF',
-        defaultPath: 'Yenkasa-Invoice.pdf',
+        defaultPath: join(app.getPath('documents'), suggestedName.toLowerCase().endsWith('.pdf') ? suggestedName : `${suggestedName}.pdf`),
         filters: [{ name: 'PDF document', extensions: ['pdf'] }],
-      });
-      if (result.canceled || !result.filePath) return null;
-      filePath = result.filePath;
-    }
-    const pdf = await window.webContents.printToPDF({
-      printBackground: true,
-      pageSize: requestedPageSize?.startsWith('A5')
-        ? 'A5'
-        : requestedPageSize?.startsWith('Letter')
-          ? 'Letter'
-          : requestedPageSize?.startsWith('80 mm')
-            ? { width: 80000, height: 200000 }
-            : 'A4',
-      margins: { marginType: 'none' },
-    });
-    await writeFile(filePath, pdf);
-    return filePath;
+      }),
+      () => window.webContents.printToPDF({
+        printBackground: true,
+        pageSize: requestedPageSize?.startsWith('A5') ? 'A5'
+          : requestedPageSize?.startsWith('Letter') ? 'Letter'
+          : requestedPageSize?.startsWith('80 mm') ? { width: 80000, height: 200000 }
+          : requestedPageSize?.startsWith('58 mm') ? { width: 58000, height: 200000 } : 'A4',
+        margins: { marginType: 'none' },
+      }),
+      (path, pdf) => writeFile(path, pdf),
+    );
   },
 );
+
+ipcMain.handle('desktop:export-spreadsheet', async (event, content: string, suggestedName?: string) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window) return null;
+  if (typeof content !== 'string' || content.length > 20_000_000 || !content.startsWith('<?xml version="1.0"')) {
+    throw new Error('Invalid spreadsheet data');
+  }
+  const name = basename(suggestedName || 'Yenkasa-school-report.xml');
+  return exportDocument(
+    () => dialog.showSaveDialog(window, {
+      title: 'Save report for Excel',
+      defaultPath: join(app.getPath('documents'), name.toLowerCase().endsWith('.xml') ? name : `${name}.xml`),
+      filters: [{ name: 'Excel XML spreadsheet', extensions: ['xml'] }],
+    }),
+    () => content,
+    (path, data) => writeFile(path, data, 'utf8'),
+  );
+});
 
 ipcMain.handle('school:pick-logo', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);

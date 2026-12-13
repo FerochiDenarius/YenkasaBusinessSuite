@@ -3,7 +3,7 @@ import json
 import os
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, StrictInt
@@ -280,6 +280,22 @@ def school_fees_router():
             raise ValueError('Payment allocation failed')
         return result
 
+    def receipt_reference(number: str) -> str:
+        """Encode the full installation UUID without losing its uniqueness."""
+        try:
+            prefix, remainder = number.split('-RCP-', 1)
+            year, installation_and_sequence = remainder.split('-', 1)
+            installation, sequence = installation_and_sequence.rsplit('-', 1)
+            value = UUID(installation).int
+            alphabet = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+            encoded = ''
+            while value:
+                value, digit = divmod(value, len(alphabet))
+                encoded = alphabet[digit] + encoded
+            return f'{prefix}-R{int(year) % 100:02d}-{encoded or "0"}-{sequence}'
+        except (ValueError, AttributeError):
+            return number
+
     def payment_payload(payment: SchoolFeePayment) -> dict:
         try:
             snapshot_data = json.loads(payment.snapshot_json or '{}')
@@ -291,6 +307,7 @@ def school_fees_router():
             'studentName': str(snapshot_data.get('studentName') or ''),
             'studentNumber': str(snapshot_data.get('studentNumber') or ''),
             'receiptNumber': payment.receipt_number,
+            'receiptReference': receipt_reference(payment.receipt_number),
             'amountPesewas': payment.amount_pesewas,
             'academicYearId': payment.academic_year_id,
             'termId': payment.term_id,
@@ -1118,10 +1135,96 @@ def school_fees_router():
                 items = [
                     item for item in items
                     if needle in item['receiptNumber'].casefold()
+                    or needle in item['receiptReference'].casefold()
                     or needle in item['studentNumber'].casefold()
                     or needle in item['studentName'].casefold()
                 ]
             return {'payments': items}
+
+    @router.get('/report')
+    def financial_report(
+        request: Request,
+        academic_year_id: str,
+        term_id: str,
+        class_name: str = '',
+        stream: str = '',
+        student_id: str = '',
+        date_from: str = '',
+        date_to: str = '',
+        method: str = '',
+        status: str = '',
+    ):
+        company_id, _, _, _ = authorize(request, 'school_financial_reports')
+        if date_from and date_to and date_from > date_to:
+            raise HTTPException(422, 'The end date must be on or after the start date')
+        if method and method not in {'cash', 'mobile_money', 'bank_transfer'}:
+            raise HTTPException(422, 'Choose a valid payment method')
+        if status and status not in {'completed', 'reversed'}:
+            raise HTTPException(422, 'Choose a valid payment status')
+        with Session(engine) as session:
+            year = session.scalar(select(AcademicYear).where(AcademicYear.id == academic_year_id, AcademicYear.company_id == company_id))
+            term = session.scalar(select(AcademicTerm).where(AcademicTerm.id == term_id, AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == academic_year_id))
+            if year is None or term is None:
+                raise HTTPException(404, 'Choose a valid school academic year and term')
+            fee_records = list(session.scalars(select(SchoolRecord).where(
+                SchoolRecord.company_id == company_id, SchoolRecord.resource == 'fees', SchoolRecord.active.is_(True),
+            )))
+            student_rows = []
+            fee_rows = []
+            for student in session.scalars(select(SchoolRecord).where(
+                SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active.is_(True),
+            )):
+                data = record_data(student)
+                if str(data.get('status', 'ACTIVE')).upper() in {'INACTIVE', 'WITHDRAWN', 'ARCHIVED'}:
+                    continue
+                if class_name and str(data.get('className') or '').casefold() != class_name.casefold():
+                    continue
+                if stream and str(data.get('stream') or '').casefold() != stream.casefold():
+                    continue
+                if student_id and student.id != student_id:
+                    continue
+                ledger = statement(session, company_id, student, academic_year_id, term_id,
+                    fee_records=fee_records)
+                name = str(data.get('fullName') or ' '.join(str(data.get(key) or '') for key in ('firstName', 'middleName', 'lastName')).strip() or student.record_key)
+                student_rows.append({
+                    'id': student.id, 'studentNumber': student.record_key, 'studentName': name,
+                    'className': str(data.get('className') or ''), 'stream': str(data.get('stream') or ''),
+                    'assignedPesewas': ledger['totalBilledPesewas'], 'collectedPesewas': ledger['totalPaidPesewas'],
+                    'outstandingPesewas': ledger['outstandingPesewas'],
+                    'previousArrearsPesewas': sum(item['outstandingPesewas'] for item in ledger['arrears']),
+                })
+                for fee in ledger['fees']:
+                    fee_rows.append({**fee, 'studentId': student.id, 'studentNumber': student.record_key,
+                        'studentName': name, 'className': str(data.get('className') or ''),
+                        'stream': str(data.get('stream') or '')})
+            student_ids = {item['id'] for item in student_rows}
+            query = select(SchoolFeePayment).where(
+                SchoolFeePayment.company_id == company_id,
+                SchoolFeePayment.academic_year_id == academic_year_id,
+                SchoolFeePayment.term_id == term_id,
+            )
+            if date_from: query = query.where(SchoolFeePayment.created_at >= date_from)
+            if date_to: query = query.where(SchoolFeePayment.created_at <= f'{date_to}T23:59:59')
+            if method: query = query.where(SchoolFeePayment.method == method)
+            if status: query = query.where(SchoolFeePayment.status == status.upper())
+            payments = [payment_payload(row) for row in session.scalars(query.order_by(SchoolFeePayment.created_at))
+                        if row.student_id in student_ids]
+            payment_ids = {item['id'] for item in payments}
+            reversals = [{
+                'paymentId': reversal.payment_id, 'reason': reversal.reason,
+                'reversedByName': reversal.reversed_by_name, 'createdAt': reversal.created_at,
+            } for reversal in session.scalars(select(SchoolFeePaymentReversal).where(
+                SchoolFeePaymentReversal.company_id == company_id,
+            )) if reversal.payment_id in payment_ids]
+            return {
+                'academicYear': year.name, 'term': term.name,
+                'students': student_rows, 'fees': fee_rows,
+                'payments': payments, 'reversals': reversals,
+                'assignedPesewas': sum(item['assignedPesewas'] for item in student_rows),
+                'collectedPesewas': sum(item['collectedPesewas'] for item in student_rows),
+                'outstandingPesewas': sum(item['outstandingPesewas'] for item in student_rows),
+                'previousArrearsPesewas': sum(item['previousArrearsPesewas'] for item in student_rows),
+            }
 
     @router.get('/payments/idempotency/{key}')
     def payment_idempotency_status(key: str, request: Request):

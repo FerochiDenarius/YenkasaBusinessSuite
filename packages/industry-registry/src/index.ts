@@ -86,8 +86,8 @@ export const industryPackageCatalog: IndustryPackageManifest[] = [
     localDevelopmentSource: 'apps/desktop/src/industries/builders-stock', releaseStatus: 'LOCAL_SOURCE',
   },
   {
-    industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.1',
-    minimumCoreVersion: '0.1.1', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
+    industryId: 'SCHOOL_MANAGEMENT', packageName: 'school-management', packageVersion: '0.1.16',
+    minimumCoreVersion: '0.1.16', supportedOperatingSystems: ['windows', 'macos'], downloadUrl: null,
     packageSizeBytes: null, sha256: null, signature: { algorithm: 'Ed25519', value: null, publicKeyId: null },
     requiredDependencies: ['yenkasa-core-auth', 'local-sqlite-api', 'sync-outbox'],
     databaseMigrationVersion: '0008_school_management_setup',

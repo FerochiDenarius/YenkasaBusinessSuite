@@ -25,11 +25,17 @@
 .school-report-expanded { max-height: none; }
 .school-report-document { color: var(--ys-school-reports-color-152644, #152644); border: 1px solid var(--report-border); padding: 14px; margin-bottom: 10px; }
 .school-report-document header { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+.school-report-document header > div { flex: 1; text-align: center; }
+.school-report-document h3 { margin: 8px 0 2px; font-size: 1.2rem; text-transform: uppercase; }
+.school-report-generated, .school-report-page-number { text-align: right; font-size: .82rem; }
+.school-report-filters-line { padding: 6px 0; border-block: 1px solid var(--report-border); }
 .school-report-document header img { width: 54px; height: 54px; object-fit: contain; }
 .school-report-document p { margin: 4px 0; }
 .school-report-document table { border-collapse: collapse; width: 100%; }
 .school-report-document th, .school-report-document td { border: 1px solid var(--report-border); padding: 6px; text-align: left; overflow-wrap: anywhere; }
 .school-report-document th { background: var(--ys-school-reports-background-e8f1ff, #e8f1ff); }
+.school-report-document .school-report-money { text-align: right; white-space: nowrap; }
+.school-report-document tfoot th { font-weight: 700; border-top: 2px solid var(--report-accent); }
 .school-report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .school-report-actions button { background: white; border: 1px solid var(--report-border); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
 @media (max-width: 1050px) {
@@ -46,6 +52,8 @@
   body:has(.school-report-document) .school-report-document { border: 0; break-before: page; }
   body:has(.school-report-document) .school-report-document:first-child { break-before: auto; }
   body:has(.school-report-document) .school-report-document tr { break-inside: avoid; }
+  body:has(.school-report-document) .school-report-document { color: #17243a; background: #fff; margin: 0; padding: 0; }
+  body:has(.school-report-document) .school-report-document th { color: #17243a; background: #e8f1ff; print-color-adjust: exact; }
 }
 
 /* Compact report navigation immediately below the page heading. */

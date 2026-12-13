@@ -93,6 +93,18 @@ def test_school_settings_records_validate_and_queue_for_sync(school_settings_eng
     )
     assert receipt.status_code == 200, receipt.text
     assert receipt.json()['record']['data'] == receipt_template
+    updated_template = {**receipt_template['receiptTemplate'], 'title': 'SCHOOL PAYMENT RECEIPT',
+        'paperSize': 'A5', 'headerAlignment': 'left', 'logoSize': 80, 'fontSize': 12,
+        'marginMm': 8, 'spacingMm': 3, 'showStudentInfo': True}
+    updated = client.put(
+        f"/api/school/records/school-settings/{receipt.json()['record']['id']}",
+        headers=headers,
+        json={'recordKey': 'RECEIPT_TEMPLATE', 'data': {**receipt_template, 'receiptTemplate': updated_template}},
+    )
+    assert updated.status_code == 200, updated.text
+    reopened = TestClient(app).get('/api/school/records/school-settings', headers=headers)
+    assert reopened.status_code == 200
+    assert reopened.json()['records'][0]['data']['receiptTemplate'] == updated_template
 
     invalid = client.post(
         '/api/school/records/school-settings',

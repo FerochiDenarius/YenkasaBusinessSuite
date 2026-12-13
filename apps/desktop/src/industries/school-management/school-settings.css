@@ -249,77 +249,7 @@
   gap: 8px;
   margin-top: 16px;
 }
-.school-receipt-preview > article {
-  max-width: 430px;
-  margin: 8px auto 0;
-  padding: 22px;
-  border: 1px solid var(--ys-school-settings-border-e8e3f0, #e8e3f0);
-  border-top: 6px solid;
-  border-radius: 8px;
-  color: var(--ys-school-settings-color-453c58, #453c58);
-  background: var(--ys-school-settings-background-ffffff, #fff);
-}
-.school-receipt-preview-logo {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  margin-bottom: 9px;
-  border-radius: 50%;
-  color: #fff;
-  background: #7146d9;
-  font-size: 16px;
-  font-weight: 800;
-}
-.school-receipt-preview > article > strong,
-.school-receipt-preview > article > small {
-  display: block;
-}
-.school-receipt-preview > article > strong {
-  font-size: 14px;
-}
-.school-receipt-preview > article > small {
-  margin-top: 4px;
-  color: var(--ys-school-settings-color-817990, #817990);
-  font-size: 9px;
-}
-.school-receipt-preview > article hr {
-  margin: 13px 0;
-  border: 0;
-  border-top: 1px solid var(--ys-school-settings-border-top-eeeaf4, #eeeaf4);
-}
-.school-receipt-preview > article > b {
-  display: block;
-  margin-bottom: 14px;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
-.school-receipt-preview-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 9px 0;
-  font-size: 10px;
-}
-.school-receipt-preview-row span {
-  color: var(--ys-school-settings-color-817990, #817990);
-}
-.school-receipt-signature {
-  margin: 28px 0 4px;
-  padding-top: 5px;
-  border-top: 1px solid #aaa2b5;
-  color: var(--ys-school-settings-color-817990, #817990);
-  font-size: 9px;
-}
-.school-receipt-preview > article footer {
-  margin-top: 16px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ys-school-settings-border-top-eeeaf4, #eeeaf4);
-  color: var(--ys-school-settings-color-817990, #817990);
-  font-size: 9px;
-  text-align: center;
-  white-space: pre-wrap;
-}
+.school-receipt-preview > .school-payment-receipt { margin-top: 8px; }
 .school-settings-record-list {
   display: grid;
   gap: 9px;
@@ -606,7 +536,7 @@
   @page {
     margin: 16mm;
   }
-  body * {
+  body:has(.school-prospectus-print-target) * {
     visibility: hidden !important;
   }
   .school-prospectus-print-target,

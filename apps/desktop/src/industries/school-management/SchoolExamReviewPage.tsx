@@ -7,6 +7,7 @@ import {
   type SchoolReportContext,
 } from '../../renderer/api';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
+import { createSchoolReportWorkbook } from './school-report-workbook';
 import './school-exam-review.css';
 
 type ReviewMode = 'entry' | 'report' | 'terminal';
@@ -682,21 +683,17 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
   const reportRows = rows.map(r => [r.studentNumber, r.studentName, ...columns.map(c=>r.absent?'':r.scores[c]??''), r.absent?'Absent':r.score??'', r.grade??'', r.remark??'']);
   const profile = reportContext?.profile;
   const metadata = selected ? [['School',profile?.schoolName||'Not recorded'],['Status',status],['Class',field(selected,'className')],['Subject',field(selected,'subject')],['Teacher',teacher(selected)],['Staff ID',field(selected,'teacherStaffId')],['Academic year',field(selected,'academicYear')],['Term',field(selected,'period')],['Exam type',field(selected,'examType')],['Exam date',displayExamDate(field(selected,'date'))],['Invigilator',field(selected,'invigilator')],['Submitted',displayExamDate(field(selected,'submittedAt'),true)],['Pass mark',typeof passMark==='number'?String(passMark)+'%':'Not recorded'],['Reviewer comment',field(selected,'reviewerComment')]] : [];
-  const exportReport = async (format: 'print'|'pdf'|'csv') => {
+  const exportReport = async (format: 'print'|'pdf'|'excel') => {
     if (!selected || exportBusy) return;
     setExportBusy(true); setExportNotice('');
     try {
-      if (format === 'csv') {
-        const cell = (v: string|number) => {
-          let t = String(v);
-          if (typeof v === 'string' && /^[\s]*[=+@-]/.test(t)) t = "'" + t;
-          return '"' + t.replace(/"/g,'""') + '"';
-        };
-        const lines = [...metadata, [], reportHeaders, ...reportRows].map(row=>row.map(cell).join(',')).join('\r\n');
-        const url = URL.createObjectURL(new Blob(['\uFEFF',lines],{type:'text/csv;charset=utf-8'}));
-        const link = document.createElement('a'); link.href=url; link.download='Yenkasa-examination-results.csv'; link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-        setExportNotice('CSV export requested.');
+      if (format === 'excel') {
+        if (!window.desktopBridge) throw new Error('Desktop export is unavailable.');
+        const workbook = createSchoolReportWorkbook([{ title: 'Examination Results Report',
+          notes: metadata.map(([key, value]) => `${key}: ${value}`), columns: reportHeaders,
+          rows: reportRows.map(row => row.map(value => value ?? '')) }]);
+        const file = await window.desktopBridge.exportSpreadsheet(workbook, 'Yenkasa-examination-results.xml');
+        setExportNotice(file ? `Excel spreadsheet saved to ${file}` : 'Excel export cancelled.');
       } else {
         if (!window.desktopBridge) throw new Error('Desktop printing is unavailable.');
         if (format === 'print') {
@@ -733,7 +730,7 @@ function ReviewDashboard({ records, exams, saving, canReview, canApprove, canPub
     {selected&&tab!=='ANALYTICS'&&<article><h3>Reviewer Comments</h3><p>{field(selected,'reviewerComment')}</p><textarea aria-label="Reviewer comments" value={comment} onChange={e=>onComment(e.target.value)} disabled={saving||!((status==='SUBMITTED'&&(canReview||canApprove))||(status==='APPROVED'&&canPublish))} placeholder="Comment required when returning results"/></article>}</div>
     {selected&&tab!=='ANALYTICS'&&<><div className="school-exam-review-actions"><button type="button" onClick={()=>setPreview(!preview)}>{preview?'Close preview':'Print Preview'}</button>{status==='SUBMITTED'&&canReview&&<button type="button" disabled={saving||!comment.trim()} onClick={()=>onTransition(selected,'RETURNED')}>Reject / Return for Correction</button>}{status==='SUBMITTED'&&canApprove&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'APPROVED')}>Approve Results</button>}{status==='APPROVED'&&canPublish&&<button type="button" disabled={saving} onClick={()=>onTransition(selected,'PUBLISHED')}>Publish Results</button>}</div>
     {preview && createPortal(<div className="exam-export-overlay" role="dialog" aria-modal="true" aria-label="Examination report print preview">
-      <div className="exam-export-toolbar"><button type="button" disabled={exportBusy} onClick={()=>void exportReport('print')}>Print Report</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('pdf')}>Export PDF</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('csv')}>Export CSV (Excel)</button><button type="button" disabled={exportBusy} onClick={()=>{setPreview(false);setExportNotice('');}}>Close Preview</button><span role="status">{exportNotice}</span></div>
+      <div className="exam-export-toolbar"><button type="button" disabled={exportBusy} onClick={()=>void exportReport('print')}>Print Report</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('pdf')}>Export PDF</button><button type="button" disabled={exportBusy} onClick={()=>void exportReport('excel')}>Export Excel</button><button type="button" disabled={exportBusy} onClick={()=>{setPreview(false);setExportNotice('');}}>Close Preview</button><span role="status">{exportNotice}</span></div>
       <article className="exam-export-document">
         <header>{profile?.logoRef&&<img src={profile.logoRef} alt="School logo"/>}<div><h2>{profile?.schoolName||'School name not recorded'}</h2><p>{[profile?.address,profile?.telephone,profile?.email].filter(Boolean).join(' · ')}</p><h3>Examination Results Report</h3><strong>{status === 'PUBLISHED' ? 'Published results' : status + ' — INTERNAL REVIEW COPY'}</strong></div></header>
         <dl>{metadata.filter(([k])=>k!=='School').map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'Not recorded'}</dd></div>)}</dl>

@@ -2303,6 +2303,13 @@ def validate_school_record(resource: str, data: dict) -> None:
         try: copies = int(data.get('copies', 1))
         except (TypeError, ValueError): raise HTTPException(422, 'Book quantity must be a whole number') from None
         if copies < 1 or copies > 100000: raise HTTPException(422, 'Book quantity must be between 1 and 100000')
+        price = data.get('unitPricePesewas', 0)
+        if type(price) is not int or price < 0 or price > 100000000:
+            raise HTTPException(422, 'Book unit price must be a valid amount in pesewas')
+        if data.get('allocationType') == 'CONFIGURATION' and not all(
+            str(data.get(key) or '').strip() for key in ('academicYearId', 'termId')
+        ):
+            raise HTTPException(422, 'Choose an academic year and term for the book list')
     elif resource == 'prospectus':
         if data.get('educationalLevel') not in SUPPORTED_SCHOOL_LEVELS:
             raise HTTPException(422, 'Choose a valid educational level')
@@ -2345,6 +2352,16 @@ def validate_school_record(resource: str, data: dict) -> None:
             raise HTTPException(422, 'Receipt accent colour must be a six-digit hex value')
         if len(str(template.get('footerMessage', ''))) > 300:
             raise HTTPException(422, 'Receipt footer message must be 300 characters or fewer')
+        if template.get('paperSize', 'A5') not in {'A4', 'A5', '80 mm', '58 mm'}:
+            raise HTTPException(422, 'Choose a supported receipt paper size')
+        if template.get('headerAlignment', 'center') not in {'left', 'center'}:
+            raise HTTPException(422, 'Choose a supported receipt header alignment')
+        for key, low, high in (('logoSize', 32, 120), ('fontSize', 9, 16), ('marginMm', 2, 20), ('spacingMm', 1, 12)):
+            value = template.get(key)
+            if value is not None and (type(value) is not int or value < low or value > high):
+                raise HTTPException(422, f'Receipt {key} is out of range')
+        if len(str(template.get('title', ''))) > 80:
+            raise HTTPException(422, 'Receipt title must be 80 characters or fewer')
     elif resource == 'subjects':
         levels = data.get('educationalLevels', [])
         if not isinstance(levels, list) or not levels or any(level not in SUPPORTED_SCHOOL_LEVELS for level in levels):
@@ -2927,6 +2944,8 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
     company_id, branch_id = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][1])
     if resource == 'fees':
         raise HTTPException(405, 'Use the dedicated school fee assignment endpoint to manage fee records')
+    if resource == 'class-book-allocations' and payload.data.get('allocationType') == 'STUDENT_ASSIGNMENT':
+        raise HTTPException(405, 'Apply books through the class allocation action')
     validate_school_record(resource, payload.data)
     now = now_iso()
     with Session(engine) as session:
@@ -3013,6 +3032,8 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
         except json.JSONDecodeError:
             existing_data = {}
         existing_data = existing_data if isinstance(existing_data, dict) else {}
+        if resource == 'class-book-allocations' and existing_data.get('allocationType') == 'STUDENT_ASSIGNMENT':
+            raise HTTPException(405, 'Historical student book allocations cannot be edited')
         data = dict(payload.data)
         actor = None
         if resource == 'exam-results' and existing_data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
@@ -3130,6 +3151,8 @@ def deactivate_school_record(resource: str, record_id: str, request: Request) ->
         require_completed_school_setup(session, company_id, resource)
         record = session.scalar(select(SchoolRecord).where(SchoolRecord.id == record_id, SchoolRecord.company_id == company_id, SchoolRecord.resource == resource))
         if record is None: raise HTTPException(404, 'School record not found')
+        if resource == 'class-book-allocations' and json.loads(record.data_json or '{}').get('allocationType') == 'STUDENT_ASSIGNMENT':
+            raise HTTPException(405, 'Historical student book allocations cannot be archived')
         if resource == 'exam-results':
             try:
                 data = json.loads(record.data_json or '{}')
@@ -3147,6 +3170,71 @@ def deactivate_school_record(resource: str, record_id: str, request: Request) ->
         refresh_school_record_progress(session, company_id, resource, record.updated_at)
         enqueue_outbox(session, company_id=company_id, branch_id='', entity_type=f'school_{resource.replace("-", "_")}', entity_id=record.id, operation='UPSERT', payload=result, idempotency_key=f'school-record:{record.id}:{record.updated_at}')
         session.commit(); return {'record': result}
+
+@app.post('/api/school/books/apply')
+def apply_school_books(request: Request, academicYearId: str, termId: str, className: str, stream: str = '') -> dict:
+    company_id, _ = require_school_setup_access(request, 'owner_settings')
+    if not academicYearId or not termId or not className.strip():
+        raise HTTPException(422, 'Choose an academic year, term and class')
+    with Session(engine) as session:
+        if session.get_bind().dialect.name == 'sqlite':
+            session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+        year = session.scalar(select(AcademicYear).where(AcademicYear.id == academicYearId, AcademicYear.company_id == company_id))
+        term = session.scalar(select(AcademicTerm).where(AcademicTerm.id == termId, AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == academicYearId))
+        if year is None or term is None:
+            raise HTTPException(422, 'Choose a valid academic year and term')
+        rows = session.scalars(select(SchoolRecord).where(
+            SchoolRecord.company_id == company_id,
+            SchoolRecord.resource == 'class-book-allocations',
+            SchoolRecord.active.is_(True),
+        )).all()
+        books = []
+        for row in rows:
+            data = json.loads(row.data_json or '{}')
+            if (data.get('allocationType') != 'STUDENT_ASSIGNMENT'
+                    and data.get('academicYearId') == academicYearId and data.get('termId') == termId
+                    and str(data.get('className', '')).casefold() == className.strip().casefold()
+                    and str(data.get('stream') or '').casefold() == stream.strip().casefold()):
+                books.append((row, data))
+        if not books:
+            raise HTTPException(422, 'Configure at least one book for this class and period first')
+        students = []
+        for row in session.scalars(select(SchoolRecord).where(
+            SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active.is_(True),
+        )):
+            data = json.loads(row.data_json or '{}')
+            if (str(data.get('className') or '').casefold() == className.strip().casefold()
+                    and (not stream or str(data.get('stream') or '').casefold() == stream.strip().casefold())
+                    and str(data.get('status', 'ACTIVE')).upper() not in {'INACTIVE', 'WITHDRAWN', 'ARCHIVED'}):
+                students.append(row)
+        created = skipped = 0
+        now = now_iso()
+        for book, book_data in books:
+            for student in students:
+                key = f'BOOK:{book.id}:{student.id}'
+                if session.scalar(select(SchoolRecord.id).where(
+                    SchoolRecord.company_id == company_id,
+                    SchoolRecord.resource == 'class-book-allocations',
+                    SchoolRecord.record_key == key,
+                )):
+                    skipped += 1
+                    continue
+                data = {**book_data, 'allocationType': 'STUDENT_ASSIGNMENT',
+                        'bookConfigurationId': book.id, 'studentRecordId': student.id,
+                        'studentNumber': student.record_key, 'allocatedAt': now}
+                record = SchoolRecord(id=str(uuid4()), company_id=company_id,
+                    resource='class-book-allocations', record_key=key,
+                    data_json=json.dumps(data, ensure_ascii=False), active=True,
+                    created_at=now, updated_at=now)
+                session.add(record)
+                session.flush()
+                enqueue_outbox(session, company_id=company_id, branch_id='',
+                    entity_type='school_class_book_allocations', entity_id=record.id,
+                    operation='UPSERT', payload=school_record_payload(record),
+                    idempotency_key=f'school-book-allocation:{key}')
+                created += 1
+        session.commit()
+        return {'affectedStudents': len(students), 'created': created, 'skipped': skipped}
 
 @app.post('/api/school/setup/complete')
 def complete_school_setup(request: Request) -> dict:
@@ -3181,6 +3269,38 @@ def school_setup_status() -> dict:
             'ownerRequired': bool(owner and owner.password_hash),
         }
 
+def school_sync_record_details(session: Session, company_id: int) -> list[dict]:
+    entries = session.scalars(select(SyncOutboxModel).where(
+        SyncOutboxModel.company_id == company_id,
+        SyncOutboxModel.branch_id == '',
+        or_(SyncOutboxModel.status == 'PENDING', SyncOutboxModel.conflict_status != 'NONE'),
+    ).order_by(SyncOutboxModel.created_at).limit(100)).all()
+    reasons = {
+        'REMOTE_NEWER': 'The cloud record changed after this local edit. Review both versions before choosing how to resolve it.',
+        'DUPLICATE_FEE_ASSIGNMENT': 'The same fee assignment already exists in the cloud.',
+        'PAYMENT_IDENTITY_CONFLICT': 'A cloud payment with this identity has different financial values.',
+        'PAYMENT_ALLOCATION_CONFLICT': 'The cloud payment allocation differs from the local allocation.',
+        'PAYMENT_REVERSAL_CONFLICT': 'The cloud payment reversal differs from the local reversal.',
+        'REMOTE_PAYMENT_ID_COLLISION': 'The same payment identifier refers to different cloud data.',
+        'REMOTE_PAYMENT_CONFLICT': 'A cloud payment differs from the local payment.',
+        'REMOTE_PAYMENT_REVERSAL': 'The cloud records this payment as reversed.',
+        'DUPLICATE_STAFF_ID': 'This Staff ID is already used in the cloud.',
+    }
+    details = []
+    for entry in entries:
+        record = session.scalar(select(SchoolRecord).where(
+            SchoolRecord.company_id == company_id, SchoolRecord.id == entry.entity_id,
+        ))
+        details.append({
+            'id': entry.id, 'entityType': entry.entity_type,
+            'recordKey': record.record_key if record else entry.entity_id,
+            'operation': entry.operation, 'status': entry.status,
+            'conflictStatus': entry.conflict_status,
+            'reason': reasons.get(entry.conflict_status, 'Awaiting cloud upload' if entry.status == 'PENDING' else ''),
+            'createdAt': entry.created_at,
+        })
+    return details
+
 @app.get('/api/school/sync/status')
 def school_sync_status(request: Request) -> dict:
     company_id = require_school_sync_access(request)
@@ -3190,7 +3310,7 @@ def school_sync_status(request: Request) -> dict:
         conflicts = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.conflict_status != 'NONE')) or 0
         last_synced = session.scalar(select(func.max(SyncOutboxModel.processed_at)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'SYNCED')) or ''
         configured = bool((os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()))
-        return {'pendingCount': int(pending), 'syncedCount': int(synced), 'conflictCount': int(conflicts), 'lastSyncedAt': last_synced, 'cloudConfigured': configured, 'syncState': 'CONFLICT' if conflicts else ('PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED'))}
+        return {'pendingCount': int(pending), 'syncedCount': int(synced), 'conflictCount': int(conflicts), 'lastSyncedAt': last_synced, 'cloudConfigured': configured, 'syncState': 'CONFLICT' if conflicts else ('PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED')), 'pendingRecords': school_sync_record_details(session, company_id)}
 
 @app.post('/api/school/sync/run')
 def run_school_sync(request: Request) -> dict:
@@ -3225,11 +3345,12 @@ def run_school_sync(request: Request) -> dict:
             session.commit()
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
             state = 'CONFLICT' if conflicts else ('SYNCED' if remaining == 0 else ('PARTIAL' if synced or pulled else 'PENDING'))
-            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'finalizedStaffIds': finalized_staff_ids, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded, {pulled} cloud change(s) downloaded and {finalized_staff_ids} provisional Staff ID(s) finalized.'}
+            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'finalizedStaffIds': finalized_staff_ids, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded, {pulled} cloud change(s) downloaded and {finalized_staff_ids} provisional Staff ID(s) finalized.', 'pendingRecords': school_sync_record_details(session, company_id)}
         except Exception as exc:
             print(f'[school-sync] delivery failed: {type(exc).__name__}')
+            session.rollback()
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
-            return {'syncedCount': 0, 'pendingCount': int(remaining), 'syncState': 'SYNC_ERROR', 'message': 'Synchronization failed. Local records remain saved and queued for retry.'}
+            return {'syncedCount': 0, 'pendingCount': int(remaining), 'syncState': 'SYNC_ERROR', 'message': 'Synchronization failed. Local records remain saved and queued for retry.', 'failureReason': type(exc).__name__, 'pendingRecords': school_sync_record_details(session, company_id)}
 
 @app.get('/api/owner')
 def get_owner(request: Request) -> Optional[dict]:

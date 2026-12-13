@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   print: () => ipcRenderer.invoke('desktop:print'),
   exportPdf: (requestedPath?: string, pageSize?: string) =>
     ipcRenderer.invoke('desktop:export-pdf', requestedPath, pageSize),
+  exportSpreadsheet: (content: string, suggestedName?: string) =>
+    ipcRenderer.invoke('desktop:export-spreadsheet', content, suggestedName),
   school: {
     pickLogo: () => ipcRenderer.invoke('school:pick-logo') as Promise<{
       fileName: string;
