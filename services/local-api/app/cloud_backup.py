@@ -87,7 +87,9 @@ def verify_archive_payload(archive: CloudArchive, pg_restore: Path) -> None:
 
 def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
                                          postgres: Path, pg_ctl: Path,
-                                         pg_restore: Path) -> None:
+                                         pg_restore: Path,
+                                         expected_school_identity: tuple[str, str, str] | None = None,
+                                         expected_school_records: int | None = None) -> None:
     """Restore into a fresh private Unix-socket cluster, never a remote server.
 
     Requires trusted, compatible PostgreSQL binaries and a non-root runtime.
@@ -129,6 +131,16 @@ def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
                                  dbname='yk_restore') as restored:
                 if restored.execute('SELECT current_database()').fetchone() != ('yk_restore',):
                     raise RuntimeError('Unexpected restore verification database.')
+                if expected_school_identity is not None:
+                    rows = restored.execute(
+                        'SELECT id::text, workspace_id::text, industry_profile::text FROM public.companies LIMIT 2'
+                    ).fetchall()
+                    if rows != [expected_school_identity]:
+                        raise RuntimeError('Restored school identity does not match the backup source.')
+                if expected_school_records is not None:
+                    count = restored.execute('SELECT count(*) FROM public.school_records').fetchone()[0]
+                    if count != expected_school_records:
+                        raise RuntimeError('Restored school record count does not match the backup source.')
             if not verify_archive_integrity(archive):
                 raise RuntimeError('Archive changed during isolated restoration.')
         finally:
