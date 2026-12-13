@@ -15,7 +15,7 @@ from app.workspace_recovery import WorkspaceIdentity, WorkspaceMismatch, reconci
 
 
 @pytest.mark.skipif(not os.environ.get('YENKASA_TEST_POSTGRESQL_BIN'), reason='Explicit disposable PostgreSQL test runtime required')
-def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
+def test_real_archive_restore_reconciliation_and_rollback(tmp_path, monkeypatch):
     import psycopg
     bin_dir = Path(os.environ['YENKASA_TEST_POSTGRESQL_BIN']).resolve(strict=True)
     tools = {key: bin_dir / key for key in ('pg_dump', 'pg_restore', 'initdb', 'postgres', 'pg_ctl')}
@@ -66,7 +66,52 @@ def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
                 with pytest.raises(WorkspaceMismatch, match='owner evidence'):
                     reconcile_legacy_school_cloud_identity(connection, local, 1, 'wrong-hash',
                                                            'fixture-project', 'postgres', lambda evidence: evidence)
-                assert reconcile(lambda evidence: evidence) == local.workspace_id
+                # Exercise the production orchestration using a real SQLite source
+                # and a private PostgreSQL socket. Only endpoint validation is
+                # replaced; all ownership, backup, restore and SQL logic is real.
+                import hashlib
+                import json
+                import sqlite3
+                from app import school_recovery_service
+                password = 'fixture-owner-password'
+                salt = b'fixture-salt-123'
+                digest = hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 1000).hex()
+                password_hash = f'pbkdf2_sha256$1000${salt.hex()}${digest}'
+                connection.execute("UPDATE school_account_credentials SET password_hash = %s", (password_hash,))
+                connection.commit()
+                workspace = tmp_path / 'workspace'
+                local_data = workspace / 'data'
+                local_data.mkdir(parents=True)
+                local_file = local_data / 'school.db'
+                with sqlite3.connect(local_file) as local_connection:
+                    local_connection.execute('CREATE TABLE companies (id integer PRIMARY KEY, workspace_id text, industry_profile text)')
+                    local_connection.execute("INSERT INTO companies VALUES (1, ?, 'SCHOOL_MANAGEMENT')", (local.workspace_id,))
+                    local_connection.execute('CREATE TABLE owners (id integer PRIMARY KEY, company_id integer, username text, email text, password_hash text)')
+                    local_connection.execute("INSERT INTO owners VALUES (1, 1, 'fixture-owner', 'owner@example.invalid', ?)", (password_hash,))
+                    local_connection.execute('CREATE TABLE school_records (id integer PRIMARY KEY, content text)')
+                    local_connection.executemany("INSERT INTO school_records VALUES (?, 'fixture')", [(n,) for n in range(1, 36)])
+                monkeypatch.setattr(school_recovery_service, 'validated_cloud_connection',
+                    lambda _config: dict(host=str(socket), port=5432, dbname='postgres', user='yk_test', password='fixture-only'))
+                with pytest.raises(WorkspaceMismatch, match='owner authentication'):
+                    school_recovery_service.recover_school_workspace(
+                        str(workspace), 'school.db', 'fixture-owner', 'wrong-password',
+                        {'projectRef': 'fixture-project'}, tools)
+                result = school_recovery_service.recover_school_workspace(
+                    str(workspace), 'school.db', 'fixture-owner', password,
+                    {'projectRef': 'fixture-project'}, tools)
+                assert result['workspaceId'] == local.workspace_id
+                assert Path(result['backupPath']).is_file()
+                assert Path(result['cloudBackupPath']).is_file()
+                journals = list((local_data / 'backups').glob('recovery-*.json'))
+                assert len(journals) == 1
+                journal = json.loads(journals[0].read_text(encoding='utf-8'))
+                assert journal['canonicalWorkspaceId'] == local.workspace_id
+                assert journal['identity']['workspaceId'] == '1'
+                assert journal['identity']['schoolRecordCount'] == 35
+                with sqlite3.connect(local_file) as local_connection:
+                    assert local_connection.execute('SELECT workspace_id FROM companies').fetchone() == (local.workspace_id,)
+                    assert local_connection.execute('SELECT count(*) FROM school_records').fetchone() == (35,)
+
                 assert connection.execute('SELECT workspace_id FROM companies').fetchone() == (local.workspace_id,)
                 assert connection.execute('SELECT workspace_id FROM workspace_manifests').fetchone() == (local.workspace_id,)
                 assert connection.execute('SELECT count(*) FROM school_records').fetchone() == (35,)
