@@ -63,3 +63,19 @@ def verify_archive_integrity(archive: CloudArchive) -> bool:
     return (archive.path.is_file() and not archive.path.is_symlink()
             and archive.path.stat().st_size == archive.size
             and archive_digest(archive.path) == archive.digest)
+
+
+def verify_archive_payload(archive: CloudArchive, pg_restore: Path) -> None:
+    """Decode the entire archive without connecting to any database.
+
+    This checks archive readability, not successful database restoration.
+    """
+    if not pg_restore.is_absolute():
+        raise ValueError('Trusted absolute PostgreSQL tool path is required.')
+    if not verify_archive_integrity(archive):
+        raise RuntimeError('PostgreSQL archive integrity check failed.')
+    subprocess.run([str(pg_restore), '--exit-on-error', '--file', os.devnull,
+                    str(archive.path)], check=True, timeout=1800,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not verify_archive_integrity(archive):
+        raise RuntimeError('PostgreSQL archive changed during verification.')
