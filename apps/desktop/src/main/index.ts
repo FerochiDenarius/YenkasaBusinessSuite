@@ -547,6 +547,13 @@ ipcMain.handle('database:discover', async (event) => {
     const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
     const mismatch = duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
+    // A legacy identity is a recovery candidate, never an authorized match.
+    const legacyVerification = Boolean(!duplicateIdentity && associatedCloud && mismatch &&
+      local.metadata.organizationId && local.metadata.organizationId === associatedCloud.metadata.organizationId &&
+      local.metadata.industryId && local.metadata.industryId === associatedCloud.metadata.industryId &&
+      (!local.metadata.workspaceId || !associatedCloud.metadata.workspaceId ||
+        local.metadata.workspaceId === local.metadata.organizationId ||
+        associatedCloud.metadata.workspaceId === associatedCloud.metadata.organizationId));
     const pending = Boolean(local.workspace && local.metadata.reason === 'organization_pending');
     const legacy = Boolean(local.metadata.reason === 'legacy_migration_required' && local.metadata.organizationId &&
       local.metadata.industryId && (!local.workspace || local.workspace.industryId === local.metadata.industryId));
@@ -575,7 +582,7 @@ ipcMain.handle('database:discover', async (event) => {
       schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
       selectable: canSelect,
       industryIdForSelection: canSelect ? selectableIndustry : null,
-      details: duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
+      details: legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
     });
   }
   for (const cloud of cloudRows) {
