@@ -101,10 +101,11 @@ def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
         raise ValueError('Trusted absolute PostgreSQL tool paths are required.')
     verify_archive_payload(archive, pg_restore)
     env = {k: v for k, v in os.environ.items() if not k.startswith('PG')}
-    def run(args, timeout=120):
-        subprocess.run([str(a) for a in args], env=env, check=True,
-                       timeout=timeout, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
+    def run(args, timeout=120, capture=False):
+        return subprocess.run([str(a) for a in args], env=env, check=True,
+                              timeout=timeout, text=True,
+                              stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).stdout
     with tempfile.TemporaryDirectory(prefix='ykpg-', dir='/tmp') as root:
         directory = Path(root)
         data = directory / 'data'
@@ -119,28 +120,34 @@ def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
             run([pg_ctl, '-D', data, '-p', postgres, '-w', '-l', directory / 'server.log', 'start'])
             # Do not execute archive SQL as the cluster superuser. Extensions or
             # commands that require elevated privileges must fail verification.
-            import psycopg
-            with psycopg.connect(host=str(socket), user='yk_cluster_admin',
-                                 dbname='postgres', autocommit=True) as admin:
-                admin.execute('CREATE ROLE yk_verify LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION')
-                admin.execute('CREATE DATABASE yk_restore OWNER yk_verify')
+            import csv
+            import io
+            psql = pg_restore.parent / 'psql'
+
+            def query(user, database, sql):
+                output = run([psql, '--no-psqlrc', '--no-password', '--host', socket,
+                              '--port', '5432', '--username', user, '--dbname', database,
+                              '--set', 'ON_ERROR_STOP=1', '--csv', '--tuples-only',
+                              '--command', sql], capture=True)
+                return list(csv.reader(io.StringIO(output)))
+
+            query('yk_cluster_admin', 'postgres',
+                  'CREATE ROLE yk_verify LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION')
+            query('yk_cluster_admin', 'postgres', 'CREATE DATABASE yk_restore OWNER yk_verify')
             run([pg_restore, '--exit-on-error', '--no-owner', '--no-privileges',
-                 '--no-password', '--host', socket, '--username', 'yk_verify',
-                 '--dbname', 'yk_restore', archive.path], timeout=1800)
-            with psycopg.connect(host=str(socket), user='yk_verify',
-                                 dbname='yk_restore') as restored:
-                if restored.execute('SELECT current_database()').fetchone() != ('yk_restore',):
-                    raise RuntimeError('Unexpected restore verification database.')
-                if expected_school_identity is not None:
-                    rows = restored.execute(
-                        'SELECT id::text, workspace_id::text, industry_profile::text FROM public.companies LIMIT 2'
-                    ).fetchall()
-                    if rows != [expected_school_identity]:
-                        raise RuntimeError('Restored school identity does not match the backup source.')
-                if expected_school_records is not None:
-                    count = restored.execute('SELECT count(*) FROM public.school_records').fetchone()[0]
-                    if count != expected_school_records:
-                        raise RuntimeError('Restored school record count does not match the backup source.')
+                 '--no-password', '--host', socket, '--port', '5432',
+                 '--username', 'yk_verify', '--dbname', 'yk_restore', archive.path], timeout=1800)
+            if query('yk_verify', 'yk_restore', 'SELECT current_database()') != [['yk_restore']]:
+                raise RuntimeError('Unexpected restore verification database.')
+            if expected_school_identity is not None:
+                rows = query('yk_verify', 'yk_restore',
+                             'SELECT id::text, workspace_id::text, industry_profile::text FROM public.companies LIMIT 2')
+                if rows != [list(expected_school_identity)]:
+                    raise RuntimeError('Restored school identity does not match the backup source.')
+            if expected_school_records is not None:
+                count = query('yk_verify', 'yk_restore', 'SELECT count(*) FROM public.school_records')
+                if count != [[str(expected_school_records)]]:
+                    raise RuntimeError('Restored school record count does not match the backup source.')
             if not verify_archive_integrity(archive):
                 raise RuntimeError('Archive changed during isolated restoration.')
         finally:
