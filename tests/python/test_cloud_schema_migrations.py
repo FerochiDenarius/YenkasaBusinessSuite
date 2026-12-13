@@ -17,12 +17,12 @@ EXPECTED_TABLES = {
     'account_security_events', 'staff_id_sequences', 'school_fee_legacy_balances',
     'school_fee_payments', 'school_fee_payment_allocations',
     'school_fee_payment_reversals', 'school_fee_receipt_sequences',
-    'school_fee_collection_authorities', 'school_fee_assignment_keys',
+    'school_fee_collection_authorities', 'school_fee_assignment_keys', 'workspace_manifests',
 }
 EXPECTED_MIGRATIONS = {
     '0001_school_cloud', '0002_account_recovery',
     '0003_school_profile_abbreviation', '0004_school_fee_ledger',
-    '0005_workspace_identity',
+    '0005_workspace_identity', '0006_workspace_manifest',
 }
 
 
@@ -86,7 +86,7 @@ class MigrationCursor:
         return getattr(self, 'rows', [])
 
 
-def test_standalone_migrations_define_all_eighteen_tables_and_fee_security():
+def test_standalone_migrations_define_all_nineteen_tables_and_security():
     migration_dir = Path(__file__).parents[2] / 'services' / 'cloud-api' / 'industry_migrations' / 'school_management'
     migrations = sorted(migration_dir.glob('[0-9][0-9][0-9][0-9]_*.sql'))
     sql = '\n'.join(path.read_text(encoding='utf-8') for path in migrations)
@@ -115,7 +115,7 @@ def test_fresh_cloud_database_runs_all_sql_migrations(monkeypatch):
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'initialized'
     assert database.applied == EXPECTED_MIGRATIONS
-    assert len(database.executed_migrations) == 5
+    assert len(database.executed_migrations) == 6
 
 
 def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
@@ -124,7 +124,7 @@ def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'upgraded'
     assert database.applied == EXPECTED_MIGRATIONS
-    assert len(database.executed_migrations) == 4
+    assert len(database.executed_migrations) == 5
 
 
 def test_completed_cloud_migrations_are_not_replayed(monkeypatch):
@@ -135,3 +135,29 @@ def test_completed_cloud_migrations_are_not_replayed(monkeypatch):
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'verified'
     assert database.executed_migrations == []
+
+
+def test_manifest_migration_security_contract():
+    sql = (Path(__file__).parents[2] / 'services/cloud-api/industry_migrations/school_management/0006_workspace_manifest.sql').read_text(encoding='utf-8')
+    for required in (
+        'REFERENCES public.companies(workspace_id) ON DELETE RESTRICT',
+        'ENABLE ROW LEVEL SECURITY',
+        'REVOKE ALL ON public.workspace_manifests FROM PUBLIC',
+        "ARRAY['anon', 'authenticated']",
+        'id::text = NEW.organization_id',
+        'industry_profile::text = NEW.industry_id',
+        'NEW.generation <= OLD.generation',
+        'NEW.project_ref IS DISTINCT FROM OLD.project_ref',
+        'NEW.database_name IS DISTINCT FROM OLD.database_name',
+        'BEFORE INSERT OR UPDATE ON public.workspace_manifests',
+    ):
+        assert required in sql
+
+
+def test_existing_workspace_identity_schema_applies_only_manifest(monkeypatch):
+    database = MigrationDatabase(has_companies=True, applied=EXPECTED_MIGRATIONS - {'0006_workspace_manifest'})
+    monkeypatch.setattr(psycopg, 'connect', database.connect)
+    assert main_module.ensure_school_cloud_schema('postgresql://test') == 'upgraded'
+    assert database.applied == EXPECTED_MIGRATIONS
+    assert len(database.executed_migrations) == 1
+    assert 'CREATE TABLE IF NOT EXISTS public.workspace_manifests' in database.executed_migrations[0]
