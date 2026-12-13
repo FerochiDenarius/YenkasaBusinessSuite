@@ -649,7 +649,7 @@ ipcMain.handle('database:create-workspace', async (event, input: { industryId: I
       const assessed = JSON.parse(await databaseHelper('--cloud-database-admin', [],
         { config: credentials, industry: industryId, operation: 'create' })) as CloudAssessment;
       if (assessed.state !== 'database_initialized') {
-        throw new Error(assessed.message ?? 'Use an empty cloud database for a new organization. Existing organizations must be opened from Available Databases.');
+        throw new Error(assessed.message ?? 'Use an empty cloud database for a new organization. Existing organizations must keep their original records.');
       }
       await validateCloudAssociation(workspace, assessed);
     }
@@ -1099,6 +1099,22 @@ function productIconPath(): string {
   );
 }
 
+// Use the current Suite renderer for every entry point, including switches
+// from a separately installed industry. Never load a stale disk bundle in dev.
+function loadSuiteRenderer(window: BrowserWindow, configureIndustry?: IndustryId): Promise<void> {
+  if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
+    const url = new URL(process.env.ELECTRON_RENDERER_URL);
+    for (const key of ['coreUpdate', 'bundledSchool', 'configureIndustry', 'chooseWorkspace', 'beverageLogin']) {
+      url.searchParams.delete(key);
+    }
+    if (configureIndustry) url.searchParams.set('configureIndustry', configureIndustry);
+    return window.loadURL(url.href);
+  }
+  return window.loadFile(join(__dirname, '../renderer/index.html'), {
+    query: configureIndustry ? { configureIndustry } : undefined,
+  });
+}
+
 async function createWindow(configureIndustry?: IndustryId): Promise<BrowserWindow> {
   const iconPath = productIconPath();
   const window = new BrowserWindow({
@@ -1123,7 +1139,7 @@ async function createWindow(configureIndustry?: IndustryId): Promise<BrowserWind
   window.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key.toLowerCase() === 'i' && input.shift && (process.platform === 'darwin' ? input.meta : input.control)) {
       event.preventDefault();
-      void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { chooseWorkspace: '1' } });
+      void loadSuiteRenderer(window).catch(error => dialog.showErrorBox('Unable to open industry selection', String(error.message)));
     }
   });
   window.webContents.on('did-fail-load', (_event, code, description, url) => {
@@ -1141,13 +1157,7 @@ window.webContents.on('console-message', (...args) => {
 
   // Always enter through the Suite welcome screen. A saved workspace remains
   // active on disk, but must not bypass workspace selection or authentication.
-  if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
-    const url = new URL(process.env.ELECTRON_RENDERER_URL);
-    if (configureIndustry) url.searchParams.set('configureIndustry', configureIndustry);
-    await window.loadURL(url.href);
-  } else {
-    await window.loadFile(join(__dirname, '../renderer/index.html'), { query: configureIndustry ? { configureIndustry } : undefined });
-  }
+  await loadSuiteRenderer(window, configureIndustry);
   return window;
 }
 
@@ -1358,7 +1368,7 @@ app.whenReady().then(async () => {
       { label: 'Workspaces', submenu: [
         { label: 'Choose industry...', accelerator: 'CmdOrCtrl+Shift+I', click: () => {
           const window = BrowserWindow.getAllWindows()[0];
-          if (window) void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { chooseWorkspace: '1' } });
+          if (window) void loadSuiteRenderer(window).catch(error => dialog.showErrorBox('Unable to open industry selection', String(error.message)));
         } },
         ...industryPackageCatalog.filter(item => item.releaseStatus !== 'COMING_SOON').map(item => ({ label: item.packageName, click: () => {
           void switchOrganizationWorkspace(item.industryId).catch(error => dialog.showErrorBox('Unable to switch workspace', String(error.message)));

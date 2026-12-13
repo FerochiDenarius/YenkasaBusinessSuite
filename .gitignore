@@ -46,3 +46,6 @@ __pycache__/
 ._*
 
 apps/desktop/release-*/
+
+# Electron Vite generated output; always rebuild from source.
+/apps/desktop/out/
