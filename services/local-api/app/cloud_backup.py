@@ -108,16 +108,27 @@ def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
         data = directory / 'data'
         socket = directory / 'socket'
         socket.mkdir(mode=0o700)
-        run([initdb, '-D', data, '-U', 'yk_verify', '--auth=trust', '--no-sync'])
+        run([initdb, '-D', data, '-U', 'yk_cluster_admin', '--auth=trust', '--no-sync'])
         # No TCP listener; the socket is accessible only inside the private directory.
         with (data / 'postgresql.conf').open('a', encoding='utf-8') as config:
             config.write("\nlisten_addresses = ''\nunix_socket_directories = '" +
                          str(socket).replace("'", "''") + "'\nunix_socket_permissions = 0700\n")
         try:
             run([pg_ctl, '-D', data, '-p', postgres, '-w', '-l', directory / 'server.log', 'start'])
+            # Do not execute archive SQL as the cluster superuser. Extensions or
+            # commands that require elevated privileges must fail verification.
+            import psycopg
+            with psycopg.connect(host=str(socket), user='yk_cluster_admin',
+                                 dbname='postgres', autocommit=True) as admin:
+                admin.execute('CREATE ROLE yk_verify LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION')
+                admin.execute('CREATE DATABASE yk_restore OWNER yk_verify')
             run([pg_restore, '--exit-on-error', '--no-owner', '--no-privileges',
                  '--no-password', '--host', socket, '--username', 'yk_verify',
-                 '--dbname', 'postgres', archive.path], timeout=1800)
+                 '--dbname', 'yk_restore', archive.path], timeout=1800)
+            with psycopg.connect(host=str(socket), user='yk_verify',
+                                 dbname='yk_restore') as restored:
+                if restored.execute('SELECT current_database()').fetchone() != ('yk_restore',):
+                    raise RuntimeError('Unexpected restore verification database.')
             if not verify_archive_integrity(archive):
                 raise RuntimeError('Archive changed during isolated restoration.')
         finally:
