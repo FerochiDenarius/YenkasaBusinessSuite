@@ -80,12 +80,18 @@ def recover_school_workspace(directory, name, username, password, config, tools)
                     cursor.execute('SELECT 1 FROM public.workspace_manifests LIMIT 1')
                     if cursor.fetchone() is not None:
                         raise WorkspaceMismatch('Existing cloud manifest requires authorized review.')
+                    cursor.execute('SELECT count(*) FROM public.school_records')
+                    expected_records = cursor.fetchone()[0]
                 archive = create_cloud_archive(
                     pg_dump=Path(tools['pg_dump']), pg_restore=Path(tools['pg_restore']),
                     directory=backup_dir, host=connection_args['host'], port=connection_args['port'],
                     database=connection_args['dbname'], username=connection_args['user'],
                     password=connection_args['password'])
-                verify_archive_in_disposable_cluster(archive, **{key: Path(tools[key]) for key in ('initdb', 'postgres', 'pg_ctl', 'pg_restore')})
+                verify_archive_in_disposable_cluster(
+                    archive, **{key: Path(tools[key]) for key in ('initdb', 'postgres', 'pg_ctl', 'pg_restore')},
+                    expected_school_identity=(candidate.organization_id, candidate.workspace_id, candidate.industry_id),
+                    expected_school_records=expected_records,
+                )
 
                 def persist_identity(evidence):
                     if not verify_archive_integrity(archive):
