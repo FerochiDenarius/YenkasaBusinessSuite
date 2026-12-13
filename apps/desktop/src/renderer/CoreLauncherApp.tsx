@@ -78,7 +78,7 @@ export function CoreLauncherApp() {
     };
   }, []);
 
-  // Open a saved workspace or create its local database before connection setup.
+  // Let the main process find registered or legacy local workspaces before creating one.
   const selectIndustry = async (industry: IndustryProfile) => {
     if (selectionInProgress.current) return;
     selectionInProgress.current = true;
@@ -87,12 +87,7 @@ export function CoreLauncherApp() {
     try {
       const bridge = window.desktopBridge;
       if (!bridge?.workspace) throw new Error('Workspace service is unavailable.');
-      const saved = await bridge.workspace.list();
-      const switching = saved.some(item => item.industryId === industry)
-        ? await bridge.workspace.open(industry)
-        : (await bridge.workspace.createDatabase({
-          industryId: industry, localDatabaseName: `${industry.toLowerCase()}.db`,
-        })).opened;
+      const switching = await bridge.workspace.open(industry);
       if (switching) return;
       const active = await bridge.workspace.current();
       if (!active || active.industryId !== industry) throw new Error('The selected industry workspace is not active.');

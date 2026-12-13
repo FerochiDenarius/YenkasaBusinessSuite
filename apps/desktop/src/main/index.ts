@@ -257,8 +257,8 @@ async function writeCloudConfig(configPath: string, stored: StoredCloudConfig): 
     Boolean(decryptCloudPasswordSync({ ...stored, encryptedPassword: encrypted })));
 }
 
-async function validateCloudAssociation(workspace: Workspace | undefined, configPath: string, verification: CloudAssessment,
-  credentials: StoredCloudConfig, repair = false, configurationOnly = false): Promise<void> {
+async function validateCloudAssociation(workspace: Workspace | undefined, verification: CloudAssessment,
+  repair = false, configurationOnly = false): Promise<void> {
   if (configurationOnly ? !verification.available : !verification.compatible) throw new Error(verification.message ?? 'Test the PostgreSQL connection successfully before saving.');
   if (repair) return; // Credentials only. cloudCredentials already verifies the saved target is unchanged.
   if (!workspace) throw new Error('Choose an industry workspace first.');
@@ -267,15 +267,6 @@ async function validateCloudAssociation(workspace: Workspace | undefined, config
     if (!local.compatible || !local.organizationId || local.organizationId !== verification.organizationId ||
         local.workspaceId !== verification.workspaceId || local.industryId !== workspace.industryId) {
       throw new Error('This initialized database belongs to another organization or needs verified association.');
-    }
-  }
-  for (const other of workspaces.list()) {
-    const path = join(workspaces.path(other), 'cloud-database-config.json');
-    if (path === configPath) continue;
-    const saved = readStoredCloudConfig(path);
-    if (saved?.databaseHost.toLowerCase() === credentials.databaseHost.toLowerCase() &&
-        saved.databasePort === credentials.databasePort && saved.databaseName === credentials.databaseName) {
-      throw new Error('This cloud database is already configured for another workspace on this device.');
     }
   }
 }
@@ -288,7 +279,7 @@ ipcMain.handle('cloud:save-config', async (event, input: CloudConfigInput, id?: 
     const configPath = selectedCloudPath(id);
     const credentials = await cloudCredentials(input, id);
     const verification = await assessCloud(input, id);
-    await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), configPath, verification, credentials, Boolean(id), !id);
+    await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), verification, Boolean(id), !id);
     const stored = protectCloudConfig(credentials);
     // Once verified credentials are committed to disk, a runtime error must
     // never erase them. A later launch can retry with the saved settings.
@@ -651,7 +642,7 @@ ipcMain.handle('database:create-workspace', async (event, input: { industryId: I
       if (assessed.state !== 'database_initialized') {
         throw new Error(assessed.message ?? 'Use an empty cloud database for a new organization. Existing organizations must be opened from Available Databases.');
       }
-      await validateCloudAssociation(workspace, configPath, assessed, credentials);
+      await validateCloudAssociation(workspace, assessed);
     }
     const result = JSON.parse(await databaseHelper('--local-database-admin', [], {
       operation: 'create', directory: data, name: workspace.localDatabaseName, industry: industryId, workspace: workspace.id,

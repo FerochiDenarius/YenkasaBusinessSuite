@@ -463,12 +463,7 @@ const selectIndustry = async (profile: LauncherIndustry) => {
       throw new Error('Workspace service is unavailable.');
     }
 
-    const saved = await bridge.workspace.list();
-    const switching = saved.some(item => item.industryId === profile)
-      ? await bridge.workspace.open(profile)
-      : (await bridge.workspace.createDatabase({
-        industryId: profile, localDatabaseName: `${profile.toLowerCase()}.db`,
-      })).opened;
+    const switching = await bridge.workspace.open(profile);
 
     if (switching || profile === 'BEVERAGE_WATER_MANUFACTURING') return;
 
