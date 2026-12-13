@@ -99,8 +99,21 @@ def inspect_workspace(directory: str, name=None) -> dict:
     backup_dir = database.parent / 'backups'
     backup_dir.mkdir(exist_ok=True, mode=0o700)
     backup = backup_dir / f'workspace-registration-{uuid4().hex}.db'
-    backup_database(database, backup)
-    return {'industryId': industry, 'workspaceId': identity, 'backupPath': str(backup)}
+    if backup_dir.is_symlink():
+        raise ValueError('Invalid database backup location.')
+    counts = backup_database(database, backup)
+    try:
+        # Validate the snapshot itself, not just the source inspected earlier.
+        with closing(open_database(backup)) as copy:
+            saved = copy.execute(f'SELECT {industry_column}, {identity_column}, id FROM companies LIMIT 2').fetchall()
+        if len(saved) != 1 or saved[0][:2] != (industry, identity):
+            raise ValueError('Organization changed while preparing the backup.')
+        return {'industryId': industry, 'workspaceId': identity,
+                'organizationId': str(saved[0][2]), 'backupPath': str(backup),
+                'recordCounts': counts}
+    except BaseException:
+        backup.unlink(missing_ok=True)
+        raise
 
 
 def migrate_local_database(directory, old_name, new_name, username, password):
