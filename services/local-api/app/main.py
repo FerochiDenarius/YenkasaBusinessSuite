@@ -7245,6 +7245,48 @@ def secure_cloud_postgres_url(cloud_url: str) -> str:
         query.append('sslmode=require')
     return urlunsplit((parts.scheme, parts.netloc, parts.path, '&'.join(query), parts.fragment))
 
+@app.get('/api/workspace/manifest')
+def retrieve_workspace_manifest(request: Request) -> dict:
+    require_authenticated_owner(request)
+    import psycopg
+    cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
+    project_ref = os.getenv('SUPABASE_PROJECT_REF', '').strip()
+    if not cloud_url or not project_ref:
+        raise HTTPException(409, 'Cloud configuration is required')
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None or not company.workspace_id or not company.industry_profile:
+            raise HTTPException(409, 'Local workspace identity is missing')
+        identity = (str(company.id), str(company.workspace_id), company.industry_profile)
+    try:
+        with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute('SET TRANSACTION READ ONLY')
+                cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2')
+                rows = cursor.fetchall()
+                if len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != identity:
+                    raise HTTPException(409, 'Cloud workspace identity does not match')
+                cursor.execute("""
+                    SELECT schema_version, organization_id, industry_id, project_ref,
+                           database_name, generation, recorded_at, current_database()
+                    FROM public.workspace_manifests WHERE workspace_id = %s
+                """, (identity[1],))
+                saved = cursor.fetchone()
+                if saved is None:
+                    raise HTTPException(404, 'Cloud manifest not found')
+                if (saved[0] != 1 or tuple(saved[1:4]) != (identity[0], identity[2], project_ref)
+                        or saved[4] != saved[7] or saved[5] < 1):
+                    raise HTTPException(409, 'Cloud manifest association differs')
+                return {'schemaVersion': saved[0], 'organizationId': identity[0],
+                        'workspaceId': identity[1], 'industryId': identity[2],
+                        'projectRef': saved[3], 'databaseName': saved[4],
+                        'generation': saved[5], 'recordedAt': saved[6].isoformat()}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, 'Cloud manifest retrieval unavailable') from None
+
+
 @app.post('/api/workspace/manifest/backup')
 def backup_workspace_manifest(request: Request) -> dict:
     owner_id = require_authenticated_owner(request)
