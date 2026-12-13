@@ -327,6 +327,23 @@ def discover_cloud_workspace(config: dict) -> dict:
         return {'available': False, 'compatible': False, 'reason': 'cloud_unavailable', 'detail': error.__class__.__name__}
 
 
+
+def backup_legacy_school_workspace(directory, name, organization_id, workspace_id):
+    """Create a verified pre-reconciliation snapshot without modifying the source."""
+    from uuid import UUID
+
+    if str(UUID(workspace_id)) != workspace_id:
+        raise ValueError('A canonical workspace UUID is required.')
+    snapshot = inspect_workspace(directory, name)
+    if (snapshot.get('industryId') != 'SCHOOL_MANAGEMENT'
+            or snapshot.get('organizationId') != str(organization_id)
+            or snapshot.get('workspaceId') != workspace_id
+            or not snapshot.get('backupPath')):
+        raise ValueError('School workspace identity changed before backup.')
+    verify_backup(Path(snapshot['backupPath']), snapshot['recordCounts'])
+    return snapshot
+
+
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--discover-workspace':
         print(json.dumps(discover_workspace(sys.argv[2])))
