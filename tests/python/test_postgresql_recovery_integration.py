@@ -25,7 +25,7 @@ def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
         subprocess.run([str(a) for a in args], env=env, check=True, timeout=120,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    with tempfile.TemporaryDirectory(prefix='ykpg-test-') as work:
+    with tempfile.TemporaryDirectory(prefix='ykpg-test-', dir='/tmp') as work:
         data = Path(work) / 'data'
         socket = Path(work) / 's'
         socket.mkdir(mode=0o700)
@@ -36,10 +36,10 @@ def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
         try:
             run(tools['pg_ctl'], '-D', data, '-p', tools['postgres'], '-w', '-l', Path(work) / 'server.log', 'start')
             with psycopg.connect(host=str(socket), dbname='postgres', user='yk_test') as connection:
-                connection.execute('CREATE TABLE companies (id integer PRIMARY KEY, workspace_id varchar(36) UNIQUE, industry_profile text)')
-                connection.execute("INSERT INTO companies VALUES (1, '1', 'SCHOOL_MANAGEMENT')")
-                connection.execute('CREATE TABLE school_account_credentials (company_id integer, account_type text, account_id text, password_hash text, active boolean)')
-                connection.execute("INSERT INTO school_account_credentials VALUES (1, 'OWNER', '1', 'fixture-hash', true)")
+                connection.execute('CREATE TABLE companies (id varchar(36) PRIMARY KEY, workspace_id varchar(36) UNIQUE, industry_profile text)')
+                connection.execute("INSERT INTO companies VALUES ('1', '1', 'SCHOOL_MANAGEMENT')")
+                connection.execute('CREATE TABLE school_account_credentials (company_id varchar(36), account_type text, account_id text, password_hash text, active boolean)')
+                connection.execute("INSERT INTO school_account_credentials VALUES ('1', 'OWNER', '1', 'fixture-hash', true)")
                 connection.execute('CREATE TABLE school_records (id integer PRIMARY KEY, content text)')
                 connection.execute("INSERT INTO school_records SELECT n, 'fixture' FROM generate_series(1,35) n")
                 migration = Path(__file__).parents[2] / 'services/cloud-api/industry_migrations/school_management/0006_workspace_manifest.sql'
@@ -48,7 +48,14 @@ def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
                 archive = create_cloud_archive(pg_dump=tools['pg_dump'], pg_restore=tools['pg_restore'],
                                                directory=tmp_path, host=str(socket), port=5432,
                                                database='postgres', username='yk_test', password='fixture-only')
-                verify_archive_in_disposable_cluster(archive, **{k: tools[k] for k in ('initdb', 'postgres', 'pg_ctl', 'pg_restore')})
+                restore_tools = {k: tools[k] for k in ('initdb', 'postgres', 'pg_ctl', 'pg_restore')}
+                with pytest.raises(RuntimeError, match='record count'):
+                    verify_archive_in_disposable_cluster(archive, **restore_tools,
+                        expected_school_identity=('1', '1', 'SCHOOL_MANAGEMENT'),
+                        expected_school_records=36)
+                verify_archive_in_disposable_cluster(archive, **restore_tools,
+                    expected_school_identity=('1', '1', 'SCHOOL_MANAGEMENT'),
+                    expected_school_records=35)
                 local = WorkspaceIdentity('1', str(uuid4()), 'SCHOOL_MANAGEMENT')
                 def reconcile(backup):
                     return reconcile_legacy_school_cloud_identity(connection, local, 1, 'fixture-hash', 'fixture-project', 'postgres', backup)
@@ -56,10 +63,14 @@ def test_real_archive_restore_reconciliation_and_rollback(tmp_path):
                     reconcile(lambda evidence: {})
                 assert connection.execute('SELECT workspace_id FROM companies').fetchone() == ('1',)
                 connection.rollback()
+                with pytest.raises(WorkspaceMismatch, match='owner evidence'):
+                    reconcile_legacy_school_cloud_identity(connection, local, 1, 'wrong-hash',
+                                                           'fixture-project', 'postgres', lambda evidence: evidence)
                 assert reconcile(lambda evidence: evidence) == local.workspace_id
                 assert connection.execute('SELECT workspace_id FROM companies').fetchone() == (local.workspace_id,)
                 assert connection.execute('SELECT workspace_id FROM workspace_manifests').fetchone() == (local.workspace_id,)
                 assert connection.execute('SELECT count(*) FROM school_records').fetchone() == (35,)
+                assert connection.execute("SELECT count(*) FROM school_records WHERE content = 'fixture'").fetchone() == (35,)
         finally:
             if (data / 'postmaster.pid').exists():
                 run(tools['pg_ctl'], '-D', data, '-w', '-m', 'immediate', 'stop')
