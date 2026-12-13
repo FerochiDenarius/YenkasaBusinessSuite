@@ -463,7 +463,12 @@ const selectIndustry = async (profile: LauncherIndustry) => {
       throw new Error('Workspace service is unavailable.');
     }
 
-    const switching = await bridge.workspace.open(profile);
+    const saved = await bridge.workspace.list();
+    const switching = saved.some(item => item.industryId === profile)
+      ? await bridge.workspace.open(profile)
+      : (await bridge.workspace.createDatabase({
+        industryId: profile, localDatabaseName: `${profile.toLowerCase()}.db`,
+      })).opened;
 
     if (switching || profile === 'BEVERAGE_WATER_MANUFACTURING') return;
 
@@ -483,24 +488,7 @@ const selectIndustry = async (profile: LauncherIndustry) => {
       companyFound: selected.organizationConfigured
     }));
 
-    if (selected.organizationConfigured && !import.meta.env.DEV && bridge.industry) {
-      const packages = await bridge.industry.installed();
-
-      if (packages.some((item) => item.industryId === profile)) {
-        await bridge.industry.launchInstalled(profile);
-        return;
-      }
-    }
-
-    if (selected.organizationConfigured) {
-      setActive(
-        profile === 'SCHOOL_MANAGEMENT'
-          ? 'School Setup'
-          : 'Owner Login'
-      );
-    } else {
-      setDatabaseStage(true);
-    }
+    setDatabaseStage(true);
 
   } catch (reason) {
     window.alert(
@@ -518,8 +506,10 @@ const selectIndustry = async (profile: LauncherIndustry) => {
         return;
       }
     }
+    const latestStatus = await installationApi.status();
+    setInstallationStatus(latestStatus);
     setDatabaseStage(false);
-    setActive(industryProfile === 'SCHOOL_MANAGEMENT' ? 'School Setup' : 'Business Information');
+    setActive(latestStatus.companyFound ? 'Owner Login' : 'Business Information');
   }} />;
   if (industryProfile === 'SCHOOL_MANAGEMENT' && import.meta.env.DEV) {
     return <Suspense fallback={<div className="industry-loading">Opening School Management…</div>}><DevelopmentSchoolManagementApp
