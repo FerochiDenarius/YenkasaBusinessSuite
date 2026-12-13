@@ -1028,6 +1028,45 @@ async function observeWorkspaceDatabase(workspace: Workspace): Promise<void> {
   });
 }
 
+let setupObservationTimer: ReturnType<typeof setTimeout> | undefined;
+let setupObservationGeneration = 0;
+
+function stopSetupObservation(): void {
+  setupObservationGeneration++;
+  if (setupObservationTimer) clearTimeout(setupObservationTimer);
+  setupObservationTimer = undefined;
+}
+
+function watchPendingOrganization(workspace: Workspace): void {
+  stopSetupObservation();
+  const generation = setupObservationGeneration;
+  const schedule = () => {
+    if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id ||
+        workspaces.get(workspace.id)?.manifest || shuttingDown) return;
+    setupObservationTimer = setTimeout(async () => {
+      try {
+        if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id) return;
+        const current = JSON.parse(await databaseHelper('--discover-workspace', [
+          workspaces.path(workspace), workspaces.databaseName(workspace),
+        ]));
+        if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id ||
+            workspaces.get(workspace.id)?.manifest) return;
+        if (current.compatible && current.organizationId && current.workspaceId &&
+            current.industryId === workspace.industryId) {
+          workspaces.recordDatabaseObservation(workspace.id, {
+            schemaVersion: 1, organizationId: current.organizationId,
+            workspaceId: current.workspaceId, observedAt: new Date().toISOString(),
+          });
+        }
+      } catch {
+        console.warn('[workspace] Pending organization manifest observation failed; will retry.');
+      } finally { schedule(); }
+    }, 15000);
+    setupObservationTimer.unref();
+  };
+  schedule();
+}
+
 async function startWorkspaceBackend(): Promise<void> {
   const workspace = workspaces.active();
   if (workspace && workspace.industryId !== independentIndustry) await observeWorkspaceDatabase(workspace);
@@ -1048,10 +1087,14 @@ async function startWorkspaceBackend(): Promise<void> {
   }
   await startLocalApi();
   await waitForLocalApiReady();
-  if (workspace) await observeWorkspaceDatabase(workspace);
+  if (workspace) {
+    await observeWorkspaceDatabase(workspace);
+    watchPendingOrganization(workspace);
+  }
 }
 
 async function stopWorkspaceBackend(): Promise<void> {
+  stopSetupObservation();
   if (pairedRuntime) {
     await pairedRuntime.stop();
     pairedRuntime = undefined;
