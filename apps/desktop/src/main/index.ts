@@ -1069,7 +1069,7 @@ function watchPendingOrganization(workspace: Workspace): void {
 
 async function startWorkspaceBackend(): Promise<void> {
   const workspace = workspaces.active();
-  if (workspace && workspace.industryId !== independentIndustry) await observeWorkspaceDatabase(workspace);
+  if (workspace) await observeWorkspaceDatabase(workspace);
   if (workspace?.industryId === independentIndustry) {
     if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
     if (pairedRuntime) throw new Error('Independent runtime already owned.');
@@ -1078,6 +1078,8 @@ async function startWorkspaceBackend(): Promise<void> {
     try {
       await runtime.start({ id: workspace.id, industryId: workspace.industryId,
         dataDirectory: join(workspaces.path(workspace), 'data') });
+      await observeWorkspaceDatabase(workspace);
+      watchPendingOrganization(workspace);
     } catch (error) {
       try { await stopWorkspaceBackend(); }
       catch (cleanup) { throw new AggregateError([error, cleanup], 'Independent runtime startup and cleanup failed.'); }
