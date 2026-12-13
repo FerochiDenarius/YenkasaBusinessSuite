@@ -263,7 +263,7 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
         'account_security_events', 'staff_id_sequences', 'school_fee_legacy_balances',
         'school_fee_payments', 'school_fee_payment_allocations',
         'school_fee_payment_reversals', 'school_fee_receipt_sequences',
-        'school_fee_collection_authorities', 'school_fee_assignment_keys',
+        'school_fee_collection_authorities', 'school_fee_assignment_keys', 'workspace_manifests',
     ]
 
     class Cursor:
@@ -307,7 +307,7 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
     assert applied_migrations == {
         '0001_school_cloud', '0002_account_recovery',
         '0003_school_profile_abbreviation', '0004_school_fee_ledger',
-        '0005_workspace_identity',
+        '0005_workspace_identity', '0006_workspace_manifest',
     }
     assert 'NeverReturned' not in response.text
 
