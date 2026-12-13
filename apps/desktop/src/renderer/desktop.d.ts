@@ -26,7 +26,6 @@ declare global {
         list: () => Promise<Array<{ id: string; industryId: IndustryId }>>;
         open: (industryId: IndustryId, workspaceId?: string) => Promise<boolean>;
         discoverDatabases: () => Promise<DiscoveredWorkspace[]>;
-        recoverSchool: (payload: { workspaceId: string; username: string; password: string }) => Promise<{ ok: boolean; workspaceId: string }>;
         useDiscovered: (workspaceId: string) => Promise<boolean>;
         createDatabase: (payload: { industryId: IndustryId; localDatabaseName: string; cloud?: CloudDatabaseInput }) => Promise<{ id: string; opened: boolean }>;
         renameLocalDatabase: (payload: { workspaceId: string; localDatabaseName: string; username: string; password: string }) => Promise<{ ok: boolean; localDatabaseName: string }>;

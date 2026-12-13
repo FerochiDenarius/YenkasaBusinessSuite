@@ -1,11 +1,10 @@
-name: Intel Mac recovery validation artifact
+name: Intel Mac validation artifact
 
 on:
   push:
-    branches: [dev/original-frontend-v0.1.1]
+    branches: [dev/school-builders-performance-v0.1.17]
     paths:
       - '.github/workflows/macos-recovery-validation.yml'
-      - 'scripts/package_postgresql.py'
       - 'apps/desktop/electron-builder.yml'
   workflow_dispatch:
 
@@ -38,26 +37,6 @@ jobs:
           python -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
           test "$(uname -m)" = x86_64
           test -f /usr/local/opt/openssl@3/lib/libssl.3.dylib
-      - name: Download and verify pinned PostgreSQL distribution
-        shell: bash
-        run: |
-          set -euo pipefail
-          dmg="$RUNNER_TEMP/postgres-runtime.dmg"
-          mount="$(mktemp -d "$RUNNER_TEMP/pg-mount.XXXXXX")"
-          curl --fail --location --retry 3 --output "$dmg" 'https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/Postgres-2.9.7-18.dmg'
-          printf '%s  %s\n' 'e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6' "$dmg" | shasum -a 256 -c -
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
-          trap 'hdiutil detach "$mount" || true' EXIT
-          runtime="$RUNNER_TEMP/yenkasa-postgresql-18"
-          ditto "$mount/Postgres.app/Contents/Versions/18" "$runtime"
-          test -x "$runtime/bin/pg_dump"
-          echo "YENKASA_POSTGRESQL_ROOT=$runtime" >> "$GITHUB_ENV"
-      - name: Stage and verify PostgreSQL runtime
-        run: |
-          source services/local-api/.venv/bin/activate
-          npm run package:postgresql:mac --workspace=@yenkasa/desktop
-          export YENKASA_TEST_POSTGRESQL_BIN="$PWD/apps/desktop/packaging/postgresql/bin"
-          python -m pytest -q tests/python/test_cloud_backup.py tests/python/test_workspace_recovery_contract.py tests/python/test_postgresql_recovery_integration.py
       - name: Build and test desktop
         run: |
           set -euo pipefail
@@ -80,8 +59,6 @@ jobs:
           test -x "$resources/local-api/local-api"
           "$resources/local-api/local-api" --crypto-self-test
           source services/local-api/.venv/bin/activate
-          export YENKASA_TEST_POSTGRESQL_BIN="$PWD/$resources/postgresql/bin"
-          python -m pytest -q tests/python/test_postgresql_recovery_integration.py
       - name: Package validated application as Intel PKG
         run: |
           set -euo pipefail
@@ -90,7 +67,6 @@ jobs:
           pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.16 "$pkg"
           test -s "$pkg"
           pkgutil --payload-files "$pkg" > "$RUNNER_TEMP/pkg-files.txt"
-          grep -F 'Contents/Resources/postgresql/bin/pg_dump' "$RUNNER_TEMP/pkg-files.txt"
           grep -F 'Contents/Resources/local-api/local-api' "$RUNNER_TEMP/pkg-files.txt"
       - name: Report exact installer size and checksum
         working-directory: apps/desktop/release

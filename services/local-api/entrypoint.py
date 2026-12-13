@@ -47,20 +47,6 @@ if __name__ == '__main__':
         from workspace_storage import discover_cloud_workspace
         print(json.dumps(discover_cloud_workspace(json.load(sys.stdin))))
         sys.exit(0)
-    if sys.argv[1:] == ['--recover-school-workspace']:
-        import json
-        from app.school_recovery_service import recover_school_workspace
-        from app.workspace_recovery import WorkspaceMismatch
-        try:
-            payload = json.load(sys.stdin)
-            result = recover_school_workspace(**payload)
-            print(json.dumps({'ok': True, **result}))
-        except WorkspaceMismatch as error:
-            print(json.dumps({'ok': False, 'message': str(error)}))
-        except Exception as error:
-            print(json.dumps({'ok': False, 'message': 'Recovery could not be safely completed.',
-                              'errorType': type(error).__name__}))
-        sys.exit(0)
     if sys.argv[1:] == ['--cloud-database-admin']:
         import json
         from cloud_database_admin import prepare_postgres, result

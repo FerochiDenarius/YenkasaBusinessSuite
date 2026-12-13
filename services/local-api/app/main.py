@@ -21,7 +21,7 @@ from app.school_cloud_schema import ensure_school_cloud_schema
 from workspace_storage import backup_database, database_file, validate_desktop_database
 from sqlalchemy.exc import IntegrityError
 from app.subscription_billing import school_billing_router, beverage_billing_router
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -3561,17 +3561,8 @@ def restore_owner_session(request: Request) -> dict:
             'role': 'OWNER',
         }
 
-def _replicate_manifest_after_login(owner_id: int) -> None:
-    # Best effort: offline login must not depend on cloud availability.
-    try:
-        _backup_workspace_manifest(owner_id)
-    except Exception:
-        # A subsequent authenticated login retries the idempotent operation.
-        return
-
-
 @app.post('/api/owner/login')
-def owner_login(payload: OwnerLoginPayload, request: Request, background_tasks: BackgroundTasks = None) -> dict:
+def owner_login(payload: OwnerLoginPayload, request: Request) -> dict:
     if workspace_industry == 'BEVERAGE_WATER_MANUFACTURING':
         _require_industry_authority(request)
     username = payload.username.strip().lower()
@@ -3592,8 +3583,6 @@ def owner_login(payload: OwnerLoginPayload, request: Request, background_tasks: 
         session.add(AuditLog(id=str(uuid4()), company_id=owner.company_id, branch_id='', actor_user_id='HQ_OWNER', action='login_success', target_user_id=str(owner.id), created_at=now_iso()))
         session.commit()
         owner_sessions[token] = owner.id
-        if background_tasks is not None:
-            background_tasks.add_task(_replicate_manifest_after_login, owner.id)
         return {'token': token, 'ownerId': owner.id, 'companyId': owner.company_id, 'fullName': owner.full_name, 'username': owner.username, 'role': 'OWNER'}
 
 @app.post('/api/owner/auth/recover')
@@ -7245,100 +7234,6 @@ def secure_cloud_postgres_url(cloud_url: str) -> str:
         query.append('sslmode=require')
     return urlunsplit((parts.scheme, parts.netloc, parts.path, '&'.join(query), parts.fragment))
 
-@app.get('/api/workspace/manifest')
-def retrieve_workspace_manifest(request: Request) -> dict:
-    require_authenticated_owner(request)
-    import psycopg
-    cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
-    project_ref = os.getenv('SUPABASE_PROJECT_REF', '').strip()
-    if not cloud_url or not project_ref:
-        raise HTTPException(409, 'Cloud configuration is required')
-    with Session(engine) as session:
-        company = session.get(Company, 1)
-        if company is None or not company.workspace_id or not company.industry_profile:
-            raise HTTPException(409, 'Local workspace identity is missing')
-        identity = (str(company.id), str(company.workspace_id), company.industry_profile)
-    try:
-        with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute('SET TRANSACTION READ ONLY')
-                cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2')
-                rows = cursor.fetchall()
-                if len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != identity:
-                    raise HTTPException(409, 'Cloud workspace identity does not match')
-                cursor.execute("""
-                    SELECT schema_version, organization_id, industry_id, project_ref,
-                           database_name, generation, recorded_at, current_database()
-                    FROM public.workspace_manifests WHERE workspace_id = %s
-                """, (identity[1],))
-                saved = cursor.fetchone()
-                if saved is None:
-                    raise HTTPException(404, 'Cloud manifest not found')
-                if (saved[0] != 1 or tuple(saved[1:4]) != (identity[0], identity[2], project_ref)
-                        or saved[4] != saved[7] or saved[5] < 1):
-                    raise HTTPException(409, 'Cloud manifest association differs')
-                return {'schemaVersion': saved[0], 'organizationId': identity[0],
-                        'workspaceId': identity[1], 'industryId': identity[2],
-                        'projectRef': saved[3], 'databaseName': saved[4],
-                        'generation': saved[5], 'recordedAt': saved[6].isoformat()}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(503, 'Cloud manifest retrieval unavailable') from None
-
-
-@app.post('/api/workspace/manifest/backup')
-def backup_workspace_manifest(request: Request) -> dict:
-    owner_id = require_authenticated_owner(request)
-    return _backup_workspace_manifest(owner_id)
-
-
-def _backup_workspace_manifest(owner_id: int) -> dict:
-    import psycopg
-    cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
-    project_ref = os.getenv('SUPABASE_PROJECT_REF', '').strip()
-    if not cloud_url or not project_ref or len(project_ref) > 128:
-        raise HTTPException(409, 'Verified cloud configuration is required')
-    with Session(engine) as session:
-        owner = session.get(Owner, owner_id)
-        if owner is None or owner.company_id != 1 or not owner.password_hash:
-            raise HTTPException(401, 'Authenticated owner is required')
-        company = session.get(Company, 1)
-        if company is None or not company.workspace_id or not company.industry_profile:
-            raise HTTPException(409, 'Local workspace identity is missing')
-        identity = (str(company.id), str(company.workspace_id), company.industry_profile)
-    try:
-        with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
-            with connection.cursor() as cursor:
-                cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2 FOR SHARE')
-                rows = cursor.fetchall()
-                if len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != identity:
-                    raise HTTPException(409, 'Cloud workspace identity does not match')
-                cursor.execute('SELECT current_database()')
-                database_name = cursor.fetchone()[0]
-                cursor.execute("""
-                    INSERT INTO public.workspace_manifests
-                    (workspace_id, schema_version, organization_id, industry_id,
-                     project_ref, database_name, generation)
-                    VALUES (%s, 1, %s, %s, %s, %s, 1)
-                    ON CONFLICT (workspace_id) DO NOTHING
-                """, (identity[1], identity[0], identity[2], project_ref, database_name))
-                cursor.execute("""
-                    SELECT organization_id, industry_id, project_ref, database_name, generation
-                    FROM public.workspace_manifests WHERE workspace_id = %s FOR SHARE
-                """, (identity[1],))
-                saved = cursor.fetchone()
-                if not saved or tuple(saved[:4]) != (identity[0], identity[2], project_ref, database_name):
-                    raise HTTPException(409, 'Existing cloud manifest association differs')
-                return {'workspaceId': identity[1], 'organizationId': identity[0],
-                        'industryId': identity[2], 'projectRef': project_ref,
-                        'databaseName': database_name, 'generation': saved[4], 'schemaVersion': 1}
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(503, 'Cloud manifest backup unavailable') from None
-
-
 def school_exam_result_sync_decision(current: dict, incoming: dict) -> str:
     """Prevent stale synchronization from regressing authenticated result workflows."""
     current_submission = current.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
@@ -9248,7 +9143,7 @@ def industry_identity_health(request: Request):
 
 
 @app.post('/internal/industry/identity/owner-login')
-def login_industry_owner(payload: OwnerLoginPayload, request: Request, background_tasks: BackgroundTasks = None):
+def login_industry_owner(payload: OwnerLoginPayload, request: Request):
     workspace = _require_industry_authority(request)
     with Session(engine) as session:
         company = session.get(Company, 1)
@@ -9276,8 +9171,6 @@ def login_industry_owner(payload: OwnerLoginPayload, request: Request, backgroun
         except Exception:
             industry_sessions.revoke(token)
             raise
-        if background_tasks is not None:
-            background_tasks.add_task(_replicate_manifest_after_login, owner.id)
         return {'token': token, 'ownerId': owner.id, 'companyId': company.id, 'role': 'OWNER',
                 'permissions': list(snapshot.permissions)}
 

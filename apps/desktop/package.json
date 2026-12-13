@@ -11,12 +11,11 @@
     "build": "electron-vite build",
     "package:local-api:mac": "python3 ../../scripts/package_local_api.py",
     "package:local-api:win": "python ../../scripts/package_local_api.py",
-    "dist:mac": "npm run build && npm run package:local-api:mac && npm run package:postgresql:mac && electron-builder --config electron-builder.yml --mac",
+    "dist:mac": "npm run build && npm run package:local-api:mac && electron-builder --config electron-builder.yml --mac",
     "dist:win": "npm run build && npm run package:local-api:win && electron-builder --config electron-builder.yml --win",
     "preview": "electron-vite preview",
     "lint": "eslint .",
-    "test": "vitest run",
-    "package:postgresql:mac": "python3 ../../scripts/package_postgresql.py"
+    "test": "vitest run"
   },
   "dependencies": {
     "@yenkasa/contracts": "*",

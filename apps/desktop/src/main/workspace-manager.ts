@@ -1,31 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 
 export const legacyDatabaseName = 'yenkasa-local.db';
-export type DatabaseManifest = {
-  schemaVersion: 1;
-  organizationId: string;
-  workspaceId: string | null;
-  observedAt: string;
-  cloud?: { projectRef: string; databaseName: string };
-};
-function validateManifest(value: DatabaseManifest): void {
-  const identifier = (v: unknown, max: number) => typeof v === 'string' && v.length > 0 &&
-    v.length <= max && v.trim() === v && !/[\u0000-\u001f]/.test(v);
-  if (!value || value.schemaVersion !== 1 || !identifier(value.organizationId, 128) ||
-      (value.workspaceId !== null && !identifier(value.workspaceId, 36)) ||
-      typeof value.observedAt !== 'string' || !Number.isFinite(Date.parse(value.observedAt)) ||
-      Object.keys(value).some(k => !['schemaVersion','organizationId','workspaceId','observedAt','cloud'].includes(k)) ||
-      (value.cloud !== undefined && (!value.cloud || !identifier(value.cloud.projectRef, 128) ||
-        !identifier(value.cloud.databaseName, 128) ||
-        Object.keys(value.cloud).some(k => !['projectRef','databaseName'].includes(k))))) {
-    throw new Error('Invalid database manifest; recovery review is required.');
-  }
-}
 export type Workspace = {
   id: string; industryId: string; directory: string; createdAt: string;
-  localDatabaseName?: string; backupPath?: string; manifest?: DatabaseManifest;
+  localDatabaseName?: string; backupPath?: string;
 };
 type Registry = { schemaVersion: 1; activeId: string | null; workspaces: Workspace[] };
 
@@ -49,48 +29,20 @@ export class WorkspaceManager {
   constructor(readonly root: string) {
     mkdirSync(root, { recursive: true });
     this.file = join(root, 'workspaces.json');
-    const previous = `${this.file}.previous`;
-    if (!existsSync(this.file) && !existsSync(previous)) {
-      this.registry = { schemaVersion: 1, activeId: null, workspaces: [] };
-      return;
-    }
-    try {
-      this.registry = this.readRegistry(this.file);
-    } catch {
-      const recovered = this.readRegistry(previous);
-      const temporary = `${this.file}.${randomUUID()}.recovery.tmp`;
-      try {
-        if (existsSync(this.file)) {
-          writeFileSync(`${this.file}.corrupt.${randomUUID()}`, readFileSync(this.file),
-            { mode: 0o600, flag: 'wx', flush: true });
-        }
-        writeFileSync(temporary, JSON.stringify(recovered, null, 2),
-          { mode: 0o600, flag: 'wx', flush: true });
-        renameSync(temporary, this.file);
-        this.registry = recovered;
-      } finally {
-        if (existsSync(temporary)) unlinkSync(temporary);
-      }
-    }
-  }
-  private readRegistry(file: string): Registry {
-    if (!lstatSync(file).isFile()) throw new Error('Invalid workspace registry file.');
-    const registry = JSON.parse(readFileSync(file, 'utf8')) as Registry;
-    if (registry.schemaVersion !== 1 || !Array.isArray(registry.workspaces)) throw new Error('Unsupported workspace registry.');
+    this.registry = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : { schemaVersion: 1, activeId: null, workspaces: [] };
+    if (this.registry.schemaVersion !== 1 || !Array.isArray(this.registry.workspaces)) throw new Error('Unsupported workspace registry.');
     const ids = new Set<string>();
     const directories = new Set<string>();
-    for (const workspace of registry.workspaces) {
+    for (const workspace of this.registry.workspaces) {
       const directory = this.path(workspace).toLowerCase();
       if (!/^[a-z0-9-]{1,128}$/i.test(workspace.id) || ids.has(workspace.id.toLowerCase()) || directories.has(directory)) {
         throw new Error('Duplicate or invalid workspace registry entries require recovery.');
       }
       this.databaseName(workspace);
-      if (workspace.manifest !== undefined) validateManifest(workspace.manifest);
       ids.add(workspace.id.toLowerCase());
       directories.add(directory);
     }
-    if (registry.activeId && !registry.workspaces.some(item => item.id === registry.activeId)) throw new Error('Active workspace is missing.');
-    return registry;
+    if (this.registry.activeId && !this.get(this.registry.activeId)) throw new Error('Active workspace is missing.');
   }
   list(): Workspace[] { return structuredClone(this.registry.workspaces); }
   get(id: string): Workspace | undefined { return this.list().find(item => item.id === id); }
@@ -137,7 +89,6 @@ export class WorkspaceManager {
   }
   register(workspace: Workspace): Workspace {
     const directory = this.path(workspace);
-    if (workspace.manifest !== undefined) validateManifest(workspace.manifest);
     if (!/^[a-z0-9-]{1,128}$/i.test(workspace.id) || this.list().some(item =>
       item.id.toLowerCase() === workspace.id.toLowerCase() || this.path(item).toLowerCase() === directory.toLowerCase())) {
       throw new Error('This workspace identity or directory is already registered.');
@@ -154,38 +105,6 @@ export class WorkspaceManager {
     this.save({ ...this.registry, workspaces: this.registry.workspaces.map(item => item.id === id ? update : item) });
     return update;
   }
-  recordDatabaseObservation(id: string, manifest: DatabaseManifest): Workspace {
-    validateManifest(manifest);
-    const workspace = this.get(id);
-    if (!workspace) throw new Error('The workspace is no longer registered.');
-    const previous = workspace.manifest;
-    if (previous && (previous.organizationId !== manifest.organizationId ||
-        (previous.workspaceId !== null && previous.workspaceId !== manifest.workspaceId) ||
-        (previous.cloud && (!manifest.cloud || previous.cloud.projectRef !== manifest.cloud.projectRef ||
-          previous.cloud.databaseName !== manifest.cloud.databaseName)))) {
-      throw new Error('Database manifest identity changed; authorized recovery is required.');
-    }
-    const update = { ...workspace, manifest: structuredClone(manifest) };
-    this.save({ ...this.registry, workspaces: this.registry.workspaces.map(item => item.id === id ? update : item) });
-    return structuredClone(update);
-  }
-  // Both inputs must originate from trusted database inspection, not renderer claims.
-  restoreManifest(id: string, local: { organizationId: string; workspaceId: string; industryId: string },
-    cloud: { schemaVersion: number; organizationId: string; workspaceId: string; industryId: string;
-      projectRef: string; databaseName: string; generation: number; recordedAt: string }): Workspace {
-    const workspace = this.get(id);
-    if (!workspace || !existsSync(this.databasePath(workspace)) ||
-        cloud.schemaVersion !== 1 || !Number.isSafeInteger(cloud.generation) || cloud.generation < 1 ||
-        !local.workspaceId || local.organizationId !== cloud.organizationId ||
-        local.workspaceId !== cloud.workspaceId || local.industryId !== cloud.industryId ||
-        workspace.industryId !== local.industryId) {
-      throw new Error('Manifest restoration requires matching verified database identities.');
-    }
-    return this.recordDatabaseObservation(id, {
-      schemaVersion: 1, organizationId: local.organizationId, workspaceId: local.workspaceId,
-      observedAt: cloud.recordedAt, cloud: { projectRef: cloud.projectRef, databaseName: cloud.databaseName },
-    });
-  }
   activate(workspace: Workspace): void { this.setActive(workspace); }
   setActive(workspace?: Workspace | null): void {
     if (workspace && !this.get(workspace.id)) throw new Error('The workspace is not registered.');
@@ -194,21 +113,7 @@ export class WorkspaceManager {
   private save(registry: Registry): void {
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(registry, null, 2), { mode: 0o600, flag: 'wx', flush: true });
-    try {
-      if (existsSync(this.file)) {
-        const backup = `${this.file}.previous`;
-        const backupTemporary = `${backup}.${randomUUID()}.tmp`;
-        try {
-          writeFileSync(backupTemporary, JSON.stringify(this.registry, null, 2), { mode: 0o600, flag: 'wx', flush: true });
-          renameSync(backupTemporary, backup);
-        } finally {
-          if (existsSync(backupTemporary)) unlinkSync(backupTemporary);
-        }
-      }
-      renameSync(temporary, this.file);
-      this.registry = structuredClone(registry);
-    } finally {
-      if (existsSync(temporary)) unlinkSync(temporary);
-    }
+    renameSync(temporary, this.file);
+    this.registry = registry;
   }
 }

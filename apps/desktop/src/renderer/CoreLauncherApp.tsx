@@ -39,6 +39,7 @@ export function CoreLauncherApp() {
   const [online, setOnline] = useState(navigator.onLine);
   const [error, setError] = useState('');
   const [industryLaunched, setIndustryLaunched] = useState(false);
+  const selectionInProgress = useRef(false);
   const initialProbeGeneration = useRef(0);
   const [initializing, setInitializing] = useState(() => new URLSearchParams(window.location.search).has('configureIndustry'));
   useEffect(() => {
@@ -78,6 +79,42 @@ export function CoreLauncherApp() {
       window.removeEventListener('offline', syncNetwork);
     };
   }, []);
+
+  // Existing registered industries open directly into Database Configuration.
+  // Keep the picker for first-time setup and multiple registered organizations.
+  const selectIndustry = async (industry: IndustryProfile) => {
+    if (selectionInProgress.current) return;
+    selectionInProgress.current = true;
+    ++initialProbeGeneration.current;
+    setError('');
+    try {
+      const bridge = window.desktopBridge;
+      if (!bridge?.workspace) throw new Error('Workspace service is unavailable.');
+      const records = (await bridge.workspace.list()).filter(item => item.industryId === industry);
+      if (records.length !== 1) {
+        setSelectedIndustry(industry);
+        setDatabasePicker(true);
+        return;
+      }
+      const switching = await bridge.workspace.open(industry, records[0].id);
+      if (switching) return;
+      const active = await bridge.workspace.current();
+      if (!active || active.industryId !== industry) throw new Error('The selected industry workspace is not active.');
+      const [config, selection, status] = await Promise.all([
+        bridge.cloud.getConfig(), industryApi.selection(), installationApi.status(),
+      ]);
+      setSelectedIndustry(industry);
+      setCloudConfigured(Boolean(config.passwordConfigured));
+      setOrganizationConfigured(selection.organizationConfigured);
+      setInstallationStatus(status);
+      setDatabasePicker(false);
+      setDatabaseStage(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to open this industry.');
+    } finally {
+      selectionInProgress.current = false;
+    }
+  };
 
   const finishDatabaseSetup = async (beverageLogin?: 'staff') => {
     if (!selectedIndustry) return;
@@ -165,7 +202,7 @@ export function CoreLauncherApp() {
         <IndustryLauncherPage
           selectedIndustry={selectedIndustry}
           online={online}
-          onContinue={async (industry) => { setSelectedIndustry(industry); setDatabasePicker(true); }}
+          onContinue={selectIndustry}
           onHelp={() =>
             window.alert(
               'Select an industry package, install it, then configure this computer.',

@@ -448,28 +448,6 @@ ipcMain.handle('workspace:current', () => {
 ipcMain.handle('workspace:list', () => workspaces.list());
 const discoveredCloudPaths = new Map<string, string>();
 const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string | null; organizationId: string | null; registryId?: string }>();
-ipcMain.handle('database:restore-manifest', async (event, ownerSession: string) => {
-  requireDesktopFrame(event);
-  const workspace = workspaces.active();
-  if (!workspace || typeof ownerSession !== 'string' || !ownerSession.trim()) {
-    throw new Error('An active workspace and owner session are required.');
-  }
-  const local = JSON.parse(await databaseHelper('--discover-workspace',
-    [workspaces.path(workspace), workspaces.databaseName(workspace)])) as {
-      compatible: boolean; organizationId: string; workspaceId: string; industryId: string;
-    };
-  if (!local.compatible || local.industryId !== workspace.industryId) {
-    throw new Error('Local database identity requires review.');
-  }
-  const response = await fetch(`http://127.0.0.1:${localApiPort}/api/workspace/manifest`, {
-    headers: { 'x-owner-session': ownerSession }, signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new Error('Authorized cloud manifest retrieval failed.');
-  const cloud = await response.json() as Parameters<typeof workspaces.restoreManifest>[2];
-  if (workspaces.active()?.id !== workspace.id) throw new Error('Workspace changed during recovery.');
-  return workspaces.restoreManifest(workspace.id, local, cloud);
-});
-
 ipcMain.handle('database:discover', async (event) => {
   requireDesktopFrame(event);
   type Metadata = {
@@ -493,7 +471,7 @@ ipcMain.handle('database:discover', async (event) => {
     }
   }
   const localRows: Array<{ key: string; location: string; metadata: Metadata; workspace?: (typeof workspaceRecords)[number] }> = [];
-  const cloudRows: Array<{ key: string; location: string; workspace?: (typeof workspaceRecords)[number]; metadata: Metadata; configuredIndustry: IndustryId | null; association?: { projectRef: string; databaseName: string } }> = [];
+  const cloudRows: Array<{ key: string; location: string; workspace?: (typeof workspaceRecords)[number]; metadata: Metadata; configuredIndustry: IndustryId | null }> = [];
   for (const location of locations) {
     const workspace = workspaceRecords.find(item => resolve(workspaces.path(item)) === resolve(location));
     const name = workspace ? workspaces.databaseName(workspace) : legacyDatabaseName;
@@ -546,7 +524,7 @@ ipcMain.handle('database:discover', async (event) => {
         ? ['--discover-cloud']
         : [join(service, 'entrypoint.py'), '--discover-cloud'],
       { encoding: 'utf8', timeout: 12000, input: payload })) as Metadata;
-      cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? cloud.industryId ?? null) as IndustryId | null, metadata: cloud, association: cloudConfig.projectRef && cloudConfig.databaseName && cloud.databaseName === cloudConfig.databaseName ? { projectRef: cloudConfig.projectRef, databaseName: cloudConfig.databaseName } : undefined });
+      cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? cloud.industryId ?? null) as IndustryId | null, metadata: cloud });
     } catch {
       const stored = (() => { try { return JSON.parse(readFileSync(configPath, 'utf8')) as LegacyStoredCloudConfig; } catch { return {}; } })();
       cloudRows.push({ key: `cloud:${location}`, location, workspace, configuredIndustry: (workspace?.industryId ?? null) as IndustryId | null, metadata: { available: false, compatible: false, databaseName: stored.databaseName, reason: 'cloud_unavailable' } });
@@ -568,38 +546,13 @@ ipcMain.handle('database:discover', async (event) => {
     if (matching) usedCloud.add(matching.key);
     const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
-    const saved = local.workspace?.manifest;
-    const manifestMismatch = Boolean(saved && local.metadata.organizationId &&
-      (saved.organizationId !== local.metadata.organizationId ||
-        (saved.workspaceId !== null && saved.workspaceId !== (local.metadata.workspaceId ?? null)) ||
-        local.workspace?.industryId !== local.metadata.industryId));
-    const verifiedAssociation = associatedCloud && local.metadata.compatible &&
-      sameIdentity(local.metadata, associatedCloud.metadata) ? associatedCloud.association : undefined;
-    const configuredAssociation = associatedCloud?.association;
-    const associationMismatch = Boolean(saved?.cloud && associatedCloud && (!configuredAssociation ||
-      saved.cloud.projectRef !== configuredAssociation.projectRef || saved.cloud.databaseName !== configuredAssociation.databaseName));
-    const mismatch = associationMismatch || manifestMismatch || duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
-    // A legacy identity is a recovery candidate, never an authorized match.
-    const legacyVerification = Boolean(!duplicateIdentity && associatedCloud && mismatch &&
-      local.metadata.organizationId && local.metadata.organizationId === associatedCloud.metadata.organizationId &&
-      local.metadata.industryId && local.metadata.industryId === associatedCloud.metadata.industryId &&
-      (!local.metadata.workspaceId || !associatedCloud.metadata.workspaceId ||
-        local.metadata.workspaceId === local.metadata.organizationId ||
-        associatedCloud.metadata.workspaceId === associatedCloud.metadata.organizationId));
+    const mismatch = duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     const pending = Boolean(local.workspace && local.metadata.reason === 'organization_pending');
     const legacy = Boolean(local.metadata.reason === 'legacy_migration_required' && local.metadata.organizationId &&
       local.metadata.industryId && (!local.workspace || local.workspace.industryId === local.metadata.industryId));
     const selectableIndustry = local.metadata.industryId ?? local.workspace?.industryId as IndustryId | undefined;
     const canSelect = Boolean(!mismatch && selectableIndustry &&
       (pending || legacy || (local.metadata.compatible && local.metadata.organizationId && local.metadata.workspaceId)));
-    if (canSelect && local.workspace && local.metadata.organizationId &&
-        local.metadata.industryId === local.workspace.industryId && (legacy || local.metadata.compatible)) {
-      workspaces.recordDatabaseObservation(local.workspace.id, {
-        schemaVersion: 1, organizationId: local.metadata.organizationId,
-        workspaceId: local.metadata.workspaceId ?? null, observedAt: new Date().toISOString(),
-        ...(verifiedAssociation || saved?.cloud ? { cloud: verifiedAssociation ?? saved?.cloud } : {}),
-      });
-    }
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
       directory: local.location,
       industryId: selectableIndustry!,
@@ -620,10 +573,9 @@ ipcMain.handle('database:discover', async (event) => {
       compatibility: local.metadata.compatible ? 'compatible' : 'incompatible',
       status: mismatch ? 'identity_mismatch' : pending ? 'setup_pending' : legacy ? 'legacy_migration_required' : !local.metadata.compatible ? 'incompatible' : matching?.metadata.compatible ? 'local_and_cloud' : associatedCloud ? 'cloud_unavailable' : 'local_only',
       schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
-      recoverableSchool: Boolean(legacyVerification && !associationMismatch && !manifestMismatch && local.workspace?.industryId === 'SCHOOL_MANAGEMENT' && local.metadata.compatible && associatedCloud?.metadata.workspaceId === local.metadata.organizationId && local.metadata.workspaceId !== local.metadata.organizationId),
       selectable: canSelect,
       industryIdForSelection: canSelect ? selectableIndustry : null,
-      details: associationMismatch ? 'Cloud association differs from the saved manifest; authorized recovery is required.' : manifestMismatch ? 'Database identity differs from the saved manifest; authorized recovery is required.' : legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
+      details: duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
     });
   }
   for (const cloud of cloudRows) {
@@ -647,64 +599,6 @@ ipcMain.handle('database:discover', async (event) => {
   }
   return results;
 });
-ipcMain.handle('database:recover-school', async (event, input: {
-  workspaceId: string; username: string; password: string;
-}) => {
-  requireDesktopFrame(event);
-  if (savingCloudConfig || switchingWorkspace || shuttingDown || updaterInstalling) {
-    throw new Error('Another workspace operation is in progress.');
-  }
-  const workspace = workspaces.get(input.workspaceId);
-  if (!workspace || workspace.industryId !== 'SCHOOL_MANAGEMENT') {
-    throw new Error('Choose a registered School Management workspace.');
-  }
-  if (typeof input.username !== 'string' || typeof input.password !== 'string' ||
-      !input.username.trim() || !input.password || input.password.length > 1024) {
-    throw new Error('Existing owner credentials are required.');
-  }
-  const directory = workspaces.path(workspace);
-  const bin = app.isPackaged ? join(process.resourcesPath, 'postgresql', 'bin')
-    : join(__dirname, '../../packaging/postgresql/bin');
-  const tools = Object.fromEntries(['pg_dump', 'pg_restore', 'initdb', 'postgres', 'pg_ctl']
-    .map(name => [name, join(bin, name + (process.platform === 'win32' ? '.exe' : ''))]));
-  if (process.platform === 'win32' || Object.values(tools).some(path => !existsSync(path))) {
-    throw new Error('Verified PostgreSQL recovery runtime is unavailable in this build.');
-  }
-  savingCloudConfig = true;
-  let stopped = false;
-  try {
-    const config = readStoredCloudConfig(join(directory, 'cloud-database-config.json'));
-    const databasePassword = await decryptCloudPassword(config);
-    if (!config || !databasePassword) throw new Error('Saved cloud credentials are unavailable.');
-    const local = JSON.parse(await databaseHelper('--discover-workspace',
-      [directory, workspaces.databaseName(workspace)]));
-    const saved = workspace.manifest;
-    if (!local.compatible || local.industryId !== 'SCHOOL_MANAGEMENT' || !local.organizationId ||
-        !local.workspaceId || local.workspaceId === local.organizationId ||
-        (saved && (saved.organizationId !== local.organizationId ||
-          (saved.workspaceId !== null && saved.workspaceId !== local.workspaceId) ||
-          (saved.cloud && (saved.cloud.projectRef !== config.projectRef ||
-            saved.cloud.databaseName !== config.databaseName))))) {
-      throw new Error('The saved workspace identity requires manual review.');
-    }
-    if (workspaces.active()?.id === workspace.id) {
-      await stopWorkspaceBackend();
-      stopped = true;
-    }
-    const { encryptedPassword: _encryptedPassword, ...connection } = config;
-    const output = JSON.parse(await databaseHelper('--recover-school-workspace', [], {
-      directory, name: workspaces.databaseName(workspace),
-      username: input.username, password: input.password,
-      config: { ...connection, databasePassword }, tools,
-    }, 7200000));
-    if (!output.ok) throw new Error(output.message || 'Verified recovery failed.');
-    return { ok: true, workspaceId: output.workspaceId };
-  } finally {
-    try { if (stopped) await restartLocalApi(); }
-    finally { savingCloudConfig = false; }
-  }
-});
-
 ipcMain.handle('database:use', async (event, id: string) => {
   requireDesktopFrame(event);
   const discovered = discoveredLocalWorkspaces.get(id);
@@ -740,10 +634,6 @@ ipcMain.handle('database:use', async (event, id: string) => {
     throw new Error('The existing database could not be safely registered.');
   }
   const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId || undefined);
-  workspaces.recordDatabaseObservation(workspace.id, {
-    schemaVersion: 1, organizationId: backup.organizationId,
-    workspaceId: backup.workspaceId ?? null, observedAt: new Date().toISOString(),
-  });
   return switchOrganizationWorkspace(discovered.industryId, workspace.id);
 });
 
@@ -905,6 +795,7 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
     throw new Error('The saved local database is missing. Choose another workspace or restore a backup.');
   }
   const licenseKey = authorityCredential ? await licensingStorageKey() : '';
+  const verifiedCloudEnvironment = await workspaceCloudEnvironment(workspace);
   localApi = spawn(python, args, {
     cwd: servicePath,
     env: {
@@ -922,7 +813,7 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
       LOCAL_API_HOST: '127.0.0.1',
       LOCAL_API_PORT: String(localApiPort),
       YENKASA_BACKEND_PARENT_PIPE: isPackaged ? '1' : '',
-      ...cloudEnvironment(),
+      ...verifiedCloudEnvironment,
       ...telemetryEnvironment(),
       YENKASA_BEVERAGE_LICENSE_BINDING: !isPackaged && workspaces.active()?.industryId === independentIndustry
         ? (process.env.YENKASA_BEVERAGE_LICENSE_BINDING ?? '') : '',
@@ -943,6 +834,31 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
   localApi.stderr?.on('data', (chunk) =>
     console.error(`[local-api] ${String(chunk).trim()}`),
   );
+}
+
+async function workspaceCloudEnvironment(workspace: Workspace | undefined): Promise<Record<string, string>> {
+  if (!workspace) return {};
+  const configured = cloudEnvironment();
+  if (!configured.CLOUD_DATABASE_URL) return {};
+  try {
+    const stored = readStoredCloudConfig();
+    const password = decryptCloudPasswordSync(stored);
+    if (!stored || !password) return {};
+    const local = JSON.parse(await databaseHelper('--discover-workspace',
+      [workspaces.path(workspace), workspaces.databaseName(workspace)], undefined, 15000));
+    const cloud = JSON.parse(await databaseHelper('--cloud-database-admin', [],
+      { config: { ...stored, databasePassword: password }, industry: workspace.industryId, operation: 'test' }, 15000));
+    if (cloud.compatible && cloud.state === 'ready_for_association' &&
+        local.compatible && local.organizationId && local.workspaceId &&
+        local.organizationId === cloud.organizationId && local.workspaceId === cloud.workspaceId &&
+        local.industryId === workspace.industryId) return configured;
+    if (cloud.compatible && cloud.state === 'database_initialized' &&
+        local.reason === 'organization_pending') return configured;
+    console.warn('[workspace] Cloud association not verified; using local database only.');
+  } catch {
+    console.warn('[workspace] Cloud verification unavailable; using local database only.');
+  }
+  return {};
 }
 
 function cloudEnvironment(): Record<string, string> {
@@ -1096,66 +1012,8 @@ ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login'
   return pairedRuntime.auth(operation, payload);
 });
 
-async function observeWorkspaceDatabase(workspace: Workspace): Promise<void> {
-  const current = JSON.parse(await databaseHelper('--discover-workspace', [
-    workspaces.path(workspace), workspaces.databaseName(workspace),
-  ]));
-  const saved = workspaces.get(workspace.id)?.manifest;
-  if (current.reason === 'organization_pending' && !saved) return;
-  if (!current.organizationId || current.industryId !== workspace.industryId ||
-      (!current.compatible && current.reason !== 'legacy_migration_required')) {
-    throw new Error('Workspace database identity could not be verified.');
-  }
-  const workspaceId = current.workspaceId ?? null;
-  if (saved && saved.organizationId === current.organizationId && saved.workspaceId === workspaceId) return;
-  workspaces.recordDatabaseObservation(workspace.id, {
-    schemaVersion: 1, organizationId: current.organizationId, workspaceId,
-    observedAt: new Date().toISOString(), ...(saved?.cloud ? { cloud: saved.cloud } : {}),
-  });
-}
-
-let setupObservationTimer: ReturnType<typeof setTimeout> | undefined;
-let setupObservationGeneration = 0;
-
-function stopSetupObservation(): void {
-  setupObservationGeneration++;
-  if (setupObservationTimer) clearTimeout(setupObservationTimer);
-  setupObservationTimer = undefined;
-}
-
-function watchPendingOrganization(workspace: Workspace): void {
-  stopSetupObservation();
-  const generation = setupObservationGeneration;
-  const schedule = () => {
-    if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id ||
-        workspaces.get(workspace.id)?.manifest || shuttingDown) return;
-    setupObservationTimer = setTimeout(async () => {
-      try {
-        if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id) return;
-        const current = JSON.parse(await databaseHelper('--discover-workspace', [
-          workspaces.path(workspace), workspaces.databaseName(workspace),
-        ]));
-        if (generation !== setupObservationGeneration || workspaces.active()?.id !== workspace.id ||
-            workspaces.get(workspace.id)?.manifest) return;
-        if (current.compatible && current.organizationId && current.workspaceId &&
-            current.industryId === workspace.industryId) {
-          workspaces.recordDatabaseObservation(workspace.id, {
-            schemaVersion: 1, organizationId: current.organizationId,
-            workspaceId: current.workspaceId, observedAt: new Date().toISOString(),
-          });
-        }
-      } catch {
-        console.warn('[workspace] Pending organization manifest observation failed; will retry.');
-      } finally { schedule(); }
-    }, 15000);
-    setupObservationTimer.unref();
-  };
-  schedule();
-}
-
 async function startWorkspaceBackend(): Promise<void> {
   const workspace = workspaces.active();
-  if (workspace) await observeWorkspaceDatabase(workspace);
   if (workspace?.industryId === independentIndustry) {
     if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
     if (pairedRuntime) throw new Error('Independent runtime already owned.');
@@ -1164,8 +1022,6 @@ async function startWorkspaceBackend(): Promise<void> {
     try {
       await runtime.start({ id: workspace.id, industryId: workspace.industryId,
         dataDirectory: join(workspaces.path(workspace), 'data') });
-      await observeWorkspaceDatabase(workspace);
-      watchPendingOrganization(workspace);
     } catch (error) {
       try { await stopWorkspaceBackend(); }
       catch (cleanup) { throw new AggregateError([error, cleanup], 'Independent runtime startup and cleanup failed.'); }
@@ -1175,14 +1031,9 @@ async function startWorkspaceBackend(): Promise<void> {
   }
   await startLocalApi();
   await waitForLocalApiReady();
-  if (workspace) {
-    await observeWorkspaceDatabase(workspace);
-    watchPendingOrganization(workspace);
-  }
 }
 
 async function stopWorkspaceBackend(): Promise<void> {
-  stopSetupObservation();
   if (pairedRuntime) {
     await pairedRuntime.stop();
     pairedRuntime = undefined;
