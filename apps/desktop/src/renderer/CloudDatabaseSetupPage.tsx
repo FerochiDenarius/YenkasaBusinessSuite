@@ -92,6 +92,7 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
           databasePort: String(saved.databasePort), databaseName: saved.databaseName, databaseUser: saved.databaseUser, databasePassword: '',
         });
         setPasswordConfigured(saved.passwordConfigured);
+        if (saved.credentialStored && !saved.passwordConfigured) setError('The saved password is retained, but the operating-system credential store could not unlock it. Unlock the credential store or enter the password again.');
         setWorkspace(active);
         setLocalName(saved.localDatabaseName);
       })
@@ -136,10 +137,14 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
         setAssessment(await bridge.cloud.prepareDatabase(cloudInput()));
       } else {
         if (!assessment?.available) throw new Error('Test the PostgreSQL connection successfully before saving.');
-        await bridge.cloud.saveConfig(cloudInput(), connectionId);
+        const result = await bridge.cloud.saveConfig(cloudInput(), connectionId);
         setNotice('Cloud configuration saved.');
         setForm(current => ({ ...current, databasePassword: '' }));
         setPasswordConfigured(true);
+        if (result.backendReady === false) {
+          setNotice('Connection details are securely saved. The backend could not restart. Retry Save and Continue, or reopen the app; you do not need to re-enter the details.');
+          return;
+        }
         onSaved?.();
       }
     } catch (reason) {

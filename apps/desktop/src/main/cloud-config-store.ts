@@ -50,3 +50,16 @@ export async function persistCloudConfig(path: string, config: StoredCloudConfig
     });
   }
 }
+
+/** Saving and backend activation have different success criteria. A failed
+ * activation leaves the persisted settings in place for the next attempt. */
+export async function applySavedCloudConfig(save: () => Promise<void>,
+  activate?: () => Promise<void>): Promise<{ backendReady: boolean }> {
+  await save();
+  try {
+    await activate?.();
+    return { backendReady: true };
+  } catch {
+    return { backendReady: false };
+  }
+}

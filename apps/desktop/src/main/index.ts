@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session as electronSession, Menu, net } from 'electron';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { persistCloudConfig, applySavedCloudConfig, type StoredCloudConfig } from './cloud-config-store';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
@@ -61,16 +62,6 @@ type CloudConfigInput = {
   databaseName: string;
   databaseUser: string;
   databasePassword?: string;
-};
-
-type StoredCloudConfig = {
-  projectUrl: string;
-  projectRef: string;
-  databaseHost: string;
-  databasePort: number;
-  databaseName: string;
-  databaseUser: string;
-  encryptedPassword: string;
 };
 
 type LegacyStoredCloudConfig = Partial<StoredCloudConfig> & { databaseUrl?: string };
@@ -223,7 +214,9 @@ function selectedCloudPath(id?: string): string {
 }
 ipcMain.handle('cloud:get-config', async (event, id?: string) => {
   requireDesktopFrame(event);
-  const config = readStoredCloudConfig(selectedCloudPath(id));
+  const path = selectedCloudPath(id);
+  const config = readStoredCloudConfig(path);
+  if (!config && existsSync(path)) throw new Error('The saved database configuration could not be read. It has been retained; do not replace it until the file is checked.');
   const workspace = id ? cloudWorkspaceForConnection(id) : workspaces.active();
   return {
     projectUrl: config?.projectUrl ?? '',
@@ -234,6 +227,7 @@ ipcMain.handle('cloud:get-config', async (event, id?: string) => {
     databaseUser: config?.databaseUser ?? '',
     localDatabaseName: workspace ? workspaces.databaseName(workspace) : '',
     passwordConfigured: Boolean(await decryptCloudPassword(config)),
+    credentialStored: Boolean(config?.encryptedPassword),
   };
 });
 
@@ -253,15 +247,14 @@ function protectCloudConfig(credentials: Awaited<ReturnType<typeof cloudCredenti
     throw new Error('The operating-system credential store is unavailable on this device.');
   }
   const { databasePassword, ...config } = credentials;
-  return { ...config, encryptedPassword: safeStorage.encryptString(databasePassword).toString('base64') };
+  const encrypted = safeStorage.encryptString(databasePassword);
+  if (safeStorage.decryptString(encrypted) !== databasePassword) throw new Error('Database password encryption could not be verified.');
+  return { ...config, encryptedPassword: encrypted.toString('base64') };
 }
 
 async function writeCloudConfig(configPath: string, stored: StoredCloudConfig): Promise<void> {
-  await mkdir(join(configPath, '..'), { recursive: true });
-  const temporaryPath = `${configPath}.tmp`;
-  await writeFile(temporaryPath, JSON.stringify(stored, null, 2), { encoding: 'utf8', mode: 0o600 });
-  await chmod(temporaryPath, 0o600);
-  await rename(temporaryPath, configPath);
+  await persistCloudConfig(configPath, stored, encrypted =>
+    Boolean(decryptCloudPasswordSync({ ...stored, encryptedPassword: encrypted })));
 }
 
 async function validateCloudAssociation(workspace: Workspace | undefined, configPath: string, verification: CloudAssessment,
@@ -297,18 +290,14 @@ ipcMain.handle('cloud:save-config', async (event, input: CloudConfigInput, id?: 
     const verification = await assessCloud(input, id);
     await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), configPath, verification, credentials, Boolean(id), !id);
     const stored = protectCloudConfig(credentials);
-    const previous = readStoredCloudConfig(configPath);
-    await writeCloudConfig(configPath, stored);
-    if (configPath === cloudConfigPath()) {
-      try { await restartLocalApi(); }
-      catch (error) {
-        if (previous) await writeCloudConfig(configPath, previous);
-        else await unlink(configPath);
-        await restartLocalApi();
-        throw error;
-      }
-    }
-    return { ok: true, passwordConfigured: true };
+    // Once verified credentials are committed to disk, a runtime error must
+    // never erase them. A later launch can retry with the saved settings.
+    const result = await applySavedCloudConfig(
+      () => writeCloudConfig(configPath, stored),
+      configPath === cloudConfigPath() ? restartLocalApi : undefined,
+    );
+    if (!result.backendReady) console.warn('[workspace] Database settings saved; backend restart failed.');
+    return { ok: true, passwordConfigured: true, ...result };
   } finally { savingCloudConfig = false; }
 });
 
@@ -838,10 +827,11 @@ async function startLocalApi(reusePort = false, authorityCredential?: string): P
 
 async function workspaceCloudEnvironment(workspace: Workspace | undefined): Promise<Record<string, string>> {
   if (!workspace) return {};
-  const configured = cloudEnvironment();
+  const configPath = join(workspaces.path(workspace), 'cloud-database-config.json');
+  const configured = cloudEnvironment(configPath);
   if (!configured.CLOUD_DATABASE_URL) return {};
   try {
-    const stored = readStoredCloudConfig();
+    const stored = readStoredCloudConfig(configPath);
     const password = decryptCloudPasswordSync(stored);
     if (!stored || !password) return {};
     const local = JSON.parse(await databaseHelper('--discover-workspace',
@@ -861,12 +851,12 @@ async function workspaceCloudEnvironment(workspace: Workspace | undefined): Prom
   return {};
 }
 
-function cloudEnvironment(): Record<string, string> {
+function cloudEnvironment(configPath: string): Record<string, string> {
   // The encrypted file is decrypted only in Electron's trusted main process.
   // The resulting value is passed to the loopback backend, never to React.
   // Startup is synchronous here so the child receives the value before spawn.
   try {
-    const config = readStoredCloudConfig();
+    const config = readStoredCloudConfig(configPath);
     if (!config) return {};
     const password = decryptCloudPasswordSync(config);
     if (!password) return {};

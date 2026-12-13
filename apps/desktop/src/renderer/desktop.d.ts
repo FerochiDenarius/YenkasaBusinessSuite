@@ -44,9 +44,9 @@ declare global {
         } | null>;
       };
       cloud: {
-        getConfig: (id?: string) => Promise<Omit<CloudDatabaseInput, 'databasePassword'> & { localDatabaseName: string; passwordConfigured: boolean }>;
+        getConfig: (id?: string) => Promise<Omit<CloudDatabaseInput, 'databasePassword'> & { localDatabaseName: string; passwordConfigured: boolean; credentialStored?: boolean }>;
         testConfig: (payload: CloudDatabaseInput, id?: string, industryId?: IndustryId) => Promise<CloudDatabaseAssessment & { ok: boolean }>;
-        saveConfig: (payload: CloudDatabaseInput, id?: string) => Promise<{ ok: boolean; passwordConfigured: boolean }>;
+        saveConfig: (payload: CloudDatabaseInput, id?: string) => Promise<{ ok: boolean; passwordConfigured: boolean; backendReady?: boolean }>;
         prepareDatabase: (payload: CloudDatabaseInput) => Promise<CloudDatabaseAssessment>;
       };
       industry: {
