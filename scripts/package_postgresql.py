@@ -5,6 +5,7 @@ Set YENKASA_POSTGRESQL_ROOT to the root of a complete relocatable distribution
 No download or installation is performed on customer machines.
 """
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,8 +45,36 @@ def main():
             if not executable.is_file() or not os.access(executable, os.X_OK):
                 raise SystemExit(f'PostgreSQL runtime is missing {tool}.')
             run([executable, '--version'])
+        # Reject dependencies that would only resolve on the build machine.
+        # Apple system libraries may be supplied by macOS's shared cache.
+        def system_library(value):
+            return value.startswith(('/usr/lib/', '/System/Library/'))
+
+        for binary in staged.rglob('*'):
+            if not binary.is_file() or binary.is_symlink():
+                continue
+            if binary.parent == bin_dir or binary.suffix in ('.dylib', '.so'):
+                description = run(['/usr/bin/file', '-b', binary], capture_output=True, text=True).stdout
+                if 'Mach-O' not in description:
+                    continue
+                architectures = run(['/usr/bin/lipo', '-archs', binary], capture_output=True, text=True).stdout.split()
+                if platform.machine() not in architectures:
+                    raise SystemExit(f'Wrong PostgreSQL runtime architecture: {binary.name}')
+                libraries = run(['/usr/bin/otool', '-L', binary], capture_output=True, text=True).stdout.splitlines()[1:]
+                for line in libraries:
+                    dependency = line.strip().split(' (', 1)[0]
+                    if dependency.startswith('/') and not system_library(dependency):
+                        raise SystemExit(f'Non-relocatable library in {binary.name}: {dependency}')
+                load_commands = run(['/usr/bin/otool', '-l', binary], capture_output=True, text=True).stdout.splitlines()
+                for index, line in enumerate(load_commands):
+                    if line.strip() == 'cmd LC_RPATH':
+                        for field in load_commands[index + 1:index + 5]:
+                            if field.strip().startswith('path '):
+                                rpath = field.strip()[5:].split(' (', 1)[0]
+                                if rpath.startswith('/') and not system_library(rpath):
+                                    raise SystemExit(f'Non-relocatable runtime search path in {binary.name}: {rpath}')
         # A real init/start/query/stop smoke test detects missing support files.
-        with tempfile.TemporaryDirectory(prefix='ykpg-') as work:
+        with tempfile.TemporaryDirectory(prefix='ykpg-', dir='/tmp') as work:
             data = Path(work) / 'data'
             socket = Path(work) / 's'
             socket.mkdir(mode=0o700)
