@@ -645,6 +645,53 @@ ipcMain.handle('database:discover', async (event) => {
   }
   return results;
 });
+ipcMain.handle('database:recover-school', async (event, input: {
+  workspaceId: string; username: string; password: string;
+}) => {
+  requireDesktopFrame(event);
+  if (savingCloudConfig || switchingWorkspace || shuttingDown || updaterInstalling) {
+    throw new Error('Another workspace operation is in progress.');
+  }
+  const workspace = workspaces.get(input.workspaceId);
+  if (!workspace || workspace.industryId !== 'SCHOOL_MANAGEMENT') {
+    throw new Error('Choose a registered School Management workspace.');
+  }
+  if (typeof input.username !== 'string' || typeof input.password !== 'string' ||
+      !input.username.trim() || !input.password || input.password.length > 1024) {
+    throw new Error('Existing owner credentials are required.');
+  }
+  const directory = workspaces.path(workspace);
+  const bin = app.isPackaged ? join(process.resourcesPath, 'postgresql', 'bin')
+    : join(__dirname, '../../../..', 'services', 'postgresql', 'bin');
+  const tools = Object.fromEntries(['pg_dump', 'pg_restore', 'initdb', 'postgres', 'pg_ctl']
+    .map(name => [name, join(bin, name + (process.platform === 'win32' ? '.exe' : ''))]));
+  if (process.platform === 'win32' || Object.values(tools).some(path => !existsSync(path))) {
+    throw new Error('Verified PostgreSQL recovery runtime is unavailable in this build.');
+  }
+  savingCloudConfig = true;
+  let stopped = false;
+  try {
+    const config = readStoredCloudConfig(join(directory, 'cloud-database-config.json'));
+    const databasePassword = await decryptCloudPassword(config);
+    if (!config || !databasePassword) throw new Error('Saved cloud credentials are unavailable.');
+    if (workspaces.active()?.id === workspace.id) {
+      await stopWorkspaceBackend();
+      stopped = true;
+    }
+    const { encryptedPassword: _encryptedPassword, ...connection } = config;
+    const output = JSON.parse(await databaseHelper('--recover-school-workspace', [], {
+      directory, name: workspaces.databaseName(workspace),
+      username: input.username, password: input.password,
+      config: { ...connection, databasePassword }, tools,
+    }, 7200000));
+    if (!output.ok) throw new Error(output.message || 'Verified recovery failed.');
+    return { ok: true, workspaceId: output.workspaceId };
+  } finally {
+    try { if (stopped) await restartLocalApi(); }
+    finally { savingCloudConfig = false; }
+  }
+});
+
 ipcMain.handle('database:use', async (event, id: string) => {
   requireDesktopFrame(event);
   const discovered = discoveredLocalWorkspaces.get(id);
