@@ -546,7 +546,12 @@ ipcMain.handle('database:discover', async (event) => {
     if (matching) usedCloud.add(matching.key);
     const associatedCloud = cloudRows.find(cloud => cloud.location === local.location && cloud.metadata.available && cloud.metadata.compatible);
     const duplicateIdentity = Boolean(local.metadata.workspaceId && (identityCounts.get(local.metadata.workspaceId) ?? 0) > 1);
-    const mismatch = duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
+    const saved = local.workspace?.manifest;
+    const manifestMismatch = Boolean(saved && local.metadata.organizationId &&
+      (saved.organizationId !== local.metadata.organizationId ||
+        (saved.workspaceId !== null && saved.workspaceId !== (local.metadata.workspaceId ?? null)) ||
+        local.workspace?.industryId !== local.metadata.industryId));
+    const mismatch = manifestMismatch || duplicateIdentity || Boolean(associatedCloud && !sameIdentity(local.metadata, associatedCloud.metadata));
     // A legacy identity is a recovery candidate, never an authorized match.
     const legacyVerification = Boolean(!duplicateIdentity && associatedCloud && mismatch &&
       local.metadata.organizationId && local.metadata.organizationId === associatedCloud.metadata.organizationId &&
@@ -560,6 +565,14 @@ ipcMain.handle('database:discover', async (event) => {
     const selectableIndustry = local.metadata.industryId ?? local.workspace?.industryId as IndustryId | undefined;
     const canSelect = Boolean(!mismatch && selectableIndustry &&
       (pending || legacy || (local.metadata.compatible && local.metadata.organizationId && local.metadata.workspaceId)));
+    if (canSelect && local.workspace && local.metadata.organizationId &&
+        local.metadata.industryId === local.workspace.industryId && (legacy || local.metadata.compatible)) {
+      workspaces.recordDatabaseObservation(local.workspace.id, {
+        schemaVersion: 1, organizationId: local.metadata.organizationId,
+        workspaceId: local.metadata.workspaceId ?? null, observedAt: new Date().toISOString(),
+        ...(saved?.cloud ? { cloud: saved.cloud } : {}),
+      });
+    }
     if (canSelect) discoveredLocalWorkspaces.set(local.key, {
       directory: local.location,
       industryId: selectableIndustry!,
@@ -582,7 +595,7 @@ ipcMain.handle('database:discover', async (event) => {
       schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
       selectable: canSelect,
       industryIdForSelection: canSelect ? selectableIndustry : null,
-      details: legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
+      details: manifestMismatch ? 'Database identity differs from the saved manifest; authorized recovery is required.' : legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
     });
   }
   for (const cloud of cloudRows) {
@@ -641,6 +654,10 @@ ipcMain.handle('database:use', async (event, id: string) => {
     throw new Error('The existing database could not be safely registered.');
   }
   const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId || undefined);
+  workspaces.recordDatabaseObservation(workspace.id, {
+    schemaVersion: 1, organizationId: backup.organizationId,
+    workspaceId: backup.workspaceId ?? null, observedAt: new Date().toISOString(),
+  });
   return switchOrganizationWorkspace(discovered.industryId, workspace.id);
 });
 
