@@ -150,3 +150,42 @@ def test_legacy_reconciliation_preserves_established_identity(local_id, cloud_id
         assert plan.canonical_workspace_id == expected
         assert plan.local_before == local
         assert plan.cloud_before == cloud
+
+
+@pytest.mark.parametrize('credentials', [[], [('wrong', True)], [('hash', False)], [('hash', True), ('hash', True)]])
+def test_legacy_cloud_owner_preflight_rejects_unverified_credentials(credentials):
+    from unittest.mock import Mock
+    from app.workspace_recovery import verify_legacy_school_cloud_owner
+    cursor = Mock()
+    cursor.fetchall.side_effect = [[('1', '1', 'SCHOOL_MANAGEMENT')], credentials]
+    with pytest.raises(WorkspaceMismatch):
+        verify_legacy_school_cloud_owner(cursor, WorkspaceIdentity('1', 'uuid', 'SCHOOL_MANAGEMENT'), 1, 'hash')
+
+
+def test_legacy_cloud_owner_preflight_accepts_matching_replica():
+    from unittest.mock import Mock
+    from app.workspace_recovery import verify_legacy_school_cloud_owner
+    cursor = Mock()
+    cursor.fetchall.side_effect = [[('1', '1', 'SCHOOL_MANAGEMENT')], [('hash', True)]]
+    assert verify_legacy_school_cloud_owner(cursor, WorkspaceIdentity('1', 'uuid', 'SCHOOL_MANAGEMENT'), 1, 'hash') == WorkspaceIdentity('1', '1', 'SCHOOL_MANAGEMENT')
+
+
+@pytest.mark.parametrize('backup_ok', [True, False])
+def test_legacy_cloud_reconciliation_requires_backup_before_update(backup_ok):
+    from unittest.mock import MagicMock
+    from app.workspace_recovery import reconcile_legacy_school_cloud_identity
+    local = WorkspaceIdentity('1', 'ee94f400-0ee9-420e-bc4d-1b8eea6a1fd6', 'SCHOOL_MANAGEMENT')
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    cursor.fetchall.side_effect = [[('1', '1', 'SCHOOL_MANAGEMENT')], [('hash', True)], [('1', local.workspace_id, 'SCHOOL_MANAGEMENT')]]
+    cursor.fetchone.side_effect = [('school',), None, (35,), (35,)]
+    cursor.rowcount = 1
+    def backup(evidence):
+        return evidence if backup_ok else {}
+    if backup_ok:
+        assert reconcile_legacy_school_cloud_identity(connection, local, 1, 'hash', 'project', 'school', backup) == local.workspace_id
+    else:
+        with pytest.raises(WorkspaceMismatch, match='backup verification'):
+            reconcile_legacy_school_cloud_identity(connection, local, 1, 'hash', 'project', 'school', backup)
+    updates = [call for call in cursor.execute.call_args_list if 'UPDATE public.companies' in call.args[0]]
+    assert len(updates) == int(backup_ok)
