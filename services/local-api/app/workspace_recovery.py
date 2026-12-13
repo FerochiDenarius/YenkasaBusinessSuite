@@ -31,6 +31,23 @@ def require_matching_workspaces(local: WorkspaceIdentity, cloud: WorkspaceIdenti
             raise WorkspaceMismatch(f'{key.replace("_", " ").capitalize()} does not match.')
 
 
+def classify_workspace_identity(local: WorkspaceIdentity, cloud: WorkspaceIdentity) -> str:
+    """Classify legacy identities without authorizing association or changing data."""
+    if (not local.organization_id.strip() or not cloud.organization_id.strip()
+            or not local.industry_id.strip() or not cloud.industry_id.strip()
+            or local.organization_id != cloud.organization_id
+            or local.industry_id != cloud.industry_id):
+        return 'identity_mismatch'
+    local_id, cloud_id = local.workspace_id.strip(), cloud.workspace_id.strip()
+    if not local_id or not cloud_id:
+        return 'legacy_verification_required'
+    if local_id == cloud_id:
+        return 'matching'
+    if cloud_id == cloud.organization_id or local_id == local.organization_id:
+        return 'legacy_verification_required'
+    return 'identity_mismatch'
+
+
 @dataclass(frozen=True)
 class RecoveryCounts:
     """Stable record counts emitted by one industry-specific adapter."""
