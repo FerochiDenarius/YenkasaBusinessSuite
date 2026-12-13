@@ -17,6 +17,31 @@ TARGET = ROOT / 'apps' / 'desktop' / 'packaging' / 'postgresql'
 TOOLS = ('pg_dump', 'pg_restore', 'initdb', 'postgres', 'pg_ctl', 'psql')
 
 
+# Optional server-side language extensions rely on external Python, Perl or
+# Tcl runtimes. They are not part of the Suite's recovery runtime contract.
+# Remove the matching extension definitions as well as their shared libraries;
+# a dump that requires any excluded extension must fail the restore gate.
+EXCLUDED_EXTENSION_PREFIXES = (
+    'plpython', 'hstore_plpython', 'ltree_plpython', 'jsonb_plpython',
+    'plperl', 'hstore_plperl', 'jsonb_plperl', 'pltcl',
+)
+
+
+def prune_external_language_extensions(root: Path) -> None:
+    removed = []
+    for base in (root / 'lib' / 'postgresql', root / 'share' / 'postgresql' / 'extension',
+                 root / 'share' / 'extension'):
+        if not base.is_dir():
+            continue
+        for path in base.iterdir():
+            if path.name.startswith(EXCLUDED_EXTENSION_PREFIXES) and (
+                    path.is_file() or path.is_symlink()):
+                removed.append(str(path.relative_to(root)))
+                path.unlink()
+    for name in sorted(removed):
+        print(f'Excluded optional external-language extension: {name}')
+
+
 def main():
     if sys.platform != 'darwin':
         raise SystemExit('This recovery runtime staging script targets macOS.')
@@ -31,8 +56,9 @@ def main():
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET.parent, prefix='pg-stage-') as staging:
         staged = Path(staging) / 'postgresql'
-        # Copy the full tree, including the supplied license and extension files.
+        # Retain the distribution licenses and supported extension files.
         shutil.copytree(source, staged, symlinks=True)
+        prune_external_language_extensions(staged)
         for path in staged.rglob('*'):
             if path.is_symlink() and not path.resolve(strict=True).is_relative_to(staged):
                 raise SystemExit(f'Non-relocatable PostgreSQL symlink: {path.name}')
@@ -91,6 +117,7 @@ def main():
         def system_library(value):
             return value.startswith(('/usr/lib/', '/System/Library/'))
 
+        invalid_dependencies = []
         for binary in staged.rglob('*'):
             if not binary.is_file() or binary.is_symlink():
                 continue
@@ -105,7 +132,7 @@ def main():
                 for line in libraries:
                     dependency = line.strip().split(' (', 1)[0]
                     if dependency.startswith('/') and not system_library(dependency):
-                        raise SystemExit(f'Non-relocatable library in {binary.name}: {dependency}')
+                        invalid_dependencies.append(f'Non-relocatable library in {binary.name}: {dependency}')
                 load_commands = run(['/usr/bin/otool', '-l', binary], capture_output=True, text=True).stdout.splitlines()
                 for index, line in enumerate(load_commands):
                     if line.strip() == 'cmd LC_RPATH':
@@ -113,7 +140,9 @@ def main():
                             if field.strip().startswith('path '):
                                 rpath = field.strip()[5:].split(' (', 1)[0]
                                 if rpath.startswith('/') and not system_library(rpath):
-                                    raise SystemExit(f'Non-relocatable runtime search path in {binary.name}: {rpath}')
+                                    invalid_dependencies.append(f'Non-relocatable runtime search path in {binary.name}: {rpath}')
+        if invalid_dependencies:
+            raise SystemExit('\n'.join(sorted(set(invalid_dependencies))))
         # A real init/start/query/stop smoke test detects missing support files.
         with tempfile.TemporaryDirectory(prefix='ykpg-', dir='/tmp') as work:
             data = Path(work) / 'data'
