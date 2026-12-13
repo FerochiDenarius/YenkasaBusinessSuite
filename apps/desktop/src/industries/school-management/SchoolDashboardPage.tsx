@@ -216,7 +216,7 @@ export function SchoolDashboardPage({
   if (!dashboard) return null;
 
   return (
-    <section className="school-dashboard-page">
+    <section className="school-dashboard-page" aria-busy={loading}>
       <header className="school-dashboard-header">
         <div className="school-dashboard-school">
           <div className="school-dashboard-logo">
@@ -246,9 +246,9 @@ export function SchoolDashboardPage({
               <small>{greetingRole}</small>
             </span>
           </div>
-          <span className={`school-dashboard-connectivity ${online ? 'online' : 'offline'}`}>
-            <i />
-            {online ? 'Local data ready' : 'Offline · local data'}
+          <span className={`school-dashboard-connectivity ${online ? 'online' : 'offline'}`} title={online ? 'Network available; dashboard uses local records' : 'Working offline using local records'}>
+            <i aria-hidden="true" />
+            {online ? 'Online · local data' : 'Offline · local data'}
           </span>
           <button
             className="school-dashboard-refresh"
@@ -276,7 +276,7 @@ export function SchoolDashboardPage({
           <p>Live operational information saved for this school.</p>
         </div>
         {dashboard.generatedAt && (
-          <small>Updated {formatDateTime(dashboard.generatedAt)}</small>
+          <small role="status">{loading ? 'Refreshing dashboard…' : `Updated ${formatDateTime(dashboard.generatedAt)}`}</small>
         )}
       </div>
 
