@@ -79,3 +79,43 @@ def verify_archive_payload(archive: CloudArchive, pg_restore: Path) -> None:
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if not verify_archive_integrity(archive):
         raise RuntimeError('PostgreSQL archive changed during verification.')
+
+
+def verify_archive_in_disposable_cluster(archive: CloudArchive, *, initdb: Path,
+                                         postgres: Path, pg_ctl: Path,
+                                         pg_restore: Path) -> None:
+    """Restore into a fresh private Unix-socket cluster, never a remote server.
+
+    Requires trusted, compatible PostgreSQL binaries and a non-root runtime.
+    Unsupported platforms must fail closed rather than skip verification.
+    """
+    if os.name != 'posix':
+        raise RuntimeError('Private Unix-socket restore verification is unavailable.')
+    if not all(p.is_absolute() for p in (initdb, postgres, pg_ctl, pg_restore)):
+        raise ValueError('Trusted absolute PostgreSQL tool paths are required.')
+    verify_archive_payload(archive, pg_restore)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('PG')}
+    def run(args, timeout=120):
+        subprocess.run([str(a) for a in args], env=env, check=True,
+                       timeout=timeout, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+    with tempfile.TemporaryDirectory(prefix='ykpg-') as root:
+        directory = Path(root)
+        data = directory / 'data'
+        socket = directory / 'socket'
+        socket.mkdir(mode=0o700)
+        run([initdb, '-D', data, '-U', 'yk_verify', '--auth=trust', '--no-sync'])
+        # No TCP listener; the socket is accessible only inside the private directory.
+        with (data / 'postgresql.conf').open('a', encoding='utf-8') as config:
+            config.write("\nlisten_addresses = ''\nunix_socket_directories = '" +
+                         str(socket).replace("'", "''") + "'\nunix_socket_permissions = 0700\n")
+        try:
+            run([pg_ctl, '-D', data, '-p', postgres, '-w', '-l', directory / 'server.log', 'start'])
+            run([pg_restore, '--exit-on-error', '--no-owner', '--no-privileges',
+                 '--no-password', '--host', socket, '--username', 'yk_verify',
+                 '--dbname', 'postgres', archive.path], timeout=1800)
+            if not verify_archive_integrity(archive):
+                raise RuntimeError('Archive changed during isolated restoration.')
+        finally:
+            if (data / 'postmaster.pid').exists():
+                run([pg_ctl, '-D', data, '-w', '-m', 'immediate', 'stop'])
