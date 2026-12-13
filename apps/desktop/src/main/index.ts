@@ -599,7 +599,7 @@ ipcMain.handle('database:use', async (event, id: string) => {
   const knownLegacy = current.reason === 'legacy_migration_required' &&
     current.industryId === discovered.industryId && current.organizationId === discovered.organizationId &&
     Boolean(current.organizationId) && discovered.workspaceId === null &&
-    (!registered || (registered.backupPath && existsSync(registered.backupPath) && registered.industryId === discovered.industryId));
+    (!registered || registered.industryId === discovered.industryId);
   if (!knownLegacy && !(registered && current.reason === 'organization_pending' && discovered.workspaceId === null) &&
       (!current.compatible || current.industryId !== discovered.industryId || current.workspaceId !== discovered.workspaceId ||
         current.organizationId !== discovered.organizationId)) {
@@ -617,7 +617,7 @@ ipcMain.handle('database:use', async (event, id: string) => {
     return switchOrganizationWorkspace(discovered.industryId, registered.id);
   }
   const backup = JSON.parse(await databaseHelper('--inspect-workspace', [directory]));
-  if (!backup.backupPath || (backup.workspaceId ?? null) !== discovered.workspaceId || backup.industryId !== discovered.industryId || backup.organizationId !== discovered.organizationId) {
+  if (!backup.backupPath || !existsSync(backup.backupPath) || (backup.workspaceId ?? null) !== discovered.workspaceId || backup.industryId !== discovered.industryId || backup.organizationId !== discovered.organizationId) {
     throw new Error('The existing database could not be safely registered.');
   }
   const workspace = workspaces.adopt(discovered.industryId, relative(suiteDataPath, directory), backup.backupPath, backup.workspaceId || undefined);
