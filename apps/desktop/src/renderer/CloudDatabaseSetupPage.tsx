@@ -24,7 +24,7 @@ export function CloudDatabaseSetupPage({ onSaved, onBack, industry }: {
   onSaved?: () => void; onWorkspaceSelected?: (industryId: IndustryProfile) => void | Promise<void>;
   onBack?: () => void; industry?: IndustryProfile;
 }) {
-  return <CloudDatabaseConnectionForm industry={industry} onSaved={onSaved} onBack={onBack ?? (() => undefined)} />;
+  return <CloudDatabaseConnectionForm industry={industry} onSaved={onSaved} onBack={onBack} />;
 }
 
 export function LocalDatabaseNameForm({ initialName, workspaceId, onSaved, onBack, pending }: {
@@ -63,7 +63,7 @@ export function LocalDatabaseNameForm({ initialName, workspaceId, onSaved, onBac
 }
 
 export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, industry, createWorkspace = false }: {
-  onSaved?: () => void; onBack: () => void; connectionId?: string; industry?: IndustryProfile; createWorkspace?: boolean;
+  onSaved?: () => void; onBack?: () => void; connectionId?: string; industry?: IndustryProfile; createWorkspace?: boolean;
 }) {
   const [form, setForm] = useState(initialForm);
   const [workspace, setWorkspace] = useState<{ id: string; localDatabaseName: string } | null>(null);
@@ -135,6 +135,7 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
       } else if (operation === 'create') {
         setAssessment(await bridge.cloud.prepareDatabase(cloudInput()));
       } else {
+        if (!assessment?.available) throw new Error('Test the PostgreSQL connection successfully before saving.');
         await bridge.cloud.saveConfig(cloudInput(), connectionId);
         setNotice('Cloud configuration saved.');
         setForm(current => ({ ...current, databasePassword: '' }));
@@ -152,7 +153,7 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
 
   return <div className="cloud-setup-page">
     <ProductLogo className="cloud-setup-product-logo" />
-    <button className="industry-stage-back" type="button" onClick={onBack} disabled={Boolean(busy)}>‹ Back to Industry Welcome</button>
+    {onBack && <button className="industry-stage-back" type="button" onClick={onBack} disabled={Boolean(busy)}>‹ Back to Industry Welcome</button>}
     <section className="setup-title"><div className="setup-title-icon"><Database size={31} /></div>
       <div><h2>{createWorkspace ? 'Create Database' : connectionId ? 'Edit Saved Connection' : 'Database Configuration'}</h2>
         <p>Choose where this organization stores its records.</p></div></section>
@@ -205,9 +206,10 @@ export function CloudDatabaseConnectionForm({ onSaved, onBack, connectionId, ind
             <span className="cloud-test-status" role="status">{assessment ? labels[assessment.state] : 'Not tested yet'}</span>
           </div>
           {assessment?.message && <p role="status">{assessment.message}</p>}
+          {assessment?.available && !assessment.compatible && !createWorkspace && !connectionId && <p role="status">You can save these connection details and continue locally. Cloud synchronization stays disabled until the database is compatible and belongs to this workspace.</p>}
           {!createWorkspace && <div className="cloud-setup-actions">
             {!connectionId && <button className="outline" type="button" disabled={!canInitialize} onClick={() => void submit('create')}>{busy === 'create' ? 'Preparing…' : 'Create Database'}</button>}
-            <button className="primary-button" type="button" data-testid="cloud-save" disabled={!assessment?.compatible} onClick={() => void submit('save')}><Save size={16} />{busy === 'save' ? 'Saving…' : 'Save and Continue'}</button>
+            <button className="primary-button" type="button" data-testid="cloud-save" disabled={!assessment?.available || Boolean(connectionId && !assessment.compatible)} onClick={() => void submit('save')}><Save size={16} />{busy === 'save' ? 'Saving…' : 'Save and Continue'}</button>
           </div>}
         </fieldset>
       </section>}
