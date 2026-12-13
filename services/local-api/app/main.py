@@ -7234,6 +7234,51 @@ def secure_cloud_postgres_url(cloud_url: str) -> str:
         query.append('sslmode=require')
     return urlunsplit((parts.scheme, parts.netloc, parts.path, '&'.join(query), parts.fragment))
 
+@app.post('/api/workspace/manifest/backup')
+def backup_workspace_manifest(request: Request) -> dict:
+    require_authenticated_owner(request)
+    import psycopg
+    cloud_url = os.getenv('CLOUD_DATABASE_URL', '').strip()
+    project_ref = os.getenv('SUPABASE_PROJECT_REF', '').strip()
+    if not cloud_url or not project_ref or len(project_ref) > 128:
+        raise HTTPException(409, 'Verified cloud configuration is required')
+    with Session(engine) as session:
+        company = session.get(Company, 1)
+        if company is None or not company.workspace_id or not company.industry_profile:
+            raise HTTPException(409, 'Local workspace identity is missing')
+        identity = (str(company.id), str(company.workspace_id), company.industry_profile)
+    try:
+        with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2 FOR SHARE')
+                rows = cursor.fetchall()
+                if len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != identity:
+                    raise HTTPException(409, 'Cloud workspace identity does not match')
+                cursor.execute('SELECT current_database()')
+                database_name = cursor.fetchone()[0]
+                cursor.execute("""
+                    INSERT INTO public.workspace_manifests
+                    (workspace_id, schema_version, organization_id, industry_id,
+                     project_ref, database_name, generation)
+                    VALUES (%s, 1, %s, %s, %s, %s, 1)
+                    ON CONFLICT (workspace_id) DO NOTHING
+                """, (identity[1], identity[0], identity[2], project_ref, database_name))
+                cursor.execute("""
+                    SELECT organization_id, industry_id, project_ref, database_name, generation
+                    FROM public.workspace_manifests WHERE workspace_id = %s FOR SHARE
+                """, (identity[1],))
+                saved = cursor.fetchone()
+                if not saved or tuple(saved[:4]) != (identity[0], identity[2], project_ref, database_name):
+                    raise HTTPException(409, 'Existing cloud manifest association differs')
+                return {'workspaceId': identity[1], 'organizationId': identity[0],
+                        'industryId': identity[2], 'projectRef': project_ref,
+                        'databaseName': database_name, 'generation': saved[4], 'schemaVersion': 1}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, 'Cloud manifest backup unavailable') from None
+
+
 def school_exam_result_sync_decision(current: dict, incoming: dict) -> str:
     """Prevent stale synchronization from regressing authenticated result workflows."""
     current_submission = current.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
