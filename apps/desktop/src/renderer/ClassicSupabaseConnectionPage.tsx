@@ -63,6 +63,7 @@ export function ClassicSupabaseConnectionPage({ industry, onSaved, onBack }: {
           databasePassword: '',
         });
         setPasswordConfigured(config.passwordConfigured);
+        if (config.credentialStored && !config.passwordConfigured) setError('The saved password is retained but cannot currently be unlocked. Unlock your credential store or enter the password again.');
       })
       .catch(() => setError('Unable to load the saved cloud configuration.'));
   }, []);
@@ -87,7 +88,7 @@ export function ClassicSupabaseConnectionPage({ industry, onSaved, onBack }: {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return 'Enter a valid database port between 1 and 65535.';
     if (!form.databaseName.trim()) return 'Enter the database name.';
     if (!form.databaseUser.trim()) return 'Enter the database username.';
-    if (!form.databasePassword.trim()) return 'Enter the database password to verify this connection.';
+    if (!form.databasePassword && !passwordConfigured) return 'Enter the database password to verify this connection.';
     return '';
   };
 
@@ -136,7 +137,7 @@ export function ClassicSupabaseConnectionPage({ industry, onSaved, onBack }: {
       setForm((current) => ({ ...current, databasePassword: '' }));
       if (result.backendReady === false) {
         setAssessment(undefined);
-        setMessage('Connection details were saved, but the workspace backend could not restart. Retry the connection before continuing.');
+        setMessage('Connection details were saved, but the workspace backend could not restart. Test again using your saved password, then retry Save and Continue.');
         return;
       }
       setMessage('Cloud configuration saved securely on this computer.');
@@ -173,6 +174,7 @@ export function ClassicSupabaseConnectionPage({ industry, onSaved, onBack }: {
 
         <section className="reference-card cloud-connection-card">
           <h3><KeyRound size={21} /> Supabase Connection Details</h3>
+          <fieldset disabled={testing || saving} style={{ display: 'contents' }}>
           <label>Supabase Project URL<input data-testid="cloud-project-url" value={form.projectUrl} onChange={(event) => update('projectUrl', event.target.value)} placeholder="https://xxxxxxxx.supabase.co" /></label>
           <label>Project Reference (Project ID)<input data-testid="cloud-project-ref" value={form.projectRef} onChange={(event) => update('projectRef', event.target.value)} placeholder="abcdefghijklmnop" /></label>
           <div className="cloud-field-grid">
@@ -181,10 +183,11 @@ export function ClassicSupabaseConnectionPage({ industry, onSaved, onBack }: {
             <label>Database Name<input data-testid="cloud-database-name" value={form.databaseName} onChange={(event) => update('databaseName', event.target.value)} placeholder="postgres" /></label>
             <label>Database User<input data-testid="cloud-database-user" value={form.databaseUser} onChange={(event) => update('databaseUser', event.target.value)} placeholder="postgres.project-reference" /></label>
           </div>
-          <label>Database Password<div className="cloud-password-field"><input data-testid="cloud-password" type={showPassword ? 'text' : 'password'} value={form.databasePassword} onChange={(event) => update('databasePassword', event.target.value)} placeholder={passwordConfigured ? 'Saved securely — enter only to replace' : 'Enter database password'} /><button type="button" aria-label={showPassword ? 'Hide database password' : 'Show database password'} onClick={() => setShowPassword((current) => !current)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
+          <label>Database Password<div className="cloud-password-field"><input data-testid="cloud-password" type={showPassword ? 'text' : 'password'} value={form.databasePassword} onChange={(event) => update('databasePassword', event.target.value)} placeholder={passwordConfigured ? 'Saved securely — leave blank to reuse' : 'Enter database password'} /><button type="button" aria-label={showPassword ? 'Hide database password' : 'Show database password'} onClick={() => setShowPassword((current) => !current)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
           <p className="cloud-connection-note">For Supabase Session Pooler, use the exact host and username shown in Supabase Connect, normally port 5432 and a username like postgres.project-reference. The application constructs the secure SSL connection internally.</p>
           <div className="cloud-test-row"><button className="outline" type="button" data-testid="cloud-test" disabled={testing || saving} onClick={testConnection}><TestTube2 size={16} />{testing ? 'Testing…' : 'Test Connection'}</button><span className={assessment?.available ? 'cloud-test-status success' : status === 'Connection failed' ? 'cloud-test-status failed' : 'cloud-test-status'}>{assessment?.available ? <CheckCircle2 size={16} /> : <Cloud size={16} />}{status}</span></div>
           <div className="cloud-setup-actions"><button className="primary-button" type="button" data-testid="cloud-save" disabled={!assessment?.available || testing || saving} onClick={save}><Save size={16} />{saving ? 'Saving…' : 'Save and Continue'}</button></div>
+          </fieldset>
           {message && <small className="save-status" role="status">{message}</small>}
           {error && <small className="save-error" role="alert">{error}</small>}
         </section>

@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { persistCloudConfig, applySavedCloudConfig, type StoredCloudConfig } from './cloud-config-store';
 import { createServer } from 'node:net';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { selectLocalLaunchCandidate, type LocalLaunchCandidate } from './direct-workspace-selection';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
@@ -280,6 +281,14 @@ ipcMain.handle('cloud:save-config', async (event, input: CloudConfigInput, id?: 
     const credentials = await cloudCredentials(input, id);
     const verification = await assessCloud(input, id);
     await validateCloudAssociation(id ? cloudWorkspaceForConnection(id) : workspaces.active(), verification, Boolean(id), !id);
+    const workspace = id ? cloudWorkspaceForConnection(id) : workspaces.active();
+    if (!id && workspace) {
+      const local = JSON.parse(await databaseHelper('--probe-local-launch', [workspaces.path(workspace), workspaces.databaseName(workspace)]));
+      if (local.state === 'invalid') throw new Error('The local workspace cannot be read safely. No new organization was created.');
+      if (local.state === 'pending' && verification.state === 'ready_for_association') {
+        throw new Error('This cloud database already contains an organization, but its local records are missing. Do not create a new organization over it.');
+      }
+    }
     const stored = protectCloudConfig(credentials);
     // Once verified credentials are committed to disk, a runtime error must
     // never erase them. A later launch can retry with the saved settings.
@@ -1191,20 +1200,6 @@ if (cleanProfilePath) {
 const suiteDataPath = app.getPath('userData');
 if (!app.requestSingleInstanceLock()) app.exit(0);
 const workspaces = new WorkspaceManager(suiteDataPath);
-// Register legacy databases in place. SQLite backup includes any committed WAL data.
-for (const directory of ['.', ...industryPackageCatalog.map(item => `organizations/${item.industryId}`)]) {
-  const path = resolve(suiteDataPath, directory);
-  if (!existsSync(join(path, 'data', legacyDatabaseName)) || workspaces.list().some(item => workspaces.path(item) === path)) continue;
-  const service = app.isPackaged ? join(process.resourcesPath, 'local-api') : join(__dirname, '../../../..', 'services/local-api');
-  const executable = app.isPackaged ? join(service, process.platform === 'win32' ? 'local-api.exe' : 'local-api') : join(service, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const args = app.isPackaged ? ['--inspect-workspace', path] : [join(service, 'entrypoint.py'), '--inspect-workspace', path];
-  const inspected = JSON.parse(execFileSync(executable, args, { encoding: 'utf8', timeout: 30000 })) as { industryId: string | null; workspaceId?: string; backupPath: string | null };
-  if (inspected.industryId && inspected.backupPath) {
-    const workspace = workspaces.adopt(inspected.industryId, directory, inspected.backupPath, inspected.workspaceId || undefined);
-    // Preserve the legacy database without making it the suite-wide default.
-    void workspace;
-  }
-}
 const activeWorkspace = workspaces.active();
 const runtimePath = activeWorkspace ? workspaces.path(activeWorkspace) : join(suiteDataPath, 'launcher');
 mkdirSync(runtimePath, { recursive: true });
@@ -1212,33 +1207,62 @@ let switchingWorkspace = false;
 // Select the existing per-industry database in place. Older Suite versions
 // stored their SQLite files under a directory named after the industry.
 async function resolveDirectWorkspace(industryId: IndustryId): Promise<Workspace> {
-  const existing = workspaces.forIndustry(industryId);
-  if (existing) return existing;
-  const locations = [`workspaces/${industryId}`, `organizations/${industryId}`];
-  const candidates = locations.filter(directory => existsSync(join(suiteDataPath, directory, 'data', legacyDatabaseName)));
-  if (candidates.length > 1) throw new Error('More than one existing local database was found for this industry. Neither was modified.');
-  if (candidates.length === 1) {
-    const directory = candidates[0];
-    const absolute = join(suiteDataPath, directory);
-    const metadata = JSON.parse(await databaseHelper('--discover-workspace', [absolute, legacyDatabaseName]));
-    if (metadata.industryId !== industryId || (!metadata.compatible && metadata.reason !== 'legacy_migration_required')) {
-      throw new Error('The existing local database cannot be opened safely for this industry.');
-    }
-    const inspected = JSON.parse(await databaseHelper('--inspect-workspace', [absolute, legacyDatabaseName]));
-    if (inspected.industryId !== industryId || !inspected.backupPath ||
-        !existsSync(inspected.backupPath) || inspected.organizationId !== metadata.organizationId ||
-        (inspected.workspaceId ?? null) !== (metadata.workspaceId ?? null)) {
-      throw new Error('Unable to verify the existing local database. No replacement was created.');
-    }
-    return workspaces.adopt(industryId, directory, inspected.backupPath, inspected.workspaceId || undefined);
+  type Probe = { state: 'existing' | 'pending' | 'invalid'; industryId?: string; workspaceId?: string; organizationId?: string };
+  type Candidate = LocalLaunchCandidate & { name: string; workspace?: Workspace; probe: Probe };
+  const registered = workspaces.list();
+  const locations = new Map<string, { directory: string; name: string; workspace?: Workspace; expected: boolean }>();
+  for (const workspace of registered.filter(item => item.industryId === industryId)) {
+    locations.set(workspaces.path(workspace), { directory: workspace.directory, name: workspaces.databaseName(workspace), workspace, expected: true });
   }
-  // Do not silently replace a missing existing database or saved connection.
-  if (locations.some(directory => existsSync(join(suiteDataPath, directory, 'data')) ||
-      existsSync(join(suiteDataPath, directory, 'cloud-database-config.json')))) {
-    throw new Error('An existing industry data directory was found without its original database. No replacement was created.');
+  // Prior Suite versions used industry-named directories rather than UUIDs.
+  // Inspect these even if an empty replacement is already registered.
+  const legacyLocations = [`workspaces/${industryId}`, `organizations/${industryId}`, '.'];
+  for (const directory of legacyLocations) {
+    const absolute = resolve(suiteDataPath, directory);
+    if (locations.has(absolute) || registered.some(item => workspaces.path(item) === absolute)) continue;
+    const database = join(absolute, 'data', legacyDatabaseName);
+    if (existsSync(database)) {
+      locations.set(absolute, { directory, name: legacyDatabaseName, expected: directory !== '.' });
+    } else if (directory !== '.' && (existsSync(join(absolute, 'data')) ||
+        existsSync(join(absolute, 'cloud-database-config.json')))) {
+      throw new Error('An existing industry data directory is missing its original database. No replacement was created.');
+    }
   }
-  // New industries use the same explicit schema initialization as the existing
-  // create-workspace handler; no existing file or configuration is overwritten.
+  const candidates: Candidate[] = [];
+  for (const [absolute, location] of locations) {
+    // Reuse WorkspaceManager's containment and file checks for legacy paths.
+    const candidate = location.workspace ?? { id: 'local-probe', industryId, directory: location.directory,
+      createdAt: '', localDatabaseName: location.name === legacyDatabaseName ? undefined : location.name };
+    const database = workspaces.databasePath(candidate);
+    let probe: Probe = { state: 'invalid' };
+    if (existsSync(database)) {
+      probe = JSON.parse(await databaseHelper('--probe-local-launch', [absolute, location.name]));
+    }
+    if (!location.expected && probe.industryId !== industryId) continue;
+    if ((probe.industryId && probe.industryId !== industryId) ||
+        (location.workspace && probe.workspaceId && probe.workspaceId !== location.workspace.id)) {
+      probe = { ...probe, state: 'invalid' };
+    }
+    candidates.push({ directory: location.directory, name: location.name, workspace: location.workspace,
+      registeredId: location.workspace?.id, state: probe.state, probe });
+  }
+  const chosen = selectLocalLaunchCandidate(candidates);
+  if (chosen?.workspace) return chosen.workspace;
+  if (chosen) {
+    if (chosen.state === 'existing') {
+      const absolute = resolve(suiteDataPath, chosen.directory);
+      const inspected = JSON.parse(await databaseHelper('--inspect-workspace', [absolute, chosen.name]));
+      if (inspected.industryId !== industryId || !inspected.backupPath || !existsSync(inspected.backupPath) ||
+          inspected.organizationId !== chosen.probe.organizationId ||
+          (inspected.workspaceId ?? null) !== (chosen.probe.workspaceId ?? null)) {
+        throw new Error('Unable to verify the existing local database. No replacement was created.');
+      }
+      return workspaces.adopt(industryId, chosen.directory, inspected.backupPath, inspected.workspaceId || undefined);
+    }
+    // Resume an unfinished legacy workspace in place, never replace its file.
+    return workspaces.register({ id: randomUUID(), industryId, directory: chosen.directory,
+      createdAt: new Date().toISOString(), localDatabaseName: chosen.name === legacyDatabaseName ? undefined : chosen.name });
+  }
   const draft = workspaces.allocate(industryId, 'business.db');
   const created = JSON.parse(await databaseHelper('--local-database-admin', [], {
     operation: 'create', directory: join(workspaces.path(draft), 'data'),
@@ -1373,7 +1397,7 @@ app.whenReady().then(async () => {
   process.env.LOCAL_API_PORT = String(localApiPort);
   await createWindow();
   if (workspaceStartupFailed) {
-    dialog.showErrorBox('Saved workspace unavailable', 'Check the saved database and industry package in Available Databases before opening the workspace.');
+    dialog.showErrorBox('Saved workspace unavailable', 'The saved workspace could not start. Select its industry again; the original database and connection settings are retained.');
   }
   void updater.startup();
   app.on('activate', () => {

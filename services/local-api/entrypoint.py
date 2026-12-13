@@ -23,6 +23,11 @@ if __name__ == '__main__':
         from workspace_storage import inspect_workspace
         print(json.dumps(inspect_workspace(*sys.argv[2:])))
         sys.exit(0)
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--probe-local-launch':
+        import json
+        from workspace_storage import probe_local_launch
+        print(json.dumps(probe_local_launch(*sys.argv[2:])))
+        sys.exit(0)
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--discover-workspace':
         import json
         from workspace_storage import discover_workspace

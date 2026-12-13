@@ -334,3 +334,38 @@ if __name__ == '__main__':
         print(json.dumps(discover_cloud_workspace(json.load(sys.stdin))))
     else:
         print(json.dumps(inspect_workspace(sys.argv[1])))
+
+
+def probe_local_launch(directory, name=None):
+    """Classify a local database without opening it for writes or changing identity."""
+    metadata = discover_workspace(directory, name)
+    industry = metadata.get('industryId')
+    identity = {key: metadata[key] for key in ('industryId', 'workspaceId', 'organizationId') if key in metadata}
+    if metadata.get('reason') not in ('organization_pending', 'legacy_migration_required') and not metadata.get('compatible'):
+        return {'state': 'invalid', **identity}
+    database = database_file(Path(directory).resolve() / 'data', name, allow_legacy=True)
+    try:
+        with closing(open_database(database)) as source:
+            source.execute('PRAGMA query_only = ON')
+            tables = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if metadata.get('reason') == 'organization_pending':
+                # A missing company row does not establish that there is no data.
+                # Never start new organization setup over orphaned business records.
+                operational = ('owners', 'user_accounts', 'branches', 'school_profiles',
+                               'school_records', 'sales_records', 'product_catalog_items',
+                               'stock_movements', 'customers', 'purchase_records',
+                               'payment_records', 'receipt_records', 'device_activations',
+                               'production_batches', 'sync_outbox')
+                if any(source.execute(f'SELECT EXISTS(SELECT 1 FROM "{table}")').fetchone()[0]
+                       for table in operational if table in tables):
+                    return {'state': 'invalid', **identity}
+                if 'industry_selections' in tables:
+                    selections = source.execute('SELECT DISTINCT industry_profile FROM industry_selections').fetchall()
+                    if len(selections) > 1 or (selections and selections[0][0] not in INDUSTRIES):
+                        return {'state': 'invalid', **identity}
+                    if selections:
+                        identity['industryId'] = selections[0][0]
+                return {'state': 'pending', **identity}
+            return {'state': 'existing', **identity}
+    except (sqlite3.Error, OSError, ValueError):
+        return {'state': 'invalid', **identity}
