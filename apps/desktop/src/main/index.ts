@@ -448,6 +448,28 @@ ipcMain.handle('workspace:current', () => {
 ipcMain.handle('workspace:list', () => workspaces.list());
 const discoveredCloudPaths = new Map<string, string>();
 const discoveredLocalWorkspaces = new Map<string, { directory: string; industryId: IndustryId; workspaceId: string | null; organizationId: string | null; registryId?: string }>();
+ipcMain.handle('database:restore-manifest', async (event, ownerSession: string) => {
+  requireDesktopFrame(event);
+  const workspace = workspaces.active();
+  if (!workspace || typeof ownerSession !== 'string' || !ownerSession.trim()) {
+    throw new Error('An active workspace and owner session are required.');
+  }
+  const local = await databaseHelper('--discover-workspace',
+    [workspaces.path(workspace), workspaces.databaseName(workspace)]) as {
+      compatible: boolean; organizationId: string; workspaceId: string; industryId: string;
+    };
+  if (!local.compatible || local.industryId !== workspace.industryId) {
+    throw new Error('Local database identity requires review.');
+  }
+  const response = await fetch(`http://127.0.0.1:${localApiPort}/api/workspace/manifest`, {
+    headers: { 'x-owner-session': ownerSession }, signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('Authorized cloud manifest retrieval failed.');
+  const cloud = await response.json() as Parameters<typeof workspaces.restoreManifest>[2];
+  if (workspaces.active()?.id !== workspace.id) throw new Error('Workspace changed during recovery.');
+  return workspaces.restoreManifest(workspace.id, local, cloud);
+});
+
 ipcMain.handle('database:discover', async (event) => {
   requireDesktopFrame(event);
   type Metadata = {
