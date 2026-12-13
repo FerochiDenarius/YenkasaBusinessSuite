@@ -1010,8 +1010,27 @@ ipcMain.handle('beverage:auth', async (event, operation: 'login' | 'owner-login'
   return pairedRuntime.auth(operation, payload);
 });
 
+async function observeWorkspaceDatabase(workspace: Workspace): Promise<void> {
+  const current = JSON.parse(await databaseHelper('--discover-workspace', [
+    workspaces.path(workspace), workspaces.databaseName(workspace),
+  ]));
+  const saved = workspaces.get(workspace.id)?.manifest;
+  if (current.reason === 'organization_pending' && !saved) return;
+  if (!current.organizationId || current.industryId !== workspace.industryId ||
+      (!current.compatible && current.reason !== 'legacy_migration_required')) {
+    throw new Error('Workspace database identity could not be verified.');
+  }
+  const workspaceId = current.workspaceId ?? null;
+  if (saved && saved.organizationId === current.organizationId && saved.workspaceId === workspaceId) return;
+  workspaces.recordDatabaseObservation(workspace.id, {
+    schemaVersion: 1, organizationId: current.organizationId, workspaceId,
+    observedAt: new Date().toISOString(), ...(saved?.cloud ? { cloud: saved.cloud } : {}),
+  });
+}
+
 async function startWorkspaceBackend(): Promise<void> {
   const workspace = workspaces.active();
+  if (workspace && workspace.industryId !== independentIndustry) await observeWorkspaceDatabase(workspace);
   if (workspace?.industryId === independentIndustry) {
     if (!independentRuntimeEnabled) throw new Error('Independent industry runtime is not enabled.');
     if (pairedRuntime) throw new Error('Independent runtime already owned.');
@@ -1029,6 +1048,7 @@ async function startWorkspaceBackend(): Promise<void> {
   }
   await startLocalApi();
   await waitForLocalApiReady();
+  if (workspace) await observeWorkspaceDatabase(workspace);
 }
 
 async function stopWorkspaceBackend(): Promise<void> {
