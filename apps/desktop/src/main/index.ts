@@ -619,6 +619,7 @@ ipcMain.handle('database:discover', async (event) => {
       compatibility: local.metadata.compatible ? 'compatible' : 'incompatible',
       status: mismatch ? 'identity_mismatch' : pending ? 'setup_pending' : legacy ? 'legacy_migration_required' : !local.metadata.compatible ? 'incompatible' : matching?.metadata.compatible ? 'local_and_cloud' : associatedCloud ? 'cloud_unavailable' : 'local_only',
       schemaVersion: local.metadata.schemaVersion ?? null, recordCounts: local.metadata.recordCounts ?? {},
+      recoverableSchool: Boolean(legacyVerification && !associationMismatch && !manifestMismatch && local.workspace?.industryId === 'SCHOOL_MANAGEMENT' && local.metadata.compatible && associatedCloud?.metadata.workspaceId === local.metadata.organizationId && local.metadata.workspaceId !== local.metadata.organizationId),
       selectable: canSelect,
       industryIdForSelection: canSelect ? selectableIndustry : null,
       details: associationMismatch ? 'Cloud association differs from the saved manifest; authorized recovery is required.' : manifestMismatch ? 'Database identity differs from the saved manifest; authorized recovery is required.' : legacyVerification ? 'Legacy local and cloud identities require verified reconciliation before opening.' : duplicateIdentity ? 'Duplicate workspace identity found on this device; manual review is required.' : local.metadata.reason ?? (matching?.metadata.compatible ? null : matching?.metadata.reason ?? null),
