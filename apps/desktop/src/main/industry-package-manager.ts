@@ -82,6 +82,8 @@ type PackageManagerOptions = {
   architecture: string;
   coreVersion: string;
   schoolBaseline?: string;
+  /** Old Builders packages contain the removed database picker. */
+  buildersMinimumVersion?: string;
   onProgress: (snapshot: PackageTransferSnapshot) => void;
   releaseApiUrl?: string;
   trustedKeys?: Record<string, string>;
@@ -241,7 +243,7 @@ export class IndustryPackageManager {
     try {
       const packageName = industryId === 'SCHOOL_MANAGEMENT' ? 'school-management'
         : industryId === 'BLOCK_FACTORY_MANUFACTURING' ? 'block-factory' : industryId === 'BUILDERS_STOCK_MANAGEMENT' ? 'builders-stock' : industryId === 'BEVERAGE_WATER_MANUFACTURING' ? 'drinks-manufacturing' : null;
-      if (!packageName || !isSemver(installedVersion)) return false;
+      if (!packageName || !isSemver(installedVersion) || !this.meetsPackageFloor(industryId, installedVersion)) return false;
       const directory = join(this.packageRoot, packageName, installedVersion);
       if (resolve(entryPoint) !== join(directory, 'index.html') ||
           await realpath(entryPoint) !== join(await realpath(this.packageRoot), packageName, installedVersion, 'index.html') ||
@@ -252,7 +254,7 @@ export class IndustryPackageManager {
       if (descriptor.minimumCoreVersion !== undefined &&
           (!isSemver(descriptor.minimumCoreVersion) || compareVersions(descriptor.minimumCoreVersion, this.options.coreVersion) > 0)) return false;
       const baseline = industryId === 'SCHOOL_MANAGEMENT' && this.options.schoolBaseline;
-      if (!baseline && industryId !== 'BEVERAGE_WATER_MANUFACTURING') return true;
+      if (!baseline && industryId !== 'BEVERAGE_WATER_MANUFACTURING' && !(industryId === 'BUILDERS_STOCK_MANAGEMENT' && this.options.buildersMinimumVersion)) return true;
       if (baseline && compareVersions(installedVersion, baseline) <= 0) return false;
       const manifest = JSON.parse(await readFile(join(directory, '.verified-release.json'), 'utf8')) as IndustryReleaseManifest;
       return this.verifyManifest(manifest) && manifest.industryId === industryId && manifest.version === installedVersion &&
@@ -282,8 +284,12 @@ export class IndustryPackageManager {
     return this.verifiedBackend(directory, manifest);
   }
 
+  private meetsPackageFloor(industryId: IndustryId, packageVersion: string): boolean {
+    return industryId !== 'BUILDERS_STOCK_MANAGEMENT' || !this.options.buildersMinimumVersion || compareVersions(packageVersion, this.options.buildersMinimumVersion) >= 0;
+  }
+
   private isCompatible(manifest: IndustryReleaseManifest, asset: IndustryReleaseAsset): boolean {
-    return (asset.operatingSystem === 'all' || asset.operatingSystem === this.osName()) &&
+    return this.meetsPackageFloor(manifest.industryId, manifest.version) && (asset.operatingSystem === 'all' || asset.operatingSystem === this.osName()) &&
       (asset.architecture === 'all' || asset.architecture === this.archName()) &&
       compareVersions(manifest.minimumCoreVersion, this.options.coreVersion) <= 0;
   }
@@ -533,6 +539,7 @@ export class IndustryPackageManager {
   }
 
   private assertCompatible(manifest: IndustryReleaseManifest, asset: IndustryReleaseAsset) {
+    if (!this.meetsPackageFloor(manifest.industryId, manifest.version)) throw new Error('This package predates the database navigation fix.');
     if ((asset.operatingSystem !== 'all' && asset.operatingSystem !== this.osName()) || (asset.architecture !== 'all' && asset.architecture !== this.archName())) throw new Error('Industry package is incompatible with this operating system or CPU architecture.');
     if (compareVersions(manifest.minimumCoreVersion, this.options.coreVersion) > 0) throw new Error(`This package requires core version ${manifest.minimumCoreVersion} or newer.`);
   }

@@ -87,3 +87,37 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  build-corrected-industry-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build and inspect corrected industry packages
+        run: |
+          set -euo pipefail
+          node scripts/build_industry_package.mjs BUILDERS_STOCK_MANAGEMENT release-assets
+          node scripts/build_industry_package.mjs SCHOOL_MANAGEMENT release-assets
+          for industry in builders-stock school-management; do
+            archive="release-assets/$industry-0.1.17-all-all.tar.gz"
+            mkdir -p "$RUNNER_TEMP/$industry"
+            tar -xzf "$archive" -C "$RUNNER_TEMP/$industry"
+            jq -e '.version == "0.1.17" and .minimumCoreVersion == "0.1.17"' "$RUNNER_TEMP/$industry/$industry/industry-package.json"
+            if grep -R -l -F 'Select an existing organization to use as your workspace.' "$RUNNER_TEMP/$industry" --include='*.js'; then
+              echo "Obsolete database picker detected in $industry"; exit 1
+            fi
+          done
+          (cd release-assets && sha256sum *.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yenkasa-0.1.17-corrected-industry-packages
+          path: |
+            release-assets/*.tar.gz
+            release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7

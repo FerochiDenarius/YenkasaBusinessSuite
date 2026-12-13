@@ -36,9 +36,6 @@ function usesBundledSchool(industryId: IndustryId): boolean {
   return industryId === bundledSchool && core !== null && compare(core, version('0.1.3')!) >= 0;
 }
 
-function usesBundledBuilders(industryId: IndustryId): boolean {
-  return industryId === 'BUILDERS_STOCK_MANAGEMENT';
-}
 function beverageDevelopmentEntry() {
   const directory = process.env.YENKASA_BEVERAGE_FRONTEND_DIR;
   return !app.isPackaged && directory ? join(resolve(directory), 'index.html') : undefined;
@@ -51,7 +48,6 @@ ipcMain.on('desktop:release-info', event => {
     event.returnValue = {
       version: app.getVersion(),
       bundledSchool: usesBundledSchool(bundledSchool),
-      bundledBuilders: true,
       beverageDevelopmentSource: Boolean(beverageEntry && existsSync(beverageEntry) &&
         beverageBackend && existsSync(join(resolve(beverageBackend), 'host_entry.py'))),
       apiBaseUrl: `http://127.0.0.1:${localApiPort}`,
@@ -403,7 +399,6 @@ ipcMain.handle('industry:installation-details', async (_event, industryId: Indus
   return industryPackages.installationDetails(industryId);
 });
 ipcMain.handle('industry:download', async (_event, industryId: IndustryId) => {
-  if (usesBundledBuilders(industryId)) throw new Error('Builders Stock is included in this Suite release. Use the Suite updater.');
   if (!industryPackages) throw new Error('Industry package service is not ready.');
   return industryPackages.beginDownload(industryId);
 });
@@ -412,7 +407,6 @@ ipcMain.handle('industry:resume-download', async () => industryPackages?.resumeD
 ipcMain.handle('industry:retry-download', async () => industryPackages?.retryDownload());
 ipcMain.handle('industry:cancel-download', async () => industryPackages?.cancelDownload());
 ipcMain.handle('industry:install', async (event, industryId: IndustryId) => {
-  if (usesBundledBuilders(industryId)) throw new Error('Builders Stock is included in this Suite release. Use the Suite updater.');
   if (!industryPackages) throw new Error('Industry package service is not ready.');
   return industryPackages.installDownloadedPackage(industryId, (step, percent) => {
     event.sender.send('industry:install-progress', { industryId, step, percent });
@@ -431,7 +425,7 @@ ipcMain.handle('industry:launch-installed', async (event, industryId: IndustryId
   if (!window) throw new Error('The application window is unavailable.');
   loadedIndustryEntries.set(window, entry.entryPoint);
   const query: Record<string, string> = {};
-  if (entry.bundled) query[usesBundledBuilders(industryId) ? 'bundledBuilders' : 'bundledSchool'] = '1';
+  if (entry.bundled) query.bundledSchool = '1';
   if (beverageLogin === 'staff') query.beverageLogin = 'staff';
   await window.loadFile(entry.entryPoint, { query });
   return true;
@@ -703,7 +697,6 @@ ipcMain.handle('database:rename-local', async (event, input: {
   } finally { savingCloudConfig = false; }
 });
 ipcMain.handle('industry:rollback', async (event, industryId: IndustryId) => {
-  if (usesBundledBuilders(industryId)) throw new Error('Builders Stock is included in this Suite release. Use the Suite updater.');
   if (workspaces.active()?.industryId !== industryId) throw new Error('Open this industry workspace before changing its package version.');
   if (!industryPackages) throw new Error('Industry package service is not ready.');
   const previous = await industryPackages.rollbackInstalledPackage(industryId);
@@ -1117,7 +1110,7 @@ function productIconPath(): string {
 function loadSuiteRenderer(window: BrowserWindow, configureIndustry?: IndustryId): Promise<void> {
   if (process.env.ELECTRON_RENDERER_URL && !app.isPackaged) {
     const url = new URL(process.env.ELECTRON_RENDERER_URL);
-    for (const key of ['coreUpdate', 'bundledSchool', 'bundledBuilders', 'configureIndustry', 'chooseWorkspace', 'beverageLogin']) {
+    for (const key of ['coreUpdate', 'bundledSchool', 'configureIndustry', 'chooseWorkspace', 'beverageLogin']) {
       url.searchParams.delete(key);
     }
     if (configureIndustry) url.searchParams.set('configureIndustry', configureIndustry);
@@ -1180,7 +1173,6 @@ function activeIndustryPath() {
 }
 
 async function resolveIndustryEntry(industryId: IndustryId) {
-  if (usesBundledBuilders(industryId)) return { version: app.getVersion(), entryPoint: join(__dirname, '../renderer/index.html'), bundled: true };
   const entryPoint = industryId === independentIndustry ? beverageDevelopmentEntry() : undefined;
   if (entryPoint) {
     if (existsSync(entryPoint)) {
@@ -1394,6 +1386,7 @@ app.whenReady().then(async () => {
   industryPackages = new IndustryPackageManager({
     rootPath: suiteDataPath, platform: process.platform, architecture: process.arch, coreVersion: app.getVersion(),
     schoolBaseline: usesBundledSchool(bundledSchool) ? app.getVersion() : undefined,
+    buildersMinimumVersion: '0.1.17',
     fetchImpl: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
     onProgress: (snapshot: PackageTransferSnapshot) => {
       for (const window of BrowserWindow.getAllWindows()) window.webContents.send('industry:download-progress', snapshot);

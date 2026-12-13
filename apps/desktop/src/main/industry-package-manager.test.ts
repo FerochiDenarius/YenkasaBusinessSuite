@@ -59,6 +59,10 @@ describe('IndustryPackageManager', () => {
       assets: [{ operatingSystem: 'macos', architecture: 'x64', packageSizeBytes: 1644172 }],
     });
 
+    const corrected = new IndustryPackageManager({ rootPath: join(root, 'corrected-suite'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.17', buildersMinimumVersion: '0.1.17', fetchImpl, onProgress: () => undefined });
+    expect((await corrected.discoverPackages()).packages.some(item => item.industryId === 'BUILDERS_STOCK_MANAGEMENT')).toBe(false);
+    await expect(corrected.beginDownload('BUILDERS_STOCK_MANAGEMENT')).rejects.toThrow(/No signed release/);
+
     const incompatibleManager = new IndustryPackageManager({ rootPath: join(root, 'older-suite'), platform: 'darwin', architecture: 'x64', coreVersion: '0.1.13', fetchImpl, onProgress: () => undefined });
     expect((await incompatibleManager.discoverPackages()).statuses.BUILDERS_STOCK_MANAGEMENT?.status).toBe('incompatible');
     probeRelease = { ...published, update: { ...published.update, signature: { ...published.update.signature, value: 'invalid' } } };

@@ -19,7 +19,6 @@ declare global {
       architecture: string;
       version: string;
       bundledSchool?: boolean;
-      bundledBuilders?: boolean;
       beverageDevelopmentSource?: boolean;
       apiBaseUrl: string;
       workspace: {
