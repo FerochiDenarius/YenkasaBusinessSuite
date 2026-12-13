@@ -142,6 +142,23 @@ export class WorkspaceManager {
     this.save({ ...this.registry, workspaces: this.registry.workspaces.map(item => item.id === id ? update : item) });
     return structuredClone(update);
   }
+  // Both inputs must originate from trusted database inspection, not renderer claims.
+  restoreManifest(id: string, local: { organizationId: string; workspaceId: string; industryId: string },
+    cloud: { schemaVersion: number; organizationId: string; workspaceId: string; industryId: string;
+      projectRef: string; databaseName: string; generation: number; recordedAt: string }): Workspace {
+    const workspace = this.get(id);
+    if (!workspace || !existsSync(this.databasePath(workspace)) ||
+        cloud.schemaVersion !== 1 || !Number.isSafeInteger(cloud.generation) || cloud.generation < 1 ||
+        !local.workspaceId || local.organizationId !== cloud.organizationId ||
+        local.workspaceId !== cloud.workspaceId || local.industryId !== cloud.industryId ||
+        workspace.industryId !== local.industryId) {
+      throw new Error('Manifest restoration requires matching verified database identities.');
+    }
+    return this.recordDatabaseObservation(id, {
+      schemaVersion: 1, organizationId: local.organizationId, workspaceId: local.workspaceId,
+      observedAt: cloud.recordedAt, cloud: { projectRef: cloud.projectRef, databaseName: cloud.databaseName },
+    });
+  }
   activate(workspace: Workspace): void { this.setActive(workspace); }
   setActive(workspace?: Workspace | null): void {
     if (workspace && !this.get(workspace.id)) throw new Error('The workspace is not registered.');
