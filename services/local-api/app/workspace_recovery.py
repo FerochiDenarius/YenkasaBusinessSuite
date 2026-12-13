@@ -117,3 +117,37 @@ def validate_recovery(adapter: IndustryRecoveryAdapter, staging: object, expecte
     actual = adapter.validate(staging, expected)
     if not expected.matches(actual):
         raise ValueError('Recovered record counts do not match the cloud source.')
+
+
+def verify_legacy_school_cloud_owner(cursor, local: WorkspaceIdentity, owner_id: int,
+                                     local_password_hash: str) -> WorkspaceIdentity:
+    """Read-only preflight: require replicated owner evidence, not names or counts.
+
+    The caller must use the saved cloud association and an authenticated local
+    owner. This does not authorize a write or replace backup verification.
+    """
+    from hmac import compare_digest
+
+    if local.industry_id != 'SCHOOL_MANAGEMENT' or not local_password_hash:
+        raise WorkspaceMismatch('School owner verification is required.')
+    cursor.execute(
+        'SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2'
+    )
+    rows = cursor.fetchall()
+    if len(rows) != 1:
+        raise WorkspaceMismatch('A single cloud organization is required.')
+    cloud = WorkspaceIdentity(*(str(value or '') for value in rows[0]))
+    if classify_workspace_identity(local, cloud) != 'legacy_verification_required':
+        raise WorkspaceMismatch('Cloud identity is not an eligible legacy candidate.')
+    cursor.execute(
+        """SELECT password_hash, active FROM public.school_account_credentials
+           WHERE company_id = %s AND account_type = 'OWNER' AND account_id = %s
+           LIMIT 2""",
+        (local.organization_id, str(owner_id)),
+    )
+    credentials = cursor.fetchall()
+    if (len(credentials) != 1 or credentials[0][1] is not True
+            or not isinstance(credentials[0][0], str)
+            or not compare_digest(credentials[0][0], local_password_hash)):
+        raise WorkspaceMismatch('Replicated cloud owner evidence does not match.')
+    return cloud
