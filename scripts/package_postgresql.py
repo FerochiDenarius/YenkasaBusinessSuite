@@ -45,6 +45,47 @@ def main():
             if not executable.is_file() or not os.access(executable, os.X_OK):
                 raise SystemExit(f'PostgreSQL runtime is missing {tool}.')
             run([executable, '--version'])
+        # Postgres.app embeds its original installation prefix in some Mach-O
+        # commands. Relocate only paths whose targets exist inside this copy.
+        original_prefix = '/Applications/Postgres.app/Contents/Versions/18/'
+        for binary in staged.rglob('*'):
+            if binary.is_symlink() or not binary.is_file():
+                continue
+            if binary.parent != bin_dir and binary.suffix not in ('.dylib', '.so'):
+                continue
+            if 'Mach-O' not in run(['/usr/bin/file', '-b', binary], capture_output=True, text=True).stdout:
+                continue
+
+            def relocate(value):
+                target = staged / value.removeprefix(original_prefix)
+                if not target.exists() or not target.resolve().is_relative_to(staged):
+                    raise SystemExit(f'Missing relocation target: {value}')
+                return '@loader_path/' + os.path.relpath(target, binary.parent)
+
+            commands = run(['/usr/bin/otool', '-l', binary], capture_output=True, text=True).stdout.splitlines()
+            edits = []
+            for index, line in enumerate(commands):
+                command = line.strip()
+                if command not in ('cmd LC_RPATH', 'cmd LC_ID_DYLIB', 'cmd LC_LOAD_DYLIB',
+                                   'cmd LC_LOAD_WEAK_DYLIB', 'cmd LC_REEXPORT_DYLIB',
+                                   'cmd LC_LOAD_UPWARD_DYLIB'):
+                    continue
+                for field in commands[index + 1:index + 5]:
+                    value = field.strip()
+                    if value.startswith(('path ', 'name ')):
+                        value = value.split(' ', 1)[1].split(' (', 1)[0]
+                        if value.startswith(original_prefix):
+                            replacement = relocate(value)
+                            if command == 'cmd LC_RPATH':
+                                edits.extend(['-rpath', value, replacement])
+                            elif command == 'cmd LC_ID_DYLIB':
+                                edits.extend(['-id', replacement])
+                            else:
+                                edits.extend(['-change', value, replacement])
+                        break
+            if edits:
+                run(['/usr/bin/install_name_tool', *edits, binary])
+                run(['/usr/bin/codesign', '--force', '--sign', '-', binary])
         # Reject dependencies that would only resolve on the build machine.
         # Apple system libraries may be supplied by macOS's shared cache.
         def system_library(value):
