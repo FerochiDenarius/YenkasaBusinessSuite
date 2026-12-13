@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('desktopBridge', {
     list: () => ipcRenderer.invoke('workspace:list'),
     open: (industryId: IndustryId, workspaceId?: string) => ipcRenderer.invoke('workspace:open', industryId, workspaceId) as Promise<boolean>,
     discoverDatabases: () => ipcRenderer.invoke('database:discover'),
+    recoverSchool: (payload: { workspaceId: string; username: string; password: string }) => ipcRenderer.invoke('database:recover-school', payload),
     restoreManifest: (ownerSession: string) => ipcRenderer.invoke('database:restore-manifest', ownerSession),
     useDiscovered: (workspaceId: string) => ipcRenderer.invoke('database:use', workspaceId) as Promise<boolean>,
     createDatabase: (payload: { industryId: IndustryId; localDatabaseName: string; cloud?: CloudDatabaseInput }) =>
