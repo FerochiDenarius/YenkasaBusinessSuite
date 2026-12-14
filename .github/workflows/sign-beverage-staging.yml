@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: dev/microservice-host-v0.1.1
+          ref: dev/school-builders-performance-v0.1.17
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -39,8 +39,8 @@ jobs:
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Run ID must be numeric.' >&2; exit 1; }
           run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")"
-          jq -e '.status == "completed" and .conclusion == "success" and .head_branch == "dev/microservice-host-v0.1.1" and .path == ".github/workflows/microservice-host-tests.yml"' <<<"$run_json" >/dev/null || {
-            echo 'Selected run must be a successful Microservice host validation on dev/microservice-host-v0.1.1.' >&2; exit 1;
+          jq -e '.status == "completed" and .conclusion == "success" and .head_branch == "dev/school-builders-performance-v0.1.17" and .path == ".github/workflows/microservice-host-tests.yml"' <<<"$run_json" >/dev/null || {
+            echo 'Selected run must be a successful Microservice host validation on dev/school-builders-performance-v0.1.17.' >&2; exit 1;
           }
           run_sha="$(jq -r '.head_sha' <<<"$run_json")"
           jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"

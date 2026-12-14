@@ -73,12 +73,17 @@ jobs:
           test -x "$resources/local-api/local-api"
           "$resources/local-api/local-api" --crypto-self-test
           source services/local-api/.venv/bin/activate
+      - name: Open a genuine packaged workspace and verify authenticated runtime health
+        run: |
+          set -euo pipefail
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
+          node scripts/validate_packaged_runtime_startup.mjs "$app/Contents/MacOS/YenkasaBusinessSuite"
       - name: Package validated application as native PKG
         run: |
           set -euo pipefail
           app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
-          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg"
-          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.17 "$pkg"
+          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.18-${{ matrix.arch }}.pkg"
+          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.18 "$pkg"
           test -s "$pkg"
           pkgutil --payload-files "$pkg" > "$RUNNER_TEMP/pkg-files.txt"
           grep -F 'Contents/Resources/local-api/local-api' "$RUNNER_TEMP/pkg-files.txt"
@@ -86,15 +91,15 @@ jobs:
         working-directory: apps/desktop/release
         run: |
           set -euo pipefail
-          pkg="YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg"
+          pkg="YenkasaBusinessSuite-0.1.18-${{ matrix.arch }}.pkg"
           shasum -a 256 "$pkg" > SHA256SUMS.txt
           bytes="$(stat -f '%z' "$pkg")"
           printf '### macOS validation installer\n\nSize: %s bytes (%s MiB)\n\nTest-only build; not Developer ID signed, notarized or published.\n' "$bytes" "$(( (bytes + 1048575) / 1048576 ))" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: yenkasa-0.1.17-macos-${{ matrix.arch }}-validation
+          name: yenkasa-0.1.18-macos-${{ matrix.arch }}-validation
           path: |
-            apps/desktop/release/YenkasaBusinessSuite-0.1.17-${{ matrix.arch }}.pkg
+            apps/desktop/release/YenkasaBusinessSuite-0.1.18-${{ matrix.arch }}.pkg
             apps/desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0

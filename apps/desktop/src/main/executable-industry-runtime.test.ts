@@ -1,10 +1,32 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtemp, writeFile, chmod, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, chmod, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
 
 describe('executable runtime process boundary', () => {
+  it.skipIf(process.platform === 'win32')('explains a packaged migration mismatch and redacts diagnostic secrets', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'yenkasa-runtime-mismatch-'));
+    const executable = join(dir, 'runtime');
+    await writeFile(executable, '#!' + process.execPath + '\n' + `
+process.stderr.write("alembic.util.exc.CommandError: Can't locate revision identified by '0006_cloud_delivery'\\n");
+process.stderr.write("DATABASE_URL=postgresql://admin:private@database.example/workspace\\n");
+process.exit(1);
+`);
+    await chmod(executable, 0o700);
+    const runtime = new ExecutableIndustryRuntime(async () => executable, 3000);
+    try {
+      await expect(runtime.start({ id: 'test-workspace', industryId: 'BEVERAGE_WATER_MANUFACTURING', dataDirectory: dir }))
+        .rejects.toThrow('older than this workspace database (migration 0006_cloud_delivery)');
+      const log = await readFile(join(dir, 'runtime-logs', 'runtime.jsonl'), 'utf8');
+      expect(log).toContain('0006_cloud_delivery');
+      expect(log).not.toContain('private');
+      expect(log).not.toContain('database.example');
+    } finally {
+      await runtime.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
   it.skipIf(process.platform === 'win32')('authenticates over loopback and shuts down on parent EOF', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'yenkasa-runtime-'));
     const executable = join(dir, 'runtime');

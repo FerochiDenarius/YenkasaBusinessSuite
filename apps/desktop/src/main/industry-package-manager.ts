@@ -26,7 +26,7 @@ const SERVER_INDUSTRIES = {
   BUILDERS_STOCK_MANAGEMENT: ['builders-stock', 'Builders Stock Management', '0006_inventory_restructuring'],
   SCHOOL_MANAGEMENT: ['school-management', 'School Management', '0008_school_management_setup'],
   BLOCK_FACTORY_MANUFACTURING: ['block-factory', 'Block Factory Manufacturing', '0007_manufacturing_engine'],
-  BEVERAGE_WATER_MANUFACTURING: ['drinks-manufacturing', 'Beverage and Water Manufacturing', '0002_delivery'],
+  BEVERAGE_WATER_MANUFACTURING: ['drinks-manufacturing', 'Beverage and Water Manufacturing', '0006_cloud_delivery'],
 } as const;
 
 function serverManifest(envelope: NonNullable<IndustryReleaseManifest['serverEnvelope']>, industryId: keyof typeof SERVER_INDUSTRIES, publicKey = SERVER_KEY): IndustryReleaseManifest | null {

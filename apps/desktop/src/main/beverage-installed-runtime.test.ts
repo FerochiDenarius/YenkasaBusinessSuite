@@ -20,7 +20,7 @@ it('authenticates the Beverage release, installs it, and validates the installed
   const platform = nativeRuntime ? process.platform : 'win32';
   const architecture = nativeRuntime ? process.arch : 'x64';
   const output = process.env.BEVERAGE_ARCHIVE_OUTPUT ?? join(root, 'output');
-  const name = `drinks-manufacturing-0.1.0-${platform}-${architecture}.tar.gz`;
+  const name = `drinks-manufacturing-0.1.18-${platform}-${architecture}.tar.gz`;
   try {
     if (nativeRuntime && !nativeFrontend) throw new Error('BEVERAGE_FRONTEND_PATH is required with a native runtime');
     const frontend = nativeFrontend ? resolve(nativeFrontend) : join(root, 'frontend');
@@ -40,7 +40,7 @@ it('authenticates the Beverage release, installs it, and validates the installed
     const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
     const manifest = {
       schemaVersion: 1, id: 'f'.repeat(32), environment: 'staging', application: 'business-suite',
-      industry: 'water-drinks-manufacturing', version: '0.1.0', minimumCoreVersion: coreVersion,
+      industry: 'water-drinks-manufacturing', version: '0.1.18', minimumCoreVersion: coreVersion,
       channel: 'beta', os: platform === 'win32' ? 'windows' : 'macos', arch: architecture,
       filename: name, size: bytes.length, sha256: digest(bytes), backendRuntime,
       notes: '', mandatorySecurityUpdate: false,
@@ -78,9 +78,9 @@ it('authenticates the Beverage release, installs it, and validates the installed
 
     const directPayload = {
       schemaVersion: 1 as const, industryId, industryName: 'Beverage and Water Manufacturing',
-      description: 'Staging signing fixture', packageName: 'drinks-manufacturing', version: '0.1.0',
+      description: 'Staging signing fixture', packageName: 'drinks-manufacturing', version: '0.1.18',
       minimumCoreVersion: coreVersion, releaseDate: new Date().toISOString(), releaseChannel: 'preview' as const,
-      availability: 'available' as const, migrationVersion: '0002_delivery', entryPoint: 'index.html' as const,
+      availability: 'available' as const, migrationVersion: '0006_cloud_delivery', entryPoint: 'index.html' as const,
       backendEntryPoint: 'migrations/README.md', assets: [{ operatingSystem: platform === 'win32' ? 'windows' as const : 'macos' as const,
         architecture: architecture as 'x64' | 'arm64', downloadUrl: `https://github.com/example/${name}`,
         packageSizeBytes: bytes.length, sha256: digest(bytes), archiveFormat: 'tar.gz' as const, backendRuntime }],
@@ -118,6 +118,25 @@ it('authenticates the Beverage release, installs it, and validates the installed
         expect((await fetch(`http://127.0.0.1:${endpoint.port}/health`)).status).toBe(401);
       } finally {
         await runtime.stop();
+      }
+      const python = process.platform === 'win32' ? 'python' : 'python3';
+      const revisions = JSON.parse(execFileSync(python, ['-c', `
+import glob,json,sqlite3,sys
+result=[]
+for path in glob.glob(sys.argv[1]+'/services/*/service.db'):
+    with sqlite3.connect(path) as db:
+        result.extend(row[0] for row in db.execute('select version_num from alembic_version'))
+print(json.dumps(result))
+`, workspace.dataDirectory], { encoding: 'utf8' })) as string[];
+      expect(revisions).toHaveLength(9);
+      expect(new Set(revisions)).toEqual(new Set(['0006_cloud_delivery']));
+      const reopened = new ExecutableIndustryRuntime(async () => (await manager.resolveInstalledBackend(industryId))!, 180_000, {
+        YENKASA_IDENTITY_AUTHORITY_PORT: '1', YENKASA_IDENTITY_AUTHORITY_TOKEN: 'f'.repeat(64),
+      });
+      try {
+        expect(await reopened.start(workspace)).toMatchObject({ workspaceId: workspace.id, industryId });
+      } finally {
+        await reopened.stop();
       }
     }
     await appendFile(executable, 'modified');

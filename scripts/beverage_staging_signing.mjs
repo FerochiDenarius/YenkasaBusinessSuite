@@ -8,6 +8,8 @@ import * as tar from 'tar';
 export const BEVERAGE_ID = 'BEVERAGE_WATER_MANUFACTURING';
 export const BEVERAGE_NAME = 'Beverage and Water Manufacturing';
 export const BEVERAGE_PACKAGE = 'drinks-manufacturing';
+export const BEVERAGE_VERSION = '0.1.18';
+export const BEVERAGE_MIGRATION = '0006_cloud_delivery';
 export const TRUSTED_KEY_ID = 'yenkasa-industry-2026-01';
 const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_EXTRACTED_BYTES = 3 * 1024 * 1024 * 1024;
@@ -27,7 +29,7 @@ export async function verifyBeverageArtifacts(directory) {
   const files = (await readdir(directory)).filter((name) => name !== 'industry-registry.base.json');
   const result = [];
   for (const [platform, architecture, operatingSystem, manifestArchitecture] of expected) {
-    const archiveName = `${BEVERAGE_PACKAGE}-0.1.0-${platform}-${architecture}.tar.gz`;
+    const archiveName = `${BEVERAGE_PACKAGE}-${BEVERAGE_VERSION}-${platform}-${architecture}.tar.gz`;
     const descriptorName = `${BEVERAGE_PACKAGE}-${platform}-${architecture}.backend.json`;
     const archivePath = join(directory, archiveName);
     const sidecarPath = join(directory, descriptorName);
@@ -55,7 +57,7 @@ export async function verifyBeverageArtifacts(directory) {
       const packageRoot = join(scratch, BEVERAGE_PACKAGE);
       const packageInfo = JSON.parse(await readFile(join(packageRoot, 'industry-package.json'), 'utf8'));
       if (packageInfo.schemaVersion !== 1 || packageInfo.industryId !== BEVERAGE_ID || packageInfo.packageName !== BEVERAGE_PACKAGE ||
-          packageInfo.version !== '0.1.0' || packageInfo.migrationVersion !== '0002_delivery' || packageInfo.entryPoint !== 'index.html' ||
+          packageInfo.version !== BEVERAGE_VERSION || packageInfo.migrationVersion !== BEVERAGE_MIGRATION || packageInfo.entryPoint !== 'index.html' ||
           packageInfo.backendEntryPoint !== 'migrations/README.md') throw new Error(`Industry package metadata mismatch: ${archiveName}`);
       const html = await readFile(join(packageRoot, 'index.html'), 'utf8');
       if (!/<script\b[^>]*type=["']module["']/i.test(html)) throw new Error(`Built Beverage frontend is missing: ${archiveName}`);
@@ -68,7 +70,7 @@ export async function verifyBeverageArtifacts(directory) {
     } finally { await rm(scratch, { recursive: true, force: true }); }
   }
   const expectedFiles = expected.flatMap(([platform, architecture]) => [
-    `${BEVERAGE_PACKAGE}-0.1.0-${platform}-${architecture}.tar.gz`,
+    `${BEVERAGE_PACKAGE}-${BEVERAGE_VERSION}-${platform}-${architecture}.tar.gz`,
     `${BEVERAGE_PACKAGE}-${platform}-${architecture}.backend.json`,
   ]).sort();
   if (JSON.stringify(files.sort()) !== JSON.stringify(expectedFiles)) throw new Error('Artifact directory must contain exactly the three platform archives and their runtime descriptors.');
@@ -93,7 +95,7 @@ export function buildSignedBeverageRegistry({ baseRegistry, assets, releaseTag, 
     throw new Error('Exactly three unique Beverage platform assets are required.');
   }
   const sortedAssets = [...assets].sort((a, b) => `${a.operatingSystem}/${a.architecture}`.localeCompare(`${b.operatingSystem}/${b.architecture}`));
-  const version = '0.1.0';
+  const version = BEVERAGE_VERSION;
   const minimumCoreVersion = sortedAssets[0].packageInfo?.minimumCoreVersion;
   if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(minimumCoreVersion ?? '') ||
       sortedAssets.some((asset) => asset.packageInfo?.minimumCoreVersion !== minimumCoreVersion || asset.packageInfo.version !== version)) {
@@ -110,7 +112,7 @@ export function buildSignedBeverageRegistry({ baseRegistry, assets, releaseTag, 
     releaseDate: generatedAt,
     releaseChannel: 'preview',
     availability: 'available',
-    migrationVersion: '0002_delivery',
+    migrationVersion: BEVERAGE_MIGRATION,
     entryPoint: 'index.html',
     backendEntryPoint: 'migrations/README.md',
     assets: sortedAssets.map((asset) => ({

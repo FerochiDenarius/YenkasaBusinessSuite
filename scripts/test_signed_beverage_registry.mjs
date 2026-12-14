@@ -26,9 +26,9 @@ try {
     await writeFile(join(packageRoot, entryPoint), runtime, { mode: 0o755 });
     const descriptor = { kind: 'executable-v1', platform, architecture, entryPoint, sha256: createHash('sha256').update(runtime).digest('hex') };
     await writeFile(join(packageRoot, 'industry-package.json'), JSON.stringify({ schemaVersion: 1,
-      industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', version: '0.1.0', minimumCoreVersion: '0.1.15',
-      entryPoint: 'index.html', migrationVersion: '0002_delivery', backendEntryPoint: 'migrations/README.md' }));
-    const archiveName = `drinks-manufacturing-0.1.0-${platform}-${architecture}.tar.gz`;
+      industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', version: '0.1.18', minimumCoreVersion: '0.1.18',
+      entryPoint: 'index.html', migrationVersion: '0006_cloud_delivery', backendEntryPoint: 'migrations/README.md' }));
+    const archiveName = `drinks-manufacturing-0.1.18-${platform}-${architecture}.tar.gz`;
     await tar.c({ file: join(artifactDirectory, archiveName), cwd: join(root, `${platform}-${architecture}`), gzip: true, portable: true }, ['drinks-manufacturing']);
     await writeFile(join(artifactDirectory, `drinks-manufacturing-${platform}-${architecture}.backend.json`), JSON.stringify(descriptor));
   }

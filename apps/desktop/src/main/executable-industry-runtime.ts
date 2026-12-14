@@ -1,18 +1,19 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { isAbsolute } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { assertRuntimeEndpoint, type IndustryRuntime, type RuntimeEndpoint, type RuntimeWorkspace } from './industry-runtime-contract';
+import { recordRuntimeDiagnostic, runtimeFailure } from './runtime-diagnostics';
 
 /** Runtime protocol: first stdout line is JSON {port}; authenticated /health returns RuntimeEndpoint. */
 export class ExecutableIndustryRuntime implements IndustryRuntime {
   private child?: ChildProcess;
   private connection?: { port: number; token: string };
-  constructor(private readonly resolveExecutable: () => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }, private readonly executableArgs: string[] = []) {}
+  constructor(private readonly resolveExecutable: (workspace: RuntimeWorkspace) => Promise<string>, private readonly timeoutMs = 30000, private readonly authorityEnvironment?: { YENKASA_IDENTITY_AUTHORITY_TOKEN: string; YENKASA_IDENTITY_AUTHORITY_PORT: string }, private readonly executableArgs: string[] = []) {}
 
   async start(workspace: RuntimeWorkspace): Promise<RuntimeEndpoint> {
     if (this.child) throw new Error('Runtime already owned');
-    const executable = await this.resolveExecutable();
+    const executable = await this.resolveExecutable(workspace);
     if (!isAbsolute(executable) || !isAbsolute(workspace.dataDirectory)) throw new Error('Absolute runtime paths required');
     const token = randomBytes(32).toString('hex');
     const env: NodeJS.ProcessEnv = {};
@@ -27,27 +28,48 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
       env.YENKASA_IDENTITY_AUTHORITY_TOKEN = credential;
       env.YENKASA_IDENTITY_AUTHORITY_PORT = port;
     }
-    const child = spawn(executable, this.executableArgs, { cwd: workspace.dataDirectory, env, shell: false, windowsHide: true, stdio: ['pipe','pipe','ignore'] });
+    const child = spawn(executable, this.executableArgs, { cwd: workspace.dataDirectory, env, shell: false, windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     this.child = child;
     const lines = createInterface({ input: child.stdout! });
+    let stderr = '';
+    child.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-8192); });
+    const diagnosticDirectory = join(workspace.dataDirectory, 'runtime-logs');
+    const report = (stage: string, error: Error) => {
+      recordRuntimeDiagnostic(diagnosticDirectory, stage, stderr || error.message, child.exitCode, child.signalCode);
+      console.error(`[industry-runtime] ${stage}: ${error.message}`);
+      if (this.authorityEnvironment) {
+        const code = /identity authority/i.test(error.message) ? 'AUTHORITY_UNAVAILABLE'
+          : stage === 'health' ? 'HEALTH_FAILED' : child.exitCode !== null || child.signalCode !== null ? 'PROCESS_EXITED' : 'START_FAILED';
+        void fetch(`http://127.0.0.1:${this.authorityEnvironment.YENKASA_IDENTITY_AUTHORITY_PORT}/internal/industry/diagnostics`, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(1500),
+          headers: { Authorization: `Bearer ${this.authorityEnvironment.YENKASA_IDENTITY_AUTHORITY_TOKEN}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_id: randomUUID(), service: 'supervisor', code }),
+        }).catch(() => undefined);
+      }
+      return error;
+    };
     const deadline = Date.now() + this.timeoutMs;
     const port = await new Promise<number>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Runtime announcement timeout')), this.timeoutMs);
-      const cleanup = () => { clearTimeout(timer); child.off('exit', exited); };
-      const exited = () => { cleanup(); reject(new Error('Runtime exited before readiness')); };
-      child.once('exit', exited);
-      child.on('error', error => { cleanup(); reject(error); });
+      const timer = setTimeout(() => { cleanup(); reject(report('announcement', new Error('Industry backend did not announce its port before the startup deadline.'))); }, this.timeoutMs);
+      const cleanup = () => { clearTimeout(timer); child.off('close', exited); child.off('error', spawned); };
+      const exited = (code: number | null, signal: NodeJS.Signals | null) => {
+        cleanup(); reject(report('startup', runtimeFailure(stderr, 'startup', code, signal)));
+      };
+      const spawned = (error: Error) => { cleanup(); reject(report('spawn', new Error(`Industry backend could not start: ${error.message}`))); };
+      child.once('close', exited);
+      child.once('error', spawned);
       lines.once('line', line => {
         cleanup();
         try {
           const value = JSON.parse(line).port;
           if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error('Invalid runtime port');
           resolve(value);
-        } catch (error) { reject(error); }
+        } catch { reject(report('announcement', new Error('Industry backend sent an invalid readiness announcement.'))); }
       });
     });
+    let lastHealthFailure = 'no response';
     while (Date.now() < deadline) {
-      if (child.exitCode !== null || child.signalCode !== null) throw new Error('Runtime exited before readiness');
+      if (child.exitCode !== null || child.signalCode !== null) throw report('health', runtimeFailure(stderr, 'health check', child.exitCode, child.signalCode));
       try {
         const response = await fetch('http://127.0.0.1:' + port + '/health', {
           headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(1000),
@@ -59,10 +81,11 @@ export class ExecutableIndustryRuntime implements IndustryRuntime {
           this.connection = { port, token };
           return endpoint;
         }
-      } catch { /* Retry until bounded readiness deadline. */ }
+        lastHealthFailure = `HTTP ${response.status}`;
+      } catch (error) { lastHealthFailure = error instanceof Error ? error.name : 'unknown error'; }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    throw new Error('Runtime readiness timeout');
+    throw report('health', new Error(`Industry backend did not pass its authenticated health check before the startup deadline (last check: ${lastHealthFailure}).`));
   }
 
   async auth(operation: 'login' | 'owner-login' | 'logout' | 'introspect' | 'activation-status' | 'activate-device', payload: unknown): Promise<unknown> {

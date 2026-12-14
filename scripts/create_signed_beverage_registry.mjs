@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createPublicKey } from 'node:crypto';
-import { buildSignedBeverageRegistry, verifyBeverageArtifacts } from './beverage_staging_signing.mjs';
+import { BEVERAGE_VERSION, buildSignedBeverageRegistry, verifyBeverageArtifacts } from './beverage_staging_signing.mjs';
 
 const directory = resolve(process.argv[2] ?? 'release-assets');
 const runId = process.argv[3];
@@ -25,5 +25,5 @@ const registry = buildSignedBeverageRegistry({ baseRegistry, assets: verifiedAss
   privateKeyPem: privatePem, trustedPublicKeyPem, keyId });
 const output = join(directory, 'industry-registry.staging.json');
 await writeFile(output, `${JSON.stringify(registry, null, 2)}\n`, { mode: 0o644 });
-console.log(JSON.stringify({ registry: output, industryId: 'BEVERAGE_WATER_MANUFACTURING', version: '0.1.0',
+console.log(JSON.stringify({ registry: output, industryId: 'BEVERAGE_WATER_MANUFACTURING', version: BEVERAGE_VERSION,
   assets: registry.packages.find((entry) => entry.industryId === 'BEVERAGE_WATER_MANUFACTURING').assets.map(({ operatingSystem, architecture, packageSizeBytes, sha256 }) => ({ operatingSystem, architecture, packageSizeBytes, sha256 })) }, null, 2));

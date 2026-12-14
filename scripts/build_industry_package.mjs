@@ -36,7 +36,7 @@ if (beverage) {
   if (!frontendDirectory || !runtimeFile || !['win32', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(architecture)) {
     throw new Error('Beverage requires output-directory, built frontend directory, runtime file, platform and architecture');
   }
-  packages[requestedIndustry] = { name: 'drinks-manufacturing', title: 'Beverage and Water Manufacturing', migrationVersion: '0002_delivery' };
+  packages[requestedIndustry] = { name: 'drinks-manufacturing', title: 'Beverage and Water Manufacturing', migrationVersion: '0006_cloud_delivery' };
 }
 if (!packages[requestedIndustry]) throw new Error('Usage: node scripts/build_industry_package.mjs <BUILDERS_STOCK_MANAGEMENT|SCHOOL_MANAGEMENT|BLOCK_FACTORY_MANUFACTURING> [output-directory]');
 
@@ -44,7 +44,7 @@ const definition = packages[requestedIndustry];
 const outputDirectory = resolve(root, outputArgument ?? 'apps/desktop/release/industry');
 const stageRoot = join(outputDirectory, '.stage');
 const packageRoot = join(stageRoot, definition.name);
-const archivePath = join(outputDirectory, beverage ? `drinks-manufacturing-0.1.0-${platform}-${architecture}.tar.gz` : `${definition.name}-${corePackage.version}-all-all.tar.gz`);
+const archivePath = join(outputDirectory, beverage ? `drinks-manufacturing-${corePackage.version}-${platform}-${architecture}.tar.gz` : `${definition.name}-${corePackage.version}-all-all.tar.gz`);
 await rm(stageRoot, { recursive: true, force: true });
 await mkdir(outputDirectory, { recursive: true });
 await mkdir(packageRoot, { recursive: true });
@@ -63,7 +63,7 @@ const descriptor = {
   schemaVersion: 1,
   industryId: requestedIndustry,
   packageName: definition.name,
-  version: beverage ? '0.1.0' : corePackage.version,
+  version: corePackage.version,
   minimumCoreVersion: corePackage.version,
   entryPoint: 'index.html',
   migrationVersion: definition.migrationVersion,

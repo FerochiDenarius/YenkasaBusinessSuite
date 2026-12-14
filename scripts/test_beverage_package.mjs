@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as tar from 'tar';
 const root = await mkdtemp(join(tmpdir(), 'beverage-package-'));
+const coreVersion = JSON.parse(await readFile('apps/desktop/package.json', 'utf8')).version;
 try {
   const frontend = join(root, 'frontend');
   await mkdir(frontend);
@@ -16,14 +17,14 @@ try {
   for (const [platform, architecture] of [['win32','x64'],['darwin','x64'],['darwin','arm64']]) {
     const output = join(root, platform+'-'+architecture);
     execFileSync(process.execPath, ['scripts/build_industry_package.mjs','BEVERAGE_WATER_MANUFACTURING',output,frontend,runtime,platform,architecture], {stdio:'inherit'});
-    const archive = join(output, 'drinks-manufacturing-0.1.0-'+platform+'-'+architecture+'.tar.gz');
+    const archive = join(output, 'drinks-manufacturing-'+coreVersion+'-'+platform+'-'+architecture+'.tar.gz');
     const descriptor = JSON.parse(await readFile(join(output,'drinks-manufacturing-'+platform+'-'+architecture+'.backend.json'),'utf8'));
     const extracted = join(output,'extracted');
     await mkdir(extracted);
     await tar.x({file:archive,cwd:extracted});
     const pkg = join(extracted,'drinks-manufacturing');
     const metadata = JSON.parse(await readFile(join(pkg,'industry-package.json'),'utf8'));
-    assert.equal(metadata.version,'0.1.0');
+    assert.equal(metadata.version,coreVersion);
     assert.equal(metadata.industryId,'BEVERAGE_WATER_MANUFACTURING');
     assert.equal(descriptor.platform,platform);
     assert.equal(descriptor.architecture,architecture);

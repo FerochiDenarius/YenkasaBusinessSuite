@@ -28,6 +28,31 @@ if __name__ == '__main__':
         from workspace_storage import discover_workspace
         print(json.dumps(discover_workspace(*sys.argv[2:])))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--inspect-beverage-migrations':
+        import json
+        import sqlite3
+        from pathlib import Path
+        directory = Path(sys.argv[2])
+        if not directory.is_absolute() or not directory.is_dir():
+            raise RuntimeError('Absolute Beverage data directory required')
+        services = ('business', 'production', 'quality', 'inventory', 'sales',
+                    'distribution', 'finance', 'reporting', 'synchronization')
+        revisions = []
+        for name in services:
+            database = directory / 'services' / name / 'service.db'
+            if not database.exists():
+                continue
+            if database.is_symlink() or database.parent.is_symlink() or not database.is_file():
+                raise RuntimeError('Unsafe Beverage service database path')
+            with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as connection:
+                connection.execute('PRAGMA query_only=ON')
+                if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alembic_version'").fetchone():
+                    found = connection.execute('SELECT version_num FROM alembic_version').fetchall()
+                    if len(found) != 1 or not isinstance(found[0][0], str):
+                        raise RuntimeError('Invalid Beverage migration state')
+                    revisions.append(found[0][0])
+        print(json.dumps({'revisions': revisions}))
+        sys.exit(0)
     if sys.argv[1:] == ['--local-database-admin']:
         import json
         import sqlite3

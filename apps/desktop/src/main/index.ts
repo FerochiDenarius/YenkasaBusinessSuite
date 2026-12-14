@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { persistCloudConfig, applySavedCloudConfig, type StoredCloudConfig } from './cloud-config-store';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IndustryPackageManager, type PackageTransferSnapshot } from './industry-package-manager';
 import { industryPackageCatalog, type IndustryId } from '@yenkasa/industry-registry';
@@ -16,6 +16,7 @@ import { independentIndustry } from './industry-runtime-selection';
 import { SuiteAuthorityRuntime } from './suite-authority-runtime';
 import { PairedIndustryRuntime } from './paired-industry-runtime';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
+import { assertBeverageMigrationCompatible } from './beverage-migration-compatibility';
 import { exportDocument } from './document-export';
 import type { RuntimeWorkspace } from './industry-runtime-contract';
 
@@ -951,7 +952,7 @@ function createIndependentRuntime(): PairedIndustryRuntime {
       },
       stop: stopLocalApi,
     }, environment),
-    environment => new ExecutableIndustryRuntime(async () => {
+    environment => new ExecutableIndustryRuntime(async workspace => {
       if (!industryPackages) throw new Error('Industry package manager unavailable');
       if (!app.isPackaged && process.env.YENKASA_BEVERAGE_BACKEND_DIR) {
         const developmentEntry = join(resolve(process.env.YENKASA_BEVERAGE_BACKEND_DIR), 'host_entry.py');
@@ -961,6 +962,15 @@ function createIndependentRuntime(): PairedIndustryRuntime {
       }
       const executable = await industryPackages.resolveInstalledBackend(independentIndustry);
       if (!executable) throw new Error('Verified independent backend unavailable');
+      const installed = (await industryPackages.installedPackages()).find(item => item.industryId === independentIndustry);
+      if (!installed) throw new Error('Installed Beverage package record is missing');
+      const manifest = JSON.parse(readFileSync(join(dirname(installed.entryPoint), '.verified-release.json'), 'utf8')) as { migrationVersion?: unknown };
+      const state = JSON.parse(await databaseHelper('--inspect-beverage-migrations', [workspace.dataDirectory])) as { revisions?: unknown };
+      if (typeof manifest.migrationVersion !== 'string' || !Array.isArray(state.revisions) ||
+          !state.revisions.every((revision): revision is string => typeof revision === 'string')) {
+        throw new Error('Beverage migration metadata is unavailable. Existing data was not changed.');
+      }
+      assertBeverageMigrationCompatible(manifest.migrationVersion, state.revisions);
       return executable;
     }, 120000, {
       YENKASA_IDENTITY_AUTHORITY_TOKEN: environment.YENKASA_IDENTITY_AUTHORITY_TOKEN,
