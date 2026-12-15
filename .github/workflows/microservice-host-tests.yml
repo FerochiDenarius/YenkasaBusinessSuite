@@ -1,7 +1,7 @@
 name: Microservice host validation
 on:
   push:
-    branches: [dev/microservice-host-v0.1.1, dev/school-builders-performance-v0.1.17]
+    branches: [release/v0.1.19-codex-approved]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f
+          persist-credentials: false
+      - name: Verify approved source commit
+        run: test "$(git rev-parse HEAD)" = "b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -25,6 +30,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f
+          persist-credentials: false
+      - name: Verify approved source commit
+        run: test "$(git rev-parse HEAD)" = "b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -48,6 +58,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f
+          persist-credentials: false
+      - name: Verify approved source commit
+        run: test "$(git rev-parse HEAD)" = "b7e6531a56a5a9eb38979fa7bfe3632a8c738b9f"
       - uses: actions/checkout@v4
         with:
           repository: FerochiDenarius/BeverageManufacturing
