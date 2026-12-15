@@ -1,11 +1,22 @@
 import type { SuiteLocale } from './locale';
-import { hasTranslation, translate } from './translate';
+import { translate } from './translate';
 
 type TextState = { english: string; rendered: string };
 const textStates = new WeakMap<Text, TextState>();
 const attributeStates = new WeakMap<Element, Map<string, TextState>>();
 const attributes = ['placeholder', 'title', 'aria-label', 'aria-description', 'alt'];
 const excluded = 'script, style, code, pre, textarea, [contenteditable], [data-yenkasa-no-translate]';
+const observerOptions: MutationObserverInit = { childList: true, characterData: true, attributes: true, subtree: true,
+  attributeFilter: attributes };
+
+function isProtected(element: Element): boolean {
+  // A dropdown option may represent a real branch, product or payment value.
+  // Only explicitly marked UI options with stable values may be translated.
+  const option = element.closest('option');
+  if (option && (!option.hasAttribute('value') || !option.hasAttribute('data-yenkasa-translate-option'))) return true;
+  return Boolean(element.closest(excluded) ||
+    (element.closest('tbody, [role="rowgroup"]') && !element.closest('[colspan], .empty-state, [role="columnheader"]')));
+}
 
 function setText(element: Element, value: string): void {
   if (element.textContent !== value) element.textContent = value;
@@ -63,26 +74,39 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
   let scheduled = false;
   let menu: HTMLElement | undefined;
   let settings: HTMLElement | undefined;
+  let currentControl: HTMLElement | undefined;
+
+  function setMenuOpen(open: boolean): void {
+    if (!menu) return;
+    menu.hidden = !open;
+    currentControl?.querySelector('button.yenkasa-language-button')?.setAttribute('aria-expanded', String(open));
+  }
+
+  document.addEventListener('click', event => {
+    if (currentControl && !currentControl.contains(event.target as Node)) setMenuOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu && !menu.hidden) {
+      setMenuOpen(false);
+      currentControl?.querySelector<HTMLButtonElement>('button.yenkasa-language-button')?.focus();
+    }
+  });
 
   function translateText(node: Text): void {
     const parent = node.parentElement;
-    if (!parent || parent.closest(excluded)) return;
-    if (parent.closest('tbody') && !parent.closest('[colspan], .empty-state')) return;
+    if (!parent || isProtected(parent)) return;
     const current = node.nodeValue ?? '';
     let state = textStates.get(node);
     if (!state || current !== state.rendered) {
       state = { english: current, rendered: current };
       textStates.set(node, state);
     }
-    if (parent.tagName === 'OPTION' && !parent.hasAttribute('value') && hasTranslation(state.english)) {
-      parent.setAttribute('value', state.english.trim());
-    }
     const next = translate(state.english, language);
     if (next !== current) { node.nodeValue = next; state.rendered = next; }
   }
 
   function translateAttributes(element: Element): void {
-    if (element.closest(excluded)) return;
+    if (isProtected(element)) return;
     let states = attributeStates.get(element);
     if (!states) { states = new Map(); attributeStates.set(element, states); }
     for (const name of attributes) {
@@ -100,7 +124,11 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
 
   function choose(next: SuiteLocale): void {
     void save(next).catch(() => {
-      if (menu) menu.textContent = language === 'fr' ? 'Impossible d’enregistrer la langue.' : 'Could not save language.';
+      const status = currentControl?.querySelector('[role="status"]');
+      if (status) {
+        status.textContent = language === 'fr' ? 'Impossible d’enregistrer la langue.' : 'Could not save language.';
+        setMenuOpen(true);
+      }
     });
   }
 
@@ -111,6 +139,8 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'yenkasa-language-button';
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
     button.append(globe(), document.createElement('span'));
     const options = document.createElement('div');
     options.className = 'yenkasa-language-menu';
@@ -122,20 +152,30 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
       option.textContent = label;
       option.setAttribute('role', 'menuitemradio');
       option.dataset.language = code;
-      option.onclick = () => { options.hidden = true; choose(code); };
+      option.onclick = () => {
+        const status = options.querySelector('[role="status"]');
+        if (status) status.textContent = '';
+        setMenuOpen(false);
+        choose(code);
+      };
       options.append(option);
     }
-    button.onclick = () => { options.hidden = !options.hidden; };
-    document.addEventListener('click', event => {
-      if (!control.contains(event.target as Node)) options.hidden = true;
-    });
+    const status = document.createElement('small');
+    status.setAttribute('role', 'status');
+    options.append(status);
+    button.onclick = () => setMenuOpen(options.hidden);
     control.append(button, options);
     menu = options;
+    currentControl = control;
     return control;
   }
 
   function updateControls(): void {
-    const theme = document.querySelector<HTMLElement>('button.school-theme-toggle, button.theme-toggle, button[aria-label*="theme" i]');
+    const theme = document.querySelector<HTMLElement>('button.school-theme-toggle, button.theme-toggle') ??
+      [...document.querySelectorAll<HTMLElement>('button[aria-label]')].find(button => {
+        const original = attributeStates.get(button)?.get('aria-label')?.english ?? button.getAttribute('aria-label') ?? '';
+        return /theme|dark mode|light mode|thème|mode sombre|mode clair/i.test(original);
+      });
     const fallback = document.querySelector<HTMLElement>('.school-app-top-actions, .header-actions, .suite-welcome-banner, .operations-topbar, .dashboard-header');
     const anchor = theme ?? fallback;
     let control = document.querySelector<HTMLElement>('.yenkasa-language-control');
@@ -192,12 +232,18 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
   function render(): void {
     scheduled = false;
     if (!document.body) return;
-    installStyles();
-    document.documentElement.lang = language;
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) translateText(walker.currentNode as Text);
-    for (const element of document.body.querySelectorAll('*')) translateAttributes(element);
-    updateControls();
+    // Do not schedule another full document scan for our own synchronous mutations.
+    observer.disconnect();
+    try {
+      installStyles();
+      document.documentElement.lang = language;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) translateText(walker.currentNode as Text);
+      for (const element of document.body.querySelectorAll('*')) translateAttributes(element);
+      updateControls();
+    } finally {
+      observer.observe(document, observerOptions);
+    }
   }
   function schedule(): void {
     if (scheduled) return;
@@ -205,8 +251,7 @@ export function installDomLanguage(initial: SuiteLocale, save: (language: SuiteL
     window.setTimeout(render, 35);
   }
   const observer = new MutationObserver(schedule);
-  observer.observe(document, { childList: true, characterData: true, attributes: true, subtree: true,
-    attributeFilter: attributes });
+  observer.observe(document, observerOptions);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule, { once: true });
   else schedule();
   return next => { language = next; schedule(); };

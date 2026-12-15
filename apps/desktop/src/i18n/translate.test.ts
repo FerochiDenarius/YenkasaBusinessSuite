@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { translate } from './translate';
+import { hasTranslation, translate } from './translate';
 
 describe('shared interface translations', () => {
   it('translates shared industry labels and keeps English as the fallback', () => {
@@ -9,5 +9,12 @@ describe('shared interface translations', () => {
     expect(translate('Yenkasa Business Suite', 'fr')).toBe('Yenkasa Business Suite');
     expect(translate('Headquarters Owner Login', 'fr')).toBe('Connexion du propriétaire du siège');
     expect(translate('User-entered business name', 'fr')).toBe('User-entered business name');
+  });
+
+  it('does not mistake inherited object properties for French labels', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(translate(name, 'fr')).toBe(name);
+      expect(hasTranslation(name)).toBe(false);
+    }
   });
 });

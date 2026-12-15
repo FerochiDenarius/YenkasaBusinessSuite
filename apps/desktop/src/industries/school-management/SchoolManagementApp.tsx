@@ -538,10 +538,8 @@ function SchoolManagementShell() {
                 className="school-app-user-identity"
                 aria-label="Signed-in account"
               >
-                <strong>
-                  {identity.kind === 'owner'
-                    ? identity.session.fullName
-                    : identity.session.fullName}
+                <strong data-yenkasa-no-translate="true">
+                  {identity.session.fullName}
                 </strong>
                 <small>
                   {identity.kind === 'owner'
