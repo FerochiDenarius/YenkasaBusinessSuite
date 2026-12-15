@@ -18,6 +18,8 @@ import { PairedIndustryRuntime } from './paired-industry-runtime';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
 import { assertBeverageMigrationCompatible } from './beverage-migration-compatibility';
 import { exportDocument } from './document-export';
+import { languagePreferencePath, readLanguagePreference, saveLanguagePreference } from './language-preference';
+import { isSuiteLocale } from '../i18n/locale';
 import type { RuntimeWorkspace } from './industry-runtime-contract';
 
 let localApi: ChildProcess | undefined;
@@ -51,8 +53,19 @@ ipcMain.on('desktop:release-info', event => {
       beverageDevelopmentSource: Boolean(beverageEntry && existsSync(beverageEntry) &&
         beverageBackend && existsSync(join(resolve(beverageBackend), 'host_entry.py'))),
       apiBaseUrl: `http://127.0.0.1:${localApiPort}`,
+      language: readLanguagePreference(languagePreferencePath(app.getPath('userData'))),
     };
   }
+});
+
+ipcMain.handle('desktop:language:set', (event, language: unknown) => {
+  if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) {
+    throw new Error('Untrusted frame');
+  }
+  if (!isSuiteLocale(language)) throw new Error('Unsupported language');
+  saveLanguagePreference(languagePreferencePath(app.getPath('userData')), language);
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send('desktop:language:changed', language);
+  return language;
 });
 
 type CloudConfigInput = {
@@ -1234,22 +1247,36 @@ async function resolveDirectWorkspace(industryId: IndustryId): Promise<Workspace
   const existing = workspaces.forIndustry(industryId);
   if (existing) return existing;
   const locations = [`workspaces/${industryId}`, `organizations/${industryId}`];
-  const candidates = locations.filter(directory => existsSync(join(suiteDataPath, directory, 'data', legacyDatabaseName)));
-  if (candidates.length > 1) throw new Error('More than one existing local database was found for this industry. Neither was modified.');
-  if (candidates.length === 1) {
-    const directory = candidates[0];
-    const absolute = join(suiteDataPath, directory);
-    const metadata = JSON.parse(await databaseHelper('--discover-workspace', [absolute, legacyDatabaseName]));
-    if (metadata.industryId !== industryId || (!metadata.compatible && metadata.reason !== 'legacy_migration_required')) {
-      throw new Error('The existing local database cannot be opened safely for this industry.');
+  const candidates: Array<{ directory: string; name: string; metadata: { industryId?: string; compatible?: boolean;
+    reason?: string; organizationId?: string; workspaceId?: string } }> = [];
+  for (const directory of locations) {
+    const dataDirectory = join(suiteDataPath, directory, 'data');
+    if (!existsSync(dataDirectory)) continue;
+    for (const name of readdirSync(dataDirectory)) {
+      if (name !== legacyDatabaseName) {
+        try { validateLocalDatabaseName(name); } catch { continue; }
+      }
+      try {
+        const metadata = JSON.parse(await databaseHelper('--discover-workspace', [join(suiteDataPath, directory), name]));
+        if (metadata.industryId === industryId && (metadata.compatible || metadata.reason === 'legacy_migration_required' ||
+            metadata.reason === 'organization_pending')) candidates.push({ directory, name, metadata });
+      } catch { /* A non-workspace SQLite file is not a candidate. */ }
     }
-    const inspected = JSON.parse(await databaseHelper('--inspect-workspace', [absolute, legacyDatabaseName]));
+  }
+  const populated = candidates.filter(candidate => candidate.metadata.organizationId);
+  const eligible = populated.length ? populated : candidates;
+  if (eligible.length > 1) throw new Error('More than one existing local database was found for this industry. Neither was modified.');
+  if (eligible.length === 1) {
+    const { directory, name, metadata } = eligible[0];
+    const absolute = join(suiteDataPath, directory);
+    const inspected = JSON.parse(await databaseHelper('--inspect-workspace', [absolute, name]));
     if (inspected.industryId !== industryId || !inspected.backupPath ||
         !existsSync(inspected.backupPath) || inspected.organizationId !== metadata.organizationId ||
         (inspected.workspaceId ?? null) !== (metadata.workspaceId ?? null)) {
       throw new Error('Unable to verify the existing local database. No replacement was created.');
     }
-    return workspaces.adopt(industryId, directory, inspected.backupPath, inspected.workspaceId || undefined);
+    return workspaces.adopt(industryId, directory, inspected.backupPath, inspected.workspaceId || undefined,
+      name === legacyDatabaseName ? undefined : name);
   }
   // Do not silently replace a missing existing database or saved connection.
   if (locations.some(directory => existsSync(join(suiteDataPath, directory, 'data')) ||

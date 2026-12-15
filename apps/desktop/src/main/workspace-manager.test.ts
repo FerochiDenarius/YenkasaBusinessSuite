@@ -48,6 +48,23 @@ it('adopts several organizations in an industry while rejecting duplicate identi
   expect(manager.list()).toHaveLength(2);
 });
 
+it('remembers a verified named database after its registry entry is restored', () => {
+  const path = root();
+  const directory = 'workspaces/BEVERAGE_WATER_MANUFACTURING';
+  const data = join(path, directory, 'data');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, 'yk_beverages.db'), 'existing organization');
+  const backup = join(path, 'verified-backup.db');
+  writeFileSync(backup, 'existing organization');
+  const manager = new WorkspaceManager(path);
+  const beverage = manager.adopt('BEVERAGE_WATER_MANUFACTURING', directory, backup, 'existing-id', 'yk_beverages.db');
+  manager.activate(beverage);
+  const restarted = new WorkspaceManager(path);
+  expect(restarted.databasePath(restarted.active()!)).toBe(join(data, 'yk_beverages.db'));
+  expect(() => restarted.adopt('BEVERAGE_WATER_MANUFACTURING', directory, backup, 'existing-id', 'wrong.db'))
+    .toThrow(/identity/);
+});
+
 it('rejects corrupt registry, directory traversal, unsafe filenames and missing database files', () => {
   const path = root();
   const manager = new WorkspaceManager(path);

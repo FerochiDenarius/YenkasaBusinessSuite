@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as tar from 'tar';
-import { buildSignedBeverageRegistry, canonicalJson, verifyBeverageArtifacts } from './beverage_staging_signing.mjs';
+import { BEVERAGE_VERSION, buildSignedBeverageRegistry, canonicalJson, verifyBeverageArtifacts } from './beverage_staging_signing.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'beverage-signing-test-'));
 try {
@@ -26,14 +26,16 @@ try {
     await writeFile(join(packageRoot, entryPoint), runtime, { mode: 0o755 });
     const descriptor = { kind: 'executable-v1', platform, architecture, entryPoint, sha256: createHash('sha256').update(runtime).digest('hex') };
     await writeFile(join(packageRoot, 'industry-package.json'), JSON.stringify({ schemaVersion: 1,
-      industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', version: '0.1.18', minimumCoreVersion: '0.1.18',
+      industryId: 'BEVERAGE_WATER_MANUFACTURING', packageName: 'drinks-manufacturing', version: BEVERAGE_VERSION, minimumCoreVersion: BEVERAGE_VERSION,
       entryPoint: 'index.html', migrationVersion: '0006_cloud_delivery', backendEntryPoint: 'migrations/README.md' }));
-    const archiveName = `drinks-manufacturing-0.1.18-${platform}-${architecture}.tar.gz`;
+    const archiveName = `drinks-manufacturing-${BEVERAGE_VERSION}-${platform}-${architecture}.tar.gz`;
     await tar.c({ file: join(artifactDirectory, archiveName), cwd: join(root, `${platform}-${architecture}`), gzip: true, portable: true }, ['drinks-manufacturing']);
     await writeFile(join(artifactDirectory, `drinks-manufacturing-${platform}-${architecture}.backend.json`), JSON.stringify(descriptor));
   }
 
   const assets = await verifyBeverageArtifacts(artifactDirectory);
+  await writeFile(join(artifactDirectory, 'SHA256SUMS.txt'), 'checksums supplied with the build artifacts\n');
+  assert.equal((await verifyBeverageArtifacts(artifactDirectory)).length, 3);
   assert.deepEqual(assets.map((asset) => [asset.descriptor.platform, asset.architecture]).sort(), [
     ['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64'],
   ]);

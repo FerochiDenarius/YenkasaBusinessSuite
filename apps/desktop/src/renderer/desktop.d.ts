@@ -4,6 +4,7 @@ import type { IndustryId } from '@yenkasa/industry-registry';
 import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
+import type { SuiteLocale } from '../i18n/locale';
 import type { DiscoveredWorkspace, CloudDatabaseInput, CloudDatabaseAssessment } from './database-discovery-types';
 
 declare global {
@@ -21,6 +22,11 @@ declare global {
       bundledSchool?: boolean;
       beverageDevelopmentSource?: boolean;
       apiBaseUrl: string;
+      language: {
+        current: () => SuiteLocale;
+        set: (language: SuiteLocale) => Promise<SuiteLocale>;
+        subscribe: (callback: (language: SuiteLocale) => void) => () => void;
+      };
       workspace: {
         current: () => Promise<{ id: string; industryId: IndustryId; databaseConfigured: boolean; localDatabaseName: string } | null>;
         list: () => Promise<Array<{ id: string; industryId: IndustryId }>>;

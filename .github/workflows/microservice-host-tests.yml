@@ -85,8 +85,12 @@ jobs:
           BEVERAGE_RUNTIME_PATH: ${{ github.workspace }}/beverage-source/backend/dist/${{ matrix.executable }}
           BEVERAGE_FRONTEND_PATH: ${{ github.workspace }}/beverage-source/dist
           BEVERAGE_ARCHIVE_OUTPUT: ${{ runner.temp }}/beverage-package
+      - name: Write SHA-256 checksums for the Beverage package and backend descriptor
+        run: node scripts/write_sha256s.mjs "${{ runner.temp }}/beverage-package"
       - uses: actions/upload-artifact@v4
         with:
           name: beverage-package-${{ matrix.artifact }}
-          path: ${{ runner.temp }}/beverage-package/drinks-manufacturing-*
+          path: |
+            ${{ runner.temp }}/beverage-package/drinks-manufacturing-*
+            ${{ runner.temp }}/beverage-package/SHA256SUMS.txt
           if-no-files-found: error

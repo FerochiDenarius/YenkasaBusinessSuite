@@ -8,7 +8,7 @@ import * as tar from 'tar';
 export const BEVERAGE_ID = 'BEVERAGE_WATER_MANUFACTURING';
 export const BEVERAGE_NAME = 'Beverage and Water Manufacturing';
 export const BEVERAGE_PACKAGE = 'drinks-manufacturing';
-export const BEVERAGE_VERSION = '0.1.18';
+export const BEVERAGE_VERSION = '0.1.19';
 export const BEVERAGE_MIGRATION = '0006_cloud_delivery';
 export const TRUSTED_KEY_ID = 'yenkasa-industry-2026-01';
 const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -26,7 +26,7 @@ export async function verifyBeverageArtifacts(directory) {
     ['darwin', 'x64', 'macos', 'x64'],
     ['darwin', 'arm64', 'macos', 'arm64'],
   ];
-  const files = (await readdir(directory)).filter((name) => name !== 'industry-registry.base.json');
+  const files = (await readdir(directory)).filter((name) => name !== 'industry-registry.base.json' && name !== 'SHA256SUMS.txt');
   const result = [];
   for (const [platform, architecture, operatingSystem, manifestArchitecture] of expected) {
     const archiveName = `${BEVERAGE_PACKAGE}-${BEVERAGE_VERSION}-${platform}-${architecture}.tar.gz`;

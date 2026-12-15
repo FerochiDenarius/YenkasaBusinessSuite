@@ -4,6 +4,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { ExecutableIndustryRuntime } from './executable-industry-runtime';
 import { canonicalIndustryJson, IndustryPackageManager } from './industry-package-manager';
@@ -11,6 +12,8 @@ import { isBackendDescriptor } from './industry-backend-package';
 
 const industryId = 'BEVERAGE_WATER_MANUFACTURING';
 const suiteRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+const require = createRequire(import.meta.url);
+const { version: packageVersion } = require('../../package.json') as { version: string };
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 it('authenticates the Beverage release, installs it, and validates the installed executable', async () => {
@@ -20,7 +23,7 @@ it('authenticates the Beverage release, installs it, and validates the installed
   const platform = nativeRuntime ? process.platform : 'win32';
   const architecture = nativeRuntime ? process.arch : 'x64';
   const output = process.env.BEVERAGE_ARCHIVE_OUTPUT ?? join(root, 'output');
-  const name = `drinks-manufacturing-0.1.18-${platform}-${architecture}.tar.gz`;
+  const name = `drinks-manufacturing-${packageVersion}-${platform}-${architecture}.tar.gz`;
   try {
     if (nativeRuntime && !nativeFrontend) throw new Error('BEVERAGE_FRONTEND_PATH is required with a native runtime');
     const frontend = nativeFrontend ? resolve(nativeFrontend) : join(root, 'frontend');
@@ -40,7 +43,7 @@ it('authenticates the Beverage release, installs it, and validates the installed
     const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
     const manifest = {
       schemaVersion: 1, id: 'f'.repeat(32), environment: 'staging', application: 'business-suite',
-      industry: 'water-drinks-manufacturing', version: '0.1.18', minimumCoreVersion: coreVersion,
+      industry: 'water-drinks-manufacturing', version: packageVersion, minimumCoreVersion: coreVersion,
       channel: 'beta', os: platform === 'win32' ? 'windows' : 'macos', arch: architecture,
       filename: name, size: bytes.length, sha256: digest(bytes), backendRuntime,
       notes: '', mandatorySecurityUpdate: false,
@@ -78,7 +81,7 @@ it('authenticates the Beverage release, installs it, and validates the installed
 
     const directPayload = {
       schemaVersion: 1 as const, industryId, industryName: 'Beverage and Water Manufacturing',
-      description: 'Staging signing fixture', packageName: 'drinks-manufacturing', version: '0.1.18',
+      description: 'Staging signing fixture', packageName: 'drinks-manufacturing', version: packageVersion,
       minimumCoreVersion: coreVersion, releaseDate: new Date().toISOString(), releaseChannel: 'preview' as const,
       availability: 'available' as const, migrationVersion: '0006_cloud_delivery', entryPoint: 'index.html' as const,
       backendEntryPoint: 'migrations/README.md', assets: [{ operatingSystem: platform === 'win32' ? 'windows' as const : 'macos' as const,

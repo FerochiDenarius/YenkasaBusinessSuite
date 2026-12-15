@@ -4,8 +4,19 @@ import type { IndustryId } from '@yenkasa/industry-registry';
 import type { IndustryDiscoveryResult, PackageTransferSnapshot } from '../main/industry-package-manager';
 
 import type { UpdateState } from '../update-types';
+import { installDomLanguage } from '../i18n/dom-language';
+import { isSuiteLocale, type SuiteLocale } from '../i18n/locale';
 
-const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; beverageDevelopmentSource: boolean; apiBaseUrl: string };
+const releaseInfo = ipcRenderer.sendSync('desktop:release-info') as { version: string; bundledSchool: boolean; beverageDevelopmentSource: boolean; apiBaseUrl: string; language?: SuiteLocale };
+let selectedLanguage: SuiteLocale = isSuiteLocale(releaseInfo.language) ? releaseInfo.language : 'en';
+const languageSubscribers = new Set<(language: SuiteLocale) => void>();
+const updateLanguage = installDomLanguage(selectedLanguage, language => ipcRenderer.invoke('desktop:language:set', language));
+ipcRenderer.on('desktop:language:changed', (_event, language: unknown) => {
+  if (!isSuiteLocale(language)) return;
+  selectedLanguage = language;
+  updateLanguage(language);
+  for (const subscriber of languageSubscribers) subscriber(language);
+});
 
 contextBridge.exposeInMainWorld('desktopBridge', {
   beverage: {
@@ -30,6 +41,14 @@ contextBridge.exposeInMainWorld('desktopBridge', {
   bundledSchool: releaseInfo.bundledSchool,
   beverageDevelopmentSource: releaseInfo.beverageDevelopmentSource,
   apiBaseUrl: releaseInfo.apiBaseUrl,
+  language: {
+    current: () => selectedLanguage,
+    set: (language: SuiteLocale) => ipcRenderer.invoke('desktop:language:set', language) as Promise<SuiteLocale>,
+    subscribe: (callback: (language: SuiteLocale) => void) => {
+      languageSubscribers.add(callback);
+      return () => languageSubscribers.delete(callback);
+    },
+  },
   print: () => ipcRenderer.invoke('desktop:print'),
   exportPdf: (requestedPath?: string, pageSize?: string) =>
     ipcRenderer.invoke('desktop:export-pdf', requestedPath, pageSize),

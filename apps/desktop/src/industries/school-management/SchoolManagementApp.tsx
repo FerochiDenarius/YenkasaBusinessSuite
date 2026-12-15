@@ -501,7 +501,7 @@ function SchoolManagementShell() {
           <small>
             {syncStatus?.cloudConfigured
               ? `${syncStatus.pendingCount} pending - ${syncStatus.syncState}`
-              : `${syncStatus?.pendingCount ?? '...'} queued - cloud sync not configured`}
+              : <>{syncStatus?.pendingCount ?? '...'} <span>queued - cloud sync not configured</span></>}
           </small>
         </div>
       </aside>

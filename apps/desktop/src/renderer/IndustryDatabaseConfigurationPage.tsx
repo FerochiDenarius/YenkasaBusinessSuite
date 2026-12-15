@@ -44,7 +44,7 @@ export function IndustryDatabaseConfigurationPage({
   return <main className="industry-database-stage">
     <header className="industry-stage-header"><ProductLogo className="industry-stage-product-logo" /><div><strong>YenkasaBusinessSuite</strong><small>{info.name}</small></div></header>
     <section className="industry-db-card industry-welcome-card">
-      <div className="industry-db-heading"><span><GraduationCap size={28} /></span><div><h1>Welcome to {info.name}</h1><p>Your {info.organization} workspace is stored separately and remains available offline.</p></div></div>
+      <div className="industry-db-heading"><span><GraduationCap size={28} /></span><div><h1>Welcome to {info.name}</h1><p>{`Your ${info.organization} workspace is stored separately and remains available offline.`}</p></div></div>
       <div className="industry-db-local"><CheckCircle2 size={23} /><div><strong>Local SQLite workspace</strong><small>Workspace and local records are kept on this device.</small></div><span>Ready</span></div>
       <div className="industry-db-cloud">
         <div><Cloud size={22} /><section><strong>Cloud PostgreSQL</strong><small>{connected ? 'Connection verified and available.' : cloudConfigured ? 'Configuration saved; cloud is currently unreachable or has not been checked.' : 'Configure a PostgreSQL database if you plan to use cloud features.'}</small></section></div>

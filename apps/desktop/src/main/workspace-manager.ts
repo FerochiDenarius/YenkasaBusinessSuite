@@ -72,14 +72,17 @@ export class WorkspaceManager {
     if (existsSync(path) && !lstatSync(path).isFile()) throw new Error('Invalid workspace database file.');
     return path;
   }
-  adopt(industryId: string, directory: string, backupPath: string, id = randomUUID() as string): Workspace {
+  adopt(industryId: string, directory: string, backupPath: string, id = randomUUID() as string, localDatabaseName?: string): Workspace {
     const existing = this.list().find(item => this.path(item) === resolve(this.root, directory));
     if (existing) {
-      if (existing.industryId !== industryId) throw new Error('Workspace industry does not match its registry.');
+      if (existing.industryId !== industryId || (localDatabaseName && this.databaseName(existing) !== localDatabaseName)) {
+        throw new Error('Workspace database identity does not match its registry.');
+      }
       return existing;
     }
     if (!backupPath || !existsSync(backupPath)) throw new Error('A verified backup is required before adopting an existing workspace.');
-    return this.register({ id, industryId, directory, createdAt: new Date().toISOString(), backupPath });
+    return this.register({ id, industryId, directory, createdAt: new Date().toISOString(), backupPath,
+      localDatabaseName: localDatabaseName ? validateLocalDatabaseName(localDatabaseName) : undefined });
   }
   allocate(industryId: string, localDatabaseName: string): Workspace {
     if (!/^[A-Z][A-Z0-9_]{1,80}$/.test(industryId)) throw new Error('Invalid industry identifier.');
