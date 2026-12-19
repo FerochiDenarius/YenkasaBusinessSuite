@@ -425,11 +425,12 @@ def test_cashier_flow_persists_receipt_history_and_reversal(fee_system, monkeypa
 
         class FakeCursor:
             def fetchall(self):
-                # Simulate an initialized cloud database with no organization yet.
-                return []
+                return self.rows
 
             def __init__(self):
                 self.result = None
+                self.rows = []
+                self.students = {}
 
             def __enter__(self):
                 return self
@@ -438,7 +439,36 @@ def test_cashier_flow_persists_receipt_history_and_reversal(fee_system, monkeypa
                 return False
 
             def execute(self, query, _params=()):
-                if 'SELECT company_id, student_id, receipt_number' in query:
+                sql = ' '.join(query.split())
+                self.result = None
+                self.rows = []
+
+                if sql.startswith('INSERT INTO school_records'):
+                    student_id, company_id, resource, record_key = _params[:4]
+                    if resource == 'students':
+                        self.students.setdefault(
+                            student_id, (company_id, record_key)
+                        )
+
+                elif sql.startswith('SELECT id FROM school_records'):
+                    company_id, student_id = _params[:2]
+
+                    if len(_params) == 3:
+                        record_key = _params[2]
+                        self.rows = [
+                            (sid,)
+                            for sid, (cid, key) in self.students.items()
+                            if cid == company_id and (
+                                sid == student_id
+                                or key.lower() == record_key.lower()
+                            )
+                        ]
+                    elif student_id in self.students:
+                        cid, _ = self.students[student_id]
+                        if cid == company_id:
+                            self.result = (student_id,)
+
+                elif 'SELECT company_id, student_id, receipt_number' in query:
                     self.result = (
                         '1',
                         payment['studentId'],

@@ -61,7 +61,7 @@ def school(monkeypatch):
         session.add(UserAccount(id=ids['user'], company_id=1, branch_id='', username='teacher',
             email='teacher@example.invalid', full_name='Test Teacher', role='TEACHER',
             password_hash='test-hash', staff_record_id=ids['teacher'], staff_id='STAFF-1',
-            permissions_json=json.dumps(['examinations_view','examinations_create','examinations_edit']),
+            permissions_json=json.dumps(['examinations_view','examinations_create','examinations_edit','school_assessment_entry']),
             active=True, created_at='2026-12-18T00:00:00+00:00'))
         session.commit()
         owner_id = owner.id

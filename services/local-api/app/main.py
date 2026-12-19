@@ -7305,8 +7305,6 @@ def permissions_for_user_record(user: UserAccount) -> list[str]:
 
 def school_user_has_permission(user: UserAccount, required: str) -> bool:
     permissions = set(permissions_for_user_record(user))
-    if user.role == 'TEACHER' and required in {'school_reports_view', 'school_assessment_entry'}:
-        return True
     if user.role == 'HEADMASTER' and required in {'reports_view', 'examinations_view', 'examinations_review', 'examinations_approve', 'examinations_publish'}:
         return True
     if required in permissions:
