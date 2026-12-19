@@ -22,35 +22,50 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-describe('Terminal Reports navigation', () => {
-  it('moves Terminal Reports to Academic Reports for an authorized headmaster', () => {
+describe('Academic result report navigation', () => {
+  it('moves examination and terminal reports to Academic Reports for an authorized headmaster', () => {
     const identity = staff('HEADMASTER', [...reportPermissions, 'school_assessment_setup', 'school_assessment_entry', 'school_assessment_review']);
     expect(academicReportTabs(identity).map(tab => tab.label)).toContain('Terminal Reports');
+    expect(academicReportTabs(identity).map(tab => tab.label)).toContain('Examination Results Reports');
     expect(academicReportTabs(identity).map(tab => tab.label)).toContain('Assessment Setup');
   });
-  it('removes Terminal Reports from the general Reports categories and selector', () => {
+  it('removes both academic reports from the general Reports categories and selector', () => {
     const html = renderToStaticMarkup(createElement(SchoolReportsPage, {
       resources: ['students', 'attendance', 'examinations', 'exam-results', 'teachers'],
     }));
     expect(html).not.toContain('Terminal Reports');
     expect(html).toContain('Financial Reports');
-    expect(html).toContain('Examination Results Reports');
+    expect(html).not.toContain('Examination Results Reports');
   });
   it('keeps teachers limited to their class assessment tab', () => {
     const identity = staff('TEACHER', [...reportPermissions, 'school_assessment_entry', 'school_assessment_setup', 'school_assessment_review']);
     expect(academicReportTabs(identity)).toEqual([{ id: 'class', label: 'Class Assessment' }]);
     expect(hasSchoolPermission(identity, 'school_terminal_reports_access')).toBe(false);
+    expect(hasSchoolPermission(identity, 'school_exam_reports_access')).toBe(false);
   });
-  it('preserves terminal-only authorized accounts without granting assessment access', () => {
+  it('preserves report-only administrator accounts without granting assessment access', () => {
     const identity = staff('SCHOOL_ADMINISTRATOR', reportPermissions);
     expect(hasSchoolPermission(identity, 'school_academic_reports_access')).toBe(true);
-    expect(academicReportTabs(identity)).toEqual([{ id: 'terminal', label: 'Terminal Reports' }]);
+    expect(academicReportTabs(identity)).toEqual([{ id: 'exams', label: 'Examination Results Reports' }, { id: 'terminal', label: 'Terminal Reports' }]);
     expect(hasSchoolPermission(identity, 'school_assessment_setup')).toBe(false);
   });
   it('requires the original report, examination and attendance permissions', () => {
     const identity = staff('SCHOOL_ADMINISTRATOR', ['school_reports_view', 'examinations_view']);
     expect(hasSchoolPermission(identity, 'school_terminal_reports_access')).toBe(false);
-    expect(hasSchoolPermission(identity, 'school_academic_reports_access')).toBe(false);
+    expect(hasSchoolPermission(identity, 'school_academic_reports_access')).toBe(true);
+    expect(academicReportTabs(identity)).toEqual([{ id: 'exams', label: 'Examination Results Reports' }]);
+  });
+  it.each(['CASHIER', 'ACCOUNTANT', 'ADMISSIONS_OFFICER', 'EXAMINATION_OFFICER', 'SCHOOL_OWNER'])('does not grant %s staff access even if report permissions are assigned', (role) => {
+    const identity = staff(role, reportPermissions);
+    expect(hasSchoolPermission(identity, 'school_exam_reports_access')).toBe(false);
+    expect(hasSchoolPermission(identity, 'school_terminal_reports_access')).toBe(false);
     expect(academicReportTabs(identity)).toEqual([]);
+  });
+  it('keeps examination review and publication reserved to the headmaster', () => {
+    const identity = staff('SCHOOL_ADMINISTRATOR', [...reportPermissions, 'examinations_review', 'examinations_approve', 'examinations_publish']);
+    expect(hasSchoolPermission(identity, 'school_exam_reports_access')).toBe(true);
+    expect(hasSchoolPermission(identity, 'examinations_review')).toBe(false);
+    expect(hasSchoolPermission(identity, 'examinations_approve')).toBe(false);
+    expect(hasSchoolPermission(identity, 'examinations_publish')).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Send, Undo2 } from 'lucide-react';
 import {
   schoolRecordsApi,
+  schoolReportApi,
   schoolAssessmentApi,
   type AssessmentExamPreview,
   type SchoolRecord,
@@ -145,13 +146,15 @@ export function SchoolExamReviewPage({
     let active = true;
     setLoading(true);
     setError('');
+    const list = (resource: string) => mode === 'entry' ? schoolRecordsApi.list(resource)
+      : schoolReportApi.academicRecords(resource, mode === 'terminal' ? 'terminal' : 'exams');
     const requests = [
-      schoolRecordsApi.list('examinations'),
-      schoolRecordsApi.list('exam-results'),
+      list('examinations'),
+      list('exam-results'),
       ...(mode === 'entry'
         ? [schoolRecordsApi.list('students')]
         : []),
-      ...(mode === 'terminal' ? [schoolRecordsApi.list('attendance')] : []),
+      ...(mode === 'terminal' ? [list('attendance')] : []),
     ];
     void Promise.allSettled(requests)
       .then((settled) => {

@@ -778,7 +778,13 @@ export type SchoolReportContext = {
 };
 
 export const schoolReportApi = {
-  context: () => request<SchoolReportContext>('/api/school/report-context', { headers: schoolSetupHeaders() }),
+  context: (academicReport?: 'exams' | 'terminal') => request<SchoolReportContext>(
+    '/api/school/report-context' + (academicReport ? '?academic_report=' + academicReport : ''), { headers: schoolSetupHeaders() }),
+  academicRecords: async (resource: string, report: 'exams' | 'terminal') =>
+    (await request<{ records: SchoolRecord[] }>(
+      `/api/school/records/${encodeURIComponent(resource)}?academic_report=${report}`,
+      { headers: schoolSetupHeaders() },
+    )).records,
   financial: (filters: Record<string, string>) => request<SchoolFinancialReport>(
     `/api/school/fees/report?${new URLSearchParams(filters)}`,
     { headers: schoolAccountHeaders() },

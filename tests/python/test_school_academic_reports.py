@@ -278,3 +278,52 @@ def test_addo2026_j1_math_legacy_class_key_and_staff_number(school):
         session.commit()
     assert client.get(base + '/register', headers=teacher, params=query).status_code == 403
     assert client.get(base + '/context', headers=teacher).status_code == 403
+
+
+def test_academic_result_reports_are_limited_to_administrators(school):
+    client, database, ids, owner, teacher = school
+    tokens = {}
+    own_id, other_id = str(uuid4()), str(uuid4())
+    report_permissions = ['school_reports_view', 'examinations_view', 'attendance_view']
+    with Session(database) as session:
+        existing_teacher = session.get(UserAccount, ids['user'])
+        existing_teacher.permissions_json = json.dumps(report_permissions + ['school_assessment_entry'])
+        for role in ('HEADMASTER', 'SCHOOL_ADMINISTRATOR', 'ACCOUNTANT', 'CASHIER'):
+            uid, token = str(uuid4()), str(uuid4())
+            session.add(UserAccount(id=uid, company_id=1, branch_id='', username=role.lower(),
+                email=f'{role.lower()}@example.invalid', full_name=role, role=role,
+                password_hash='test-hash', active=True,
+                permissions_json=json.dumps(report_permissions + ['examinations_review']),
+                created_at='2026-12-18T00:00:00+00:00'))
+            school_user_sessions[token] = uid
+            tokens[role] = token
+        for record_id, creator in ((own_id, ids['user']), (other_id, 'another-teacher')):
+            session.add(SchoolRecord(id=record_id, company_id=1, resource='exam-results',
+                record_key=record_id, data_json=json.dumps({'submissionType': 'EXAM_RESULTS_SUBMISSION',
+                    'examinationId': ids['exam'], 'createdByUserId': creator, 'status': 'PUBLISHED'}),
+                active=True, created_at='2026-12-18T00:00:00+00:00', updated_at='2026-12-18T00:00:00+00:00'))
+        session.commit()
+    try:
+        for kind in ('exams', 'terminal'):
+            report_context = f'/api/school/report-context?academic_report={kind}'
+            report_results = f'/api/school/records/exam-results?academic_report={kind}'
+            assert client.get(report_context).status_code == 401
+            assert client.get(report_context, headers=teacher).status_code == 403
+            assert client.get(report_results, headers=teacher).status_code == 403
+            assert client.get(report_context, headers=owner).status_code == 200
+            for role, token in tokens.items():
+                headers = {'X-School-User-Session': token}
+                expected = 200 if role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'} else 403
+                assert client.get(report_context, headers=headers).status_code == expected
+                response = client.get(report_results, headers=headers)
+                assert response.status_code == expected, response.text
+                if expected == 200:
+                    assert {record['id'] for record in response.json()['records']} == {own_id, other_id}
+        # A teacher's score-entry workflow still returns the teacher's own
+        # published submission, never another teacher's published submission.
+        response = client.get('/api/school/records/exam-results', headers=teacher)
+        assert response.status_code == 200, response.text
+        assert {record['id'] for record in response.json()['records']} == {own_id}
+    finally:
+        for token in tokens.values():
+            school_user_sessions.pop(token, None)

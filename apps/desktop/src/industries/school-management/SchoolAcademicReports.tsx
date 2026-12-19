@@ -11,7 +11,7 @@ const name = (row: SchoolRecord) => String(row.data.name || row.recordKey);
 const structureData = (row: SchoolRecord) => row.data as AssessmentStructure;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Unable to save assessment.';
 
-type AcademicTab = 'setup' | 'records' | 'review' | 'class' | 'assignments' | 'terminal';
+type AcademicTab = 'setup' | 'records' | 'review' | 'class' | 'assignments' | 'exams' | 'terminal';
 
 export function academicReportTabs(identity: SchoolIdentity): Array<{ id: AcademicTab; label: string }> {
   const teacher = identity?.kind === 'staff' && identity.session.role === 'TEACHER';
@@ -23,11 +23,12 @@ export function academicReportTabs(identity: SchoolIdentity): Array<{ id: Academ
   if (canSetup) tabs.push({ id: 'setup', label: 'Assessment Setup' }, { id: 'assignments', label: 'Teacher Assignments' });
   if (canSetup || canReview || canEntry) tabs.push({ id: 'records', label: 'Assessment Records' });
   if (canReview) tabs.push({ id: 'review', label: 'Assessment Review' });
+  if (hasSchoolPermission(identity, 'school_exam_reports_access')) tabs.push({ id: 'exams', label: 'Examination Results Reports' });
   if (hasSchoolPermission(identity, 'school_terminal_reports_access')) tabs.push({ id: 'terminal', label: 'Terminal Reports' });
   return tabs;
 }
 
-function TerminalReportsPanel() {
+function AcademicResultReportsPanel({ mode }: { mode: 'report' | 'terminal' }) {
   const [reportContext, setReportContext] = useState<SchoolReportContext>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -36,7 +37,7 @@ function TerminalReportsPanel() {
     let active = true;
     setLoading(true);
     setError('');
-    void schoolReportApi.context().then(value => {
+    void schoolReportApi.context(mode === 'terminal' ? 'terminal' : 'exams').then(value => {
       if (active) setReportContext(value);
     }).catch(reason => {
       if (active) setError(messageOf(reason));
@@ -44,10 +45,10 @@ function TerminalReportsPanel() {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [revision]);
-  if (loading) return <div className="school-academic-panel" role="status">Loading terminal reports…</div>;
+  }, [revision, mode]);
+  if (loading) return <div className="school-academic-panel" role="status">Loading {mode === 'terminal' ? 'terminal' : 'examination'} reports…</div>;
   if (error) return <div className="school-academic-panel"><p role="alert">{error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>;
-  return <SchoolExamReviewPage mode="terminal" reportContext={reportContext} />;
+  return <SchoolExamReviewPage mode={mode} reportContext={reportContext} />;
 }
 
 export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) {
@@ -57,8 +58,9 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   const canReview = !teacher && hasSchoolPermission(identity, 'school_assessment_review');
   const tabs = academicReportTabs(identity);
   const canTerminal = tabs.some(item => item.id === 'terminal');
-  const hasAssessmentTabs = tabs.some(item => item.id !== 'terminal');
-  const [tab, setTab] = useState<AcademicTab>(teacher ? 'class' : initialTab === 'class' && hasAssessmentTabs ? 'records' : canSetup ? 'setup' : canReview ? 'review' : hasAssessmentTabs ? 'records' : 'terminal');
+  const canExamReports = tabs.some(item => item.id === 'exams');
+  const hasAssessmentTabs = tabs.some(item => item.id !== 'terminal' && item.id !== 'exams');
+  const [tab, setTab] = useState<AcademicTab>(teacher ? 'class' : initialTab === 'class' && hasAssessmentTabs ? 'records' : canSetup ? 'setup' : canReview ? 'review' : hasAssessmentTabs ? 'records' : canExamReports ? 'exams' : 'terminal');
   const [context, setContext] = useState<AssessmentContext>();
   const [register, setRegister] = useState<AssessmentRegister>();
   const registerGeneration = useRef(0);
@@ -256,7 +258,8 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
     </div>
     {error && <p className="school-exam-review-alert error" role="alert">{error}</p>}
     {notice && <p className="school-exam-review-alert success" role="status">{notice}</p>}
-    {tab === 'terminal' && canTerminal && <div className="school-academic-panel"><TerminalReportsPanel /></div>}
+    {tab === 'exams' && canExamReports && <div className="school-academic-panel"><AcademicResultReportsPanel key="exams" mode="report" /></div>}
+    {tab === 'terminal' && canTerminal && <div className="school-academic-panel"><AcademicResultReportsPanel key="terminal" mode="terminal" /></div>}
     {tab === 'setup' && canSetup && <>
       <div className="school-academic-panel">
       <h2>Assessment structure</h2><p className="school-academic-muted">Choose a period and define the grading policy for selected classes.</p>

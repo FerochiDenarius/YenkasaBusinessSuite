@@ -2213,9 +2213,24 @@ def save_academic_year_record(payload: AcademicYearPayload, request: Request, ye
         session.commit()
         return {'academicYear': academic_year_payload(session, year), 'academicYears': [academic_year_payload(session, item) for item in session.scalars(select(AcademicYear).where(AcademicYear.company_id == company_id).order_by(AcademicYear.start_date.desc())).all()], 'activeAcademicYearId': active_year.id if active_year else '', 'activeAcademicPeriodId': active_period.id if active_period else '', 'canComplete': active_year is not None and active_period is not None, 'progress': school_setup_progress_payload(session, company_id)}
 
-@app.get('/api/school/report-context')
-def get_school_report_context(request: Request) -> dict:
+def require_academic_report_access(request: Request, academic_report: str) -> int:
+    if academic_report not in {'exams', 'terminal'}:
+        raise HTTPException(422, 'Choose a valid academic report')
     if request.headers.get('x-owner-session'):
+        require_hq(request)
+        return 1
+    user = require_school_actor(request, administrators_only=True, permission='school_reports_view')
+    for permission in ('examinations_view', 'attendance_view') if academic_report == 'terminal' else ('examinations_view',):
+        if not school_user_has_permission(user, permission):
+            raise HTTPException(403, f'Permission {permission} is not assigned to this account')
+    return user.company_id
+
+
+@app.get('/api/school/report-context')
+def get_school_report_context(request: Request, academic_report: str = '') -> dict:
+    if academic_report:
+        company_id = require_academic_report_access(request, academic_report)
+    elif request.headers.get('x-owner-session'):
         require_hq(request)
         company_id = 1
     else:
@@ -2983,8 +2998,10 @@ def get_attendance_roster(request: Request) -> dict:
                 'students': [{**school_record_payload(row), 'data': {key: json.loads(row.data_json or '{}').get(key, '') for key in ('firstName', 'lastName', 'className', 'stream', 'studentNumber')}} for row in rows if row.resource == 'students']}
 
 @app.get('/api/school/records/{resource}')
-def list_school_records(resource: str, request: Request, include_inactive: bool = False) -> dict:
+def list_school_records(resource: str, request: Request, include_inactive: bool = False, academic_report: str = '') -> dict:
     if resource not in SCHOOL_RECORD_RESOURCES: raise HTTPException(404, 'School record type not found')
+    if academic_report:
+        require_academic_report_access(request, academic_report)
     company_id, _ = require_school_setup_access(request, SCHOOL_RESOURCE_PERMISSIONS[resource][0])
     with Session(engine) as session:
         company = session.get(Company, company_id)
@@ -2996,9 +3013,11 @@ def list_school_records(resource: str, request: Request, include_inactive: bool 
         if resource == 'exam-results':
             actor = school_exam_actor(request, 'examinations_view')
             user = require_school_actor(request) if request.headers.get('x-school-user-session') else None
-            reviewer = user is None or user.role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'} or (user.role != 'TEACHER' and any(school_user_has_permission(user, p) for p in ('examinations_review', 'examinations_approve', 'examinations_publish')))
+            reviewer = user is None or user.role in {'HEADMASTER', 'SCHOOL_ADMINISTRATOR'}
             if not reviewer:
-                rows = [row for row in rows if (lambda data: data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' or data.get('status') == 'PUBLISHED' or data.get('createdByUserId') == actor['id'])(json.loads(row.data_json or '{}'))]
+                # Score entry needs only the actor's own submission, not every
+                # published report from other teachers or classes.
+                rows = [row for row in rows if (lambda data: data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' or data.get('createdByUserId') == actor['id'])(json.loads(row.data_json or '{}'))]
         return {'records': [school_record_payload(row) for row in rows]}
 
 @app.post('/api/school/records/{resource}')

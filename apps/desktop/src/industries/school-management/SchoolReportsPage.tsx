@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Box, CalendarCheck, ClipboardList, GraduationCap, Users, Wallet } from 'lucide-react';
+import { BarChart3, Box, CalendarCheck, GraduationCap, Users, Wallet } from 'lucide-react';
 import { schoolRecordsApi, schoolReportApi, type SchoolFinancialReport, type SchoolRecord, type SchoolReportContext } from '../../renderer/api';
-import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 import { createSchoolReportWorkbook, type ReportCell as Cell, type ReportTable as Table } from './school-report-workbook';
 import './school-reports.css';
 
@@ -9,13 +8,12 @@ const categories = [
   { id: 'students', label: 'Student Reports', icon: GraduationCap, resources: ['students'] },
   { id: 'finance', label: 'Financial Reports', icon: Wallet, resources: [] },
   { id: 'attendance', label: 'Attendance Reports', icon: CalendarCheck, resources: ['attendance', 'students'] },
-  { id: 'results', label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations'] },
   { id: 'staff', label: 'Staff Reports', icon: Users, resources: ['teachers'] },
   { id: 'inventory', deferred: true, label: 'Inventory Reports', icon: Box, resources: [] },
 ] as const;
 type Category = typeof categories[number];
-type Filters = { year: string; term: string; className: string; stream: string; student: string; subject: string; from: string; to: string; method: string; status: string; staff: string };
-const defaults: Filters = { year: '', term: '', className: '', stream: '', student: '', subject: '', from: '', to: '', method: '', status: '', staff: '' };
+type Filters = { year: string; term: string; className: string; stream: string; student: string; from: string; to: string; method: string; status: string; staff: string };
+const defaults: Filters = { year: '', term: '', className: '', stream: '', student: '', from: '', to: '', method: '', status: '', staff: '' };
 const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const normalize = (value: unknown) => text(value).trim().toLowerCase();
 const matches = (value: unknown, filter: string) => !filter || normalize(value) === normalize(filter);
@@ -134,17 +132,15 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
     return () => { live = false; };
   }, [category, allowed]);
 
-  const { year, term, className, stream, student, subject, from, to, method, status, staff } = filters;
+  const { year, term, className, stream, student, from, to, method, status, staff } = filters;
   const selectedYear = context?.academicYears.find(item => item.name === year);
   const selectedTerm = selectedYear?.periods.find(item => item.name === term);
   const students = records.students ?? [];
-  const exams = records.examinations ?? [];
-  const examCategory = category.id === 'results';
-  const classFilter = ['students', 'attendance', 'results', 'finance'].includes(category.id);
-  const studentFilter = ['students', 'attendance', 'results', 'finance'].includes(category.id);
+  const classFilter = ['students', 'attendance', 'finance'].includes(category.id);
+  const studentFilter = ['students', 'attendance', 'finance'].includes(category.id);
   const transactionReport = category.id === 'finance' && ['methods', 'daily', 'transactions', 'reversals'].includes(financialType);
-  const dateFilter = ['students', 'attendance', 'results'].includes(category.id) || transactionReport;
-  const classOptions = options([...students.map(item => item.data.className), ...exams.map(item => item.data.className)]);
+  const dateFilter = ['students', 'attendance'].includes(category.id) || transactionReport;
+  const classOptions = options(students.map(item => item.data.className));
   const streamOptions = options(students.filter(item => matches(item.data.className, className)).map(item => item.data.stream));
   const studentOptions = students.filter(item => matches(item.data.className, className) && matches(item.data.stream, stream));
 
@@ -186,9 +182,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
       }
       case 'attendance':
         table(['Date','Student ID','Student','Status'], uniqueAttendance.map(({data}) => [text(data.date),text(data.studentNumber), studentName(studentsByNumber.get(normalize(data.studentNumber))!),text(data.status)]));
-        break;
-      case 'results':
-        setNotice('Official results require a recorded approval from the school examination system.');
         break;
       case 'inventory':
         setNotice('School inventory records are unavailable.'); break;
@@ -232,14 +225,7 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
         ['Previous-term arrears', money(financialSummary.previousArrearsPesewas)],
       ].map(([label,value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}
     </div>}
-    {category.id === 'results' ? (
-      <div className="school-report-dedicated">
-        <SchoolExamReviewPage
-          mode="report"
-          reportContext={context}
-        />
-      </div>
-    ) : <div className="school-report-workspace">
+    <div className="school-report-workspace">
       <form className="school-report-controls" onSubmit={event => { event.preventDefault(); generate(); }}>
         <h2>Generate report</h2>
         <label>Report type<select value={category.id} onChange={event => select(categories.find(item => item.id === event.target.value)!)}>
@@ -249,7 +235,7 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
           {financialTypes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></label>}
         <div className="school-report-filters">
-          {(examCategory || category.id === 'attendance' || category.id === 'finance') && <>
+          {(category.id === 'attendance' || category.id === 'finance') && <>
             {field('Academic year', year, context?.academicYears.map(item => item.name) ?? [], value => update({year:value,term:''}))}
             {field('Academic term', term, selectedYear?.periods.map(item => item.name) ?? [], value => update({term:value}))}
           </>}
@@ -257,7 +243,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
           {studentFilter && field('Stream',stream,streamOptions,value => update({stream:value,student:''}))}
           {studentFilter && <label>Student<select value={student} onChange={event => update({student:event.target.value})}><option value="">All students</option>
             {studentOptions.map(({id,data,recordKey}) => <option key={id} value={text(data.studentNumber || recordKey)}>{studentName(data)} ({text(data.studentNumber || recordKey)})</option>)}</select></label>}
-          {examCategory && field('Subject',subject,options(exams.map(item => item.data.subject)),value => update({subject:value}))}
           {category.id === 'staff' && field('Staff member', staff, options((records.teachers ?? []).map(item => item.data.staffNumber || item.recordKey)), value => update({staff:value}))}
           {transactionReport && <>
             {field('Payment method', method, ['cash', 'mobile_money', 'bank_transfer'], value => update({method:value}))}
@@ -296,6 +281,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
           <button type="button" onClick={() => void exportExcel()}>Excel</button>
         </div>}
       </section>
-    </div>}
+    </div>
   </section>;
 }
