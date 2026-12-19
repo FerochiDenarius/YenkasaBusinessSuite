@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { schoolAssessmentApi, type AssessmentActivity, type AssessmentPair, type AssessmentTeacher, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
+import { teacherAssessmentChoices } from './teacher-assessment-choices';
 import './school-academic-reports.css';
 
 const blankActivity = (): AssessmentActivity => ({ id: crypto.randomUUID(), name: '', maxMarks: 0 });
@@ -41,6 +42,8 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   const [assignmentClass, setAssignmentClass] = useState('');
   const [assignmentSubject, setAssignmentSubject] = useState('');
   const [contextLoading, setContextLoading] = useState(true);
+  const [contextError, setContextError] = useState('');
+  const [refreshGeneration, setRefreshGeneration] = useState(0);
   const [registerLoading, setRegisterLoading] = useState(false);
   const [assignmentLoading, setAssignmentLoading] = useState(false);
   const selectedTeacher = assignmentTeachers.find(item => item.id === assignmentTeacherId);
@@ -68,47 +71,54 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
       await schoolAssessmentApi.setTeacherAssignments(assignmentTeacherId, assignmentPairs);
       const next = await refreshAssignments();
       setAssignmentPairs(next.find(item => item.id === assignmentTeacherId)?.pairs ?? []);
-      setNotice('Teacher assignments saved. The teacher can refresh Academic Reports.');
+      const savedTeacher = next.find(item => item.id === assignmentTeacherId);
+      setNotice(savedTeacher?.hasEntryPermission ? 'Teacher assignments saved. The teacher can refresh Academic Reports.' : 'Teacher assignments saved, but Class Assessment Entry permission is still required.');
     } catch (reason) { setError(messageOf(reason)); } finally { setBusy(false); }
   };
 
   const loadContext = async () => {
     setContextLoading(true);
+    setContextError('');
     try {
       const data = await schoolAssessmentApi.context();
       setContext(data);
       return data;
+    } catch (reason) {
+      if (teacher) setContext(undefined);
+      setContextError(messageOf(reason));
+      throw reason;
     } finally { setContextLoading(false); }
   };
   useEffect(() => { void loadContext().catch(error => setError(messageOf(error))); }, []);
   const year = context?.years.find(item => item.id === yearId);
   const availablePairs = context?.assignedPairs ?? [];
   const activeStructures = (context?.structures ?? []).filter(item => structureData(item).status === 'ACTIVE');
-  const periodStructures = activeStructures.filter(item => {
-    const data = structureData(item);
-    return data.yearId === yearId && data.termId === termId;
-  });
-  const classOptions = (context?.classes ?? []).filter(item => !teacher ||
-    (availablePairs.some(pair => pair.classId === item.id) &&
-     periodStructures.some(row => structureData(row).classId === item.id)));
-  const subjectOptions = (context?.subjects ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === classId && pair.subjectId === item.id));
-  const teacherStructureId = teacher ? periodStructures.find(row => structureData(row).classId === classId)?.id ?? '' : '';
-  const teacherReady = !teacher || Boolean(teacherStructureId && classOptions.some(item => item.id === classId) && subjectOptions.some(item => item.id === subjectId));
+  const classOptions = context?.classes ?? [];
+  const subjectOptions = context?.subjects ?? [];
+  const teacherChoices = useMemo(() => teacherAssessmentChoices(context), [context]);
+  const selectedChoice = teacherChoices.find(item => item.yearId === yearId &&
+    item.termId === termId && item.classId === classId && item.subjectId === subjectId);
+  const teacherStructureId = teacher ? selectedChoice?.structureId ?? '' : '';
+  const teacherReady = !teacher || Boolean(selectedChoice);
+  const chooseRegister = (key: string) => {
+    const choice = teacherChoices.find(item => item.key === key);
+    setYearId(choice?.yearId ?? '');
+    setTermId(choice?.termId ?? '');
+    setClassId(choice?.classId ?? '');
+    setSubjectId(choice?.subjectId ?? '');
+    setReviewStructureId('');
+  };
   useEffect(() => {
-    if (!teacher || !context) return;
-    if (!yearId || !context.years.some(item => item.id === yearId)) {
-      setYearId((context.years.find(item => item.isActive) ?? context.years[0])?.id ?? '');
-      setTermId('');
-    } else if (!termId || !year?.periods.some(item => item.id === termId)) {
-      setTermId((year?.periods.find(item => item.isCurrent) ?? year?.periods[0])?.id ?? '');
-    }
-    if (!classOptions.some(item => item.id === classId)) {
-      setClassId(classOptions.length === 1 ? classOptions[0].id : '');
-      setSubjectId('');
-    } else if (!subjectOptions.some(item => item.id === subjectId)) {
-      setSubjectId(subjectOptions.length === 1 ? subjectOptions[0].id : '');
-    }
-  }, [teacher, context, yearId, termId, classId, subjectId]);
+    if (!teacher || !context || selectedChoice) return;
+    // Prefer the current configured period, otherwise open a real available
+    // register rather than defaulting to an unconfigured academic period.
+    const first = teacherChoices[0];
+    setYearId(first?.yearId ?? '');
+    setTermId(first?.termId ?? '');
+    setClassId(first?.classId ?? '');
+    setSubjectId(first?.subjectId ?? '');
+    setReviewStructureId('');
+  }, [teacher, context, teacherChoices, selectedChoice]);
   const structureGroups = useMemo(() => {
     const groups = new Map<string, SchoolRecord[]>();
     for (const item of activeStructures) {
@@ -132,7 +142,7 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
     } catch (reason) { if (generation === registerGeneration.current) { setRegister(undefined); setError(messageOf(reason)); } }
     finally { if (generation === registerGeneration.current) setRegisterLoading(false); }
   };
-  useEffect(() => { setRegister(undefined); setScores({}); if (tab === 'class' || tab === 'records') void loadRegister(); return () => { registerGeneration.current += 1; }; }, [tab, yearId, termId, classId, subjectId, reviewStructureId, teacherReady, teacherStructureId]);
+  useEffect(() => { setRegister(undefined); setScores({}); if (tab === 'class' || tab === 'records') void loadRegister(); return () => { registerGeneration.current += 1; }; }, [tab, yearId, termId, classId, subjectId, reviewStructureId, teacherReady, teacherStructureId, refreshGeneration]);
 
   const saveStructure = async () => {
     setError(''); setNotice('');
@@ -240,11 +250,11 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
     {tab === 'assignments' && canSetup && <div className="school-academic-panel">
       <h2>Teacher Assignments</h2>
       <p className="school-academic-muted">Assign classes and subjects directly to an active teacher account. Explicit assignments replace timetable-derived access for that teacher across academic periods. Saving an empty list removes their assigned access. Teachers receive a register only after an assessment structure is applied to the class and term.</p>
-      <label>Teacher<select disabled={busy || assignmentLoading} value={assignmentTeacherId} onChange={event => chooseTeacher(event.target.value)}><option value="">Select teacher</option>{assignmentTeachers.map(item => <option key={item.id} value={item.id}>{item.fullName}{item.staffId ? ' · ' + item.staffId : ''}</option>)}</select></label>
+      <label>Teacher<select disabled={busy || assignmentLoading} value={assignmentTeacherId} onChange={event => chooseTeacher(event.target.value)}><option value="">Select teacher</option>{assignmentTeachers.map(item => <option key={item.id} value={item.id}>{item.fullName} ({item.username}){item.staffId ? ' · ' + item.staffId : ''}</option>)}</select></label>
       {assignmentLoading && <p role="status">Loading teacher accounts…</p>}
       {!assignmentLoading && !assignmentTeachers.length && <p>No active teacher accounts found. Create one in User Management.</p>}
       {selectedTeacher && <>
-        {!selectedTeacher.hasEntryPermission && <p className="school-academic-invalid">Grant Class Assessment Entry permission in Roles &amp; Permissions before this teacher signs in.</p>}
+        {!selectedTeacher.hasEntryPermission && <p className="school-academic-invalid">This account cannot enter assessment scores yet. Grant Class Assessment Entry in Roles &amp; Permissions, then have the teacher sign in again.</p>}
         <p className="school-academic-muted">{selectedTeacher.configured ? 'Explicit assignments saved' : 'Currently using timetable-derived assignments'}</p>
         <div className="school-academic-fields">
           <label>Class<select disabled={busy} value={assignmentClass} onChange={event => setAssignmentClass(event.target.value)}><option value="">Select class</option>{context?.classes.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
@@ -257,14 +267,36 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
       </>}
     </div>}
     {(tab === 'class' || tab === 'records') && <>
-      <div className="school-academic-panel"><h2>{teacher ? 'Class Assessment' : 'Assessment Records'}</h2><p className="school-academic-muted">Select a class and subject. Save a draft to retain scores entered so far.</p>
-      {teacher && <div className="school-academic-section-heading"><p className="school-academic-muted">{contextLoading ? 'Loading your assignments…' : !availablePairs.length ? 'No class or subject is assigned to your account. Ask the headmaster to assign your teaching classes.' : yearId && termId && !classOptions.length ? 'Assessment not yet set up. The headmaster must apply an assessment structure to your class for this academic year and term.' : 'Select an assigned class and subject with a configured assessment.'}</p><button type="button" disabled={busy || contextLoading} onClick={() => { setError(''); void loadContext().catch(reason => setError(messageOf(reason))); }}>Refresh assignments</button></div>}
+      <div className="school-academic-panel"><h2>{teacher ? 'Class Assessment' : 'Assessment Records'}</h2><p className="school-academic-muted">{teacher ? 'Open an assigned register and save a draft to retain scores entered so far.' : 'Select a class and subject. Save a draft to retain scores entered so far.'}</p>
+      {teacher ? <>
+        <div className="school-academic-section-heading">
+          <p className="school-academic-muted">{contextLoading ? 'Loading your assignments…' :
+            contextError ? 'Unable to load assessment access. Check the error above and refresh.' :
+            !availablePairs.length ? 'No class and subject assignment found for your account. Ask the headmaster to check Teacher Assignments.' :
+            !teacherChoices.length ? 'Your classes are assigned, but the headmaster has not applied an assessment structure for any of them yet.' :
+            'Choose an available assessment register.'}</p>
+          <button type="button" disabled={busy || contextLoading || registerLoading} onClick={() => {
+            setError('');
+            void loadContext().then(() => setRefreshGeneration(value => value + 1)).catch(reason => setError(messageOf(reason)));
+          }}>Refresh assignments</button>
+        </div>
+        {teacherChoices.length > 0 && <div className="school-academic-fields">
+          <label>Assessment register<select disabled={busy || contextLoading} value={selectedChoice?.key ?? ''} onChange={event => chooseRegister(event.target.value)}>
+            <option value="" disabled>Select assessment register</option>
+            {teacherChoices.map(item => <option key={item.key} value={item.key}>{item.label}{item.current ? ' (current term)' : ''}</option>)}
+          </select></label>
+        </div>}
+        {!contextLoading && !contextError && availablePairs.length > 0 && <div>
+          {availablePairs.filter(pair => !teacherChoices.some(choice => choice.classId === pair.classId && choice.subjectId === pair.subjectId)).map(pair => <p key={pair.classId + ':' + pair.subjectId} className="school-academic-muted">{String(classOptions.find(item => item.id === pair.classId)?.data.name ?? classOptions.find(item => item.id === pair.classId)?.recordKey ?? pair.classId)} · {String(subjectOptions.find(item => item.id === pair.subjectId)?.data.name ?? subjectOptions.find(item => item.id === pair.subjectId)?.recordKey ?? pair.subjectId)} — Assessment setup pending</p>)}
+        </div>}
+      </> : <>
       <div className="school-academic-fields">
         <label>Academic year<select disabled={busy} value={yearId} onChange={event => { setYearId(event.target.value); setTermId(''); setReviewStructureId(''); }}><option value="">Select year</option>{context?.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>Term<select disabled={busy} value={termId} onChange={event => { setTermId(event.target.value); setReviewStructureId(''); }}><option value="">Select term</option>{year?.periods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>Class<select disabled={busy} value={classId} onChange={event => { setClassId(event.target.value); setSubjectId(''); setReviewStructureId(''); }}><option value="">Select class</option>{classOptions.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
         <label>Subject<select disabled={busy} value={subjectId} onChange={event => { setSubjectId(event.target.value); setReviewStructureId(''); }}><option value="">Select subject</option>{subjectOptions.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
       </div>
+      </>}
       </div>
       {registerLoading && teacherReady && <div className="school-academic-panel" role="status">Loading class assessment register…</div>}
       {register && teacherReady && <div className="school-academic-panel"><p className="school-academic-register-info"><CheckCircle2 size={16} /> {structureData(register.structure).name} · version {structureData(register.structure).version} · Continuous assessment /{caMax} · Status: {register.status}</p>

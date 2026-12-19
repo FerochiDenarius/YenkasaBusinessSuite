@@ -101,32 +101,59 @@ def _teacher_pairs(session, company_id: int, user, classes, subjects) -> set[tup
                 and isinstance(item.get('subjectId'), str)
                 and item['classId'] in valid_classes
                 and item['subjectId'] in valid_subjects}
-    if not user.staff_record_id:
-        return set()
-    staff = next((row for row in _records(session, company_id, 'teachers')
-                  if row.id == user.staff_record_id), None)
+    def normalized(value):
+        return str(value or '').strip().casefold()
+
+    staff_rows = _records(session, company_id, 'teachers')
+    if user.staff_record_id:
+        staff = next((row for row in staff_rows if row.id == user.staff_record_id), None)
+    else:
+        # Older accounts may have a staff number but no linked record ID.
+        # Only use a unique exact staff number; never guess by display name.
+        staff_number = normalized(user.staff_id)
+        matching = [row for row in staff_rows if staff_number and staff_number in {
+            normalized(row.record_key), normalized(_data(row).get('staffNumber')),
+        }]
+        staff = matching[0] if len(matching) == 1 else None
+        if staff is not None:
+            m = _main()
+            other_teachers = session.scalars(select(m.UserAccount).where(
+                m.UserAccount.company_id == company_id,
+                m.UserAccount.branch_id == '',
+                m.UserAccount.role == 'TEACHER',
+                m.UserAccount.active == True,
+                m.UserAccount.id != user.id,
+            )).all()
+            if any(other.staff_record_id == staff.id or normalized(other.staff_id) == staff_number
+                   for other in other_teachers):
+                staff = None
     if staff is None:
         return set()
-    staff_data = _data(staff)
-    identities = {str(value).strip().casefold() for value in (
-        staff.id, staff.record_key, staff_data.get('fullName'),
-        staff_data.get('staffNumber'), user.full_name, user.staff_id,
-    ) if value}
+
+    def staff_aliases(row):
+        data = _data(row)
+        return {normalized(value) for value in (
+            row.id, row.record_key, data.get('fullName'), data.get('staffNumber'),
+        ) if normalized(value)}
+
+    identities = staff_aliases(staff) | {normalized(value) for value in (user.full_name, user.staff_id) if normalized(value)}
+    # Names and identifiers must resolve unambiguously within the school.
+    identities -= set().union(*(staff_aliases(row) for row in staff_rows if row.id != staff.id))
     pairs = set()
     for row in _records(session, company_id, 'timetable'):
         item = _data(row)
-        if str(item.get('teacher') or '').strip().casefold() not in identities:
+        if normalized(item.get('teacher')) not in identities:
             continue
-        for class_row in classes:
-            if str(item.get('className') or '').casefold() != str(_data(class_row).get('name') or class_row.record_key).casefold():
-                continue
-            for subject_row in subjects:
-                subject_data = _data(subject_row)
-                if str(item.get('subject') or '').casefold() in {
-                    str(subject_data.get('name') or '').casefold(),
-                    str(subject_data.get('code') or '').casefold(),
-                }:
-                    pairs.add((class_row.id, subject_row.id))
+        matching_classes = [class_row for class_row in classes if normalized(item.get('className')) in {
+            normalized(class_row.record_key), normalized(_data(class_row).get('name')),
+            normalized(class_row.id),
+        } - {''}]
+        matching_subjects = [subject_row for subject_row in subjects if normalized(item.get('subject')) in {
+            normalized(subject_row.record_key), normalized(_data(subject_row).get('name')),
+            normalized(_data(subject_row).get('code')), normalized(subject_row.id),
+        } - {''}]
+        if len(matching_classes) == 1 and len(matching_subjects) == 1:
+            pairs.add((matching_classes[0].id, matching_subjects[0].id))
     return pairs
 
 
@@ -158,9 +185,18 @@ def _active_structure(session, company_id, year_id, term_id, class_id):
 
 
 def _student_rows(session, company_id, class_row):
-    name = str(_data(class_row).get('name') or class_row.record_key)
+    def aliases(row):
+        return {str(value).strip().casefold() for value in (
+            row.id, row.record_key, _data(row).get('name'),
+        ) if str(value or '').strip()}
+
+    class_names = aliases(class_row)
+    # Admission and student forms store the class record key, which can differ
+    # from its display name (e.g. J1 vs Junior High 1).
+    class_names -= set().union(*(aliases(row) for row in _records(session, company_id, 'classes')
+                                  if row.id != class_row.id))
     return sorted((row for row in _records(session, company_id, 'students')
-                   if str(_data(row).get('className') or '').casefold() == name.casefold()),
+                   if str(_data(row).get('className') or '').strip().casefold() in class_names),
                   key=lambda row: (str(_data(row).get('lastName') or '').casefold(), row.id))
 
 
@@ -258,7 +294,7 @@ def list_teacher_assignments(request: Request) -> dict:
             m.UserAccount.active == True,
         ).order_by(m.UserAccount.full_name)).all()
         return {'teachers': [{
-            'id': teacher.id, 'fullName': teacher.full_name,
+            'id': teacher.id, 'fullName': teacher.full_name, 'username': teacher.username,
             'staffId': teacher.staff_id or '',
             'hasEntryPermission': m.school_user_has_permission(teacher, 'school_assessment_entry'),
             'configured': any(row.record_key == _key(teacher.id) for row in records),

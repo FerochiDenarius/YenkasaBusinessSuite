@@ -232,3 +232,48 @@ def test_headmaster_configures_teacher_register_and_controls_access(school, monk
     with Session(database) as session:
         assert session.scalar(select(SyncOutboxModel).where(
             SyncOutboxModel.entity_type == 'school_assessment_assignments')) is not None
+
+
+def test_addo2026_j1_math_legacy_class_key_and_staff_number(school):
+    client, database, ids, owner, teacher = school
+    with Session(database) as session:
+        account = session.get(UserAccount, ids['user'])
+        account.username = 'addo2026'
+        account.staff_record_id = ''
+        class_row = session.get(SchoolRecord, ids['class'])
+        class_row.record_key = 'J1'
+        class_row.data_json = json.dumps({'name': 'Junior High 1'})
+        subject = session.get(SchoolRecord, ids['subject'])
+        subject.record_key = 'MATHS'
+        subject.data_json = json.dumps({'name': 'Mathematics', 'code': 'MATH'})
+        timetable = session.scalar(select(SchoolRecord).where(SchoolRecord.resource == 'timetable'))
+        timetable.data_json = json.dumps({'teacher': 'STAFF-1', 'className': ' J1 ', 'subject': 'Maths'})
+        student = session.get(SchoolRecord, ids['student'])
+        student.data_json = json.dumps({'firstName': 'Ada', 'lastName': 'Test', 'className': 'J1'})
+        session.commit()
+
+    base = '/api/school/assessments'
+    pair = {'classId': ids['class'], 'subjectId': ids['subject']}
+    assignments = client.get(base + '/teacher-assignments', headers=owner).json()['teachers']
+    assert assignments[0]['username'] == 'addo2026'
+    assert assignments[0]['pairs'] == [pair]
+    assert client.get(base + '/context', headers=teacher).json()['assignedPairs'] == [pair]
+    query = {'year_id': ids['year'], 'term_id': ids['term'], 'class_id': ids['class'],
+             'subject_id': ids['subject']}
+    assert client.get(base + '/register', headers=teacher, params=query).status_code == 409
+    applied = client.post(base + '/structures', headers=owner, json={
+        'name': 'J1 Term assessment', 'yearId': ids['year'], 'termId': ids['term'],
+        'classIds': [ids['class']], 'caPercent': 40, 'examPercent': 60,
+        'activities': [{'id': 'test', 'name': 'Class test', 'maxMarks': 100}],
+    })
+    assert applied.status_code == 200, applied.text
+    register = client.get(base + '/register', headers=teacher, params=query)
+    assert register.status_code == 200, register.text
+    assert [row['id'] for row in register.json()['students']] == [ids['student']]
+    # A class assignment is not a substitute for the explicit RBAC permission.
+    with Session(database) as session:
+        account = session.get(UserAccount, ids['user'])
+        account.permissions_json = json.dumps(['examinations_view'])
+        session.commit()
+    assert client.get(base + '/register', headers=teacher, params=query).status_code == 403
+    assert client.get(base + '/context', headers=teacher).status_code == 403
