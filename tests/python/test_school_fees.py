@@ -743,6 +743,81 @@ def test_automatic_sync_selects_fee_payment_outbox_entries(fee_system, monkeypat
     assert synced_types == ['school_fee_payment']
 
 
+def test_school_sync_batches_keep_revisions_together_and_bound_large_queue():
+    entries = []
+    for index in range(3202):
+        entries.append(SimpleNamespace(
+            id=f'{index:05d}', company_id=1, branch_id='',
+            entity_type='school_students', entity_id=f'student-{index // 2}',
+            created_at=f'2026-12-01T{index:06d}',
+        ))
+    batches = main_module.school_sync_batches(entries, 150)
+    assert sum(map(len, batches)) == 3202
+    assert all(len(batch) <= 150 for batch in batches)
+    assert len(batches) == 22
+    assert all(batch[0].entity_id == batch[1].entity_id for batch in batches)
+
+
+def test_school_sync_batches_keep_financial_dependencies_atomic():
+    def entry(entity_type, entity_id, payload, created_at):
+        return SimpleNamespace(
+            id=str(uuid4()), company_id=1, branch_id='',
+            entity_type=entity_type, entity_id=entity_id,
+            payload_json=json.dumps(payload), created_at=created_at,
+        )
+
+    entries = [
+        entry('school_fees', 'fee-1', {}, '1'),
+        entry('school_fees', 'fee-2', {}, '2'),
+        entry('school_fee_assignment_key', 'key-1', {'feeRecordId': 'fee-1'}, '3'),
+        entry('school_fee_payment', 'pay-1', {}, '4'),
+        entry('school_fee_payment_reversal', 'rev-1', {'paymentId': 'pay-1'}, '5'),
+    ]
+    batches = main_module.school_sync_batches(entries, 2)
+    assert [[item.entity_id for item in batch] for batch in batches] == [
+        ['fee-1', 'key-1'], ['fee-2'], ['pay-1', 'rev-1'],
+    ]
+
+
+def test_school_sync_keeps_committed_batches_after_later_failure(fee_system, monkeypatch):
+    system = fee_system
+    with DbSession(system['engine']) as session:
+        for index in range(160):
+            session.add(SyncOutboxModel(
+                id=str(uuid4()), company_id=1, branch_id='',
+                entity_type='school_students', entity_id=f'student-{index}',
+                operation='UPSERT', payload_json='{}',
+                idempotency_key=f'batch-failure-{index}', status='PENDING',
+                conflict_status='NONE', created_at=f'2026-12-01T{index:06d}',
+            ))
+        session.commit()
+
+    attempts = 0
+
+    def fake_sync(_session, entries, _cloud_url):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 2:
+            raise RuntimeError('cloud transaction failed')
+        for entry in entries:
+            entry.status = 'SYNCED'
+        return len(entries)
+
+    monkeypatch.setenv('SYNC_BACKEND_URL', 'postgresql://localhost/school')
+    monkeypatch.setattr(main_module, 'ensure_school_cloud_schema', lambda *_: 'verified')
+    monkeypatch.setattr(main_module, 'pull_school_cloud_changes', lambda *_: (0, 0))
+    monkeypatch.setattr(main_module, 'finalize_provisional_staff_ids', lambda *_: 0)
+    monkeypatch.setattr(main_module, 'sync_school_outbox_entries', fake_sync)
+
+    response = system['client'].post('/api/school/sync/run', headers=system['headers'])
+    assert response.status_code == 200
+    assert response.json()['syncState'] == 'SYNC_ERROR'
+    assert response.json()['syncedCount'] == 150
+    assert response.json()['pendingCount'] == 10
+    with DbSession(system['engine']) as session:
+        assert session.query(SyncOutboxModel).filter_by(status='SYNCED').count() == 150
+
+
 def test_cloud_schema_failure_keeps_school_outbox_pending(fee_system, monkeypatch):
     system = fee_system
     with DbSession(system['engine']) as session:
@@ -808,6 +883,9 @@ def test_outbox_entries_remain_pending_when_remote_commit_fails(fee_system, monk
         def fetchall(self):
             # Simulate an initialized cloud database with no organization yet.
             return []
+
+        def fetchone(self):
+            return (entry_id, {'studentId': 'STU-001'}, True)
 
         rowcount = 0
 
@@ -883,3 +961,407 @@ def test_concurrent_cashier_requests_cannot_overallocate_the_same_fee(fee_system
     assert sorted(response.status_code for response in responses) == [200, 422]
     history = system['client'].get('/api/school/fees/payments', headers=system['headers'])
     assert len(history.json()['payments']) == 1
+
+
+@pytest.mark.parametrize("frequency", ["TERM", "ADMISSION_ONCE"])
+def test_v020_reapply_revised_fees(fee_system, frequency):
+    system = fee_system
+    client = system["client"]
+    headers = system["headers"]
+    template_id = str(uuid4())
+
+    config = {
+        "settingsType": "FEE_STRUCTURE",
+        "academicYearId": system["year_id"],
+        "termId": system["term_id"],
+        "className": "Primary 1",
+        "items": [{
+            "description": "Examination Fees",
+            "amountPesewas": 40000,
+            "frequency": frequency,
+        }],
+    }
+
+    with DbSession(system["engine"]) as session:
+        session.add(SchoolRecord(
+            id=template_id,
+            company_id=1,
+            resource="school-settings",
+            record_key="V020-REVISION-TEST",
+            data_json=json.dumps(config),
+            active=True,
+        ))
+        session.commit()
+
+    route = (
+        f"/api/school/fees/templates/{template_id}/apply"
+        "?update_existing_unpaid=true"
+    )
+
+    first = client.post(route, headers=headers)
+    assert first.status_code == 200, first.text
+    assert first.json()["created"] == 1
+
+    with DbSession(system["engine"]) as session:
+        fee = next(
+            r for r in session.scalars(select(SchoolRecord).where(
+                SchoolRecord.resource == "fees"
+            ))
+            if json.loads(r.data_json).get("feeTemplateId") == template_id
+        )
+        fee_id = fee.id
+
+        config["items"][0]["amountPesewas"] = 15000
+        session.get(SchoolRecord, template_id).data_json = json.dumps(config)
+        session.commit()
+
+    revised = client.post(route, headers=headers)
+    assert revised.status_code == 200, revised.text
+    assert revised.json() == {
+        "created": 0,
+        "skipped": 0,
+        "updated": 1,
+        "protected": 0,
+    }
+
+    repeated = client.post(route, headers=headers)
+    assert repeated.json() == {
+        "created": 0,
+        "skipped": 1,
+        "updated": 0,
+        "protected": 0,
+    }
+
+    with DbSession(system["engine"]) as session:
+        fee = session.get(SchoolRecord, fee_id)
+        data = json.loads(fee.data_json)
+
+        assert data["amountPesewas"] == 15000
+        assert data["amount"] == 150
+
+        revisions = session.scalars(select(SyncOutboxModel).where(
+            SyncOutboxModel.entity_id == fee_id,
+            SyncOutboxModel.idempotency_key.like("school-fee-revision:%"),
+        )).all()
+
+        assert len(revisions) == 1
+        assert revisions[0].status == "PENDING"
+
+    statement = client.get(
+        f"/api/school/fees/students/{system['student_id']}/statement",
+        headers=headers,
+        params={
+            "academic_year_id": system["year_id"],
+            "term_id": system["term_id"],
+        },
+    )
+
+    assert statement.status_code == 200
+    fee = next(
+        f for f in statement.json()["fees"]
+        if f["id"] == fee_id
+    )
+
+    assert fee["billedPesewas"] == 15000
+    assert fee["balancePesewas"] == 15000
+
+
+@pytest.mark.parametrize(
+    "protection",
+    ["legacy_payment", "ledger_payment", "other_template"]
+)
+def test_v020_protect_existing_financial_records(fee_system, protection):
+    system = fee_system
+    client = system["client"]
+    headers = system["headers"]
+    template_id = str(uuid4())
+
+    config = {
+        "settingsType": "FEE_STRUCTURE",
+        "academicYearId": system["year_id"],
+        "termId": system["term_id"],
+        "className": "Primary 1",
+        "items": [{
+            "description": "Tuition",
+            "amountPesewas": 5000,
+            "frequency": "TERM",
+        }],
+    }
+
+    with DbSession(system["engine"]) as session:
+        fee = session.get(SchoolRecord, system["fee_id"])
+        data = json.loads(fee.data_json)
+
+        data["feeTemplateId"] = (
+            str(uuid4()) if protection == "other_template"
+            else template_id
+        )
+
+        data["paidAmount"] = (
+            10 if protection == "legacy_payment" else 0
+        )
+
+        fee.data_json = json.dumps(data)
+
+        session.add(SchoolRecord(
+            id=template_id,
+            company_id=1,
+            resource="school-settings",
+            record_key="V020-PROTECTION-TEST",
+            data_json=json.dumps(config),
+            active=True,
+        ))
+
+        if protection == "ledger_payment":
+            session.add(SchoolFeeCollectionAuthority(
+                company_id=1,
+                fee_record_id=system["fee_id"],
+                installation_id="install-a",
+                claimed_at="2026-09-01T00:00:00Z",
+            ))
+
+        session.commit()
+
+    if protection == "ledger_payment":
+        payment = client.post(
+            "/api/school/fees/payments",
+            headers=headers,
+            json=payment_payload(system, amount=2000),
+        )
+        assert payment.status_code == 200, payment.text
+
+    result = client.post(
+        f"/api/school/fees/templates/{template_id}/apply"
+        "?update_existing_unpaid=true",
+        headers=headers,
+    )
+
+    assert result.status_code == 200, result.text
+    assert result.json()["protected"] == 1
+    assert result.json()["updated"] == 0
+    assert result.json()["created"] == 0
+
+    with DbSession(system["engine"]) as session:
+        fee = session.get(SchoolRecord, system["fee_id"])
+        assert json.loads(fee.data_json)["amountPesewas"] == 10000
+
+@pytest.mark.parametrize(
+    "scenario, expected_writes, expected_status",
+    [
+        ("previous_upload", 1, "SYNCED"),
+        ("already_current", 0, "SYNCED"),
+        ("genuine_conflict", 0, "PENDING"),
+        ("different_identity", 0, "PENDING"),
+        ("remote_missing", 0, "PENDING"),
+        ("new_template", 1, "SYNCED"),
+        ("failed_commit", 1, "PENDING"),
+        ("stale_queue", 0, "PENDING"),
+    ],
+)
+def test_v020_fee_template_cloud_sync(
+    fee_system, monkeypatch, scenario,
+    expected_writes, expected_status,
+):
+    system = fee_system
+    template_id = str(uuid4())
+    record_key = "V020-SYNC-" + template_id
+
+    def snapshot(amount):
+        return {
+            "id": template_id,
+            "resource": "school-settings",
+            "recordKey": record_key,
+            "active": True,
+            "data": {
+                "settingsType": "FEE_STRUCTURE",
+                "className": "J3",
+                "academicYearId": system["year_id"],
+                "termId": system["term_id"],
+                "items": [{
+                    "description": "Uniform Fees",
+                    "amountPesewas": amount,
+                    "frequency": "TERM",
+                }],
+            },
+        }
+
+    previous = snapshot(10000)
+    intermediate = snapshot(12500)
+    current = snapshot(15000)
+
+    remote = previous
+
+    if scenario == "already_current":
+        remote = current
+
+    elif scenario == "genuine_conflict":
+        remote = snapshot(20000)
+
+    elif scenario == "different_identity":
+        remote = dict(previous, id=str(uuid4()))
+
+    elif scenario in {"new_template", "remote_missing"}:
+        remote = None
+
+    writes = []
+
+    class FakeCursor:
+        rowcount = 1
+
+        def __init__(self):
+            self.rows = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, sql, params=None):
+            sql = " ".join(sql.split())
+            self.rows = []
+
+            if (
+                "SELECT id, resource, record_key, data_json, active"
+                in sql
+            ):
+                if remote is not None:
+                    self.rows = [(
+                        remote["id"],
+                        remote["resource"],
+                        remote["recordKey"],
+                        json.dumps(remote["data"]),
+                        remote["active"],
+                    )]
+
+            elif (
+                sql.startswith("UPDATE public.school_records")
+                or sql.startswith("INSERT INTO public.school_records")
+            ):
+                writes.append((sql, params))
+
+        def fetchall(self):
+            return self.rows
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return FakeCursor()
+
+        def commit(self):
+            if scenario == "failed_commit":
+                raise RuntimeError("Synthetic cloud commit failure")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(
+            connect=lambda *_args, **_kwargs: FakeConnection()
+        ),
+    )
+
+    pending_ids = []
+
+    with DbSession(system["engine"]) as session:
+        session.add(SchoolRecord(
+            id=template_id,
+            company_id=1,
+            resource="school-settings",
+            record_key=record_key,
+            data_json=json.dumps(current["data"]),
+            active=True,
+        ))
+
+        versions = [
+            (previous, "SYNCED", "NONE"),
+            (intermediate, "PENDING", "REMOTE_NEWER"),
+            (
+                intermediate if scenario == "stale_queue"
+                else current,
+                "PENDING",
+                "NONE",
+            ),
+        ]
+
+        for index, (payload, status, conflict) in enumerate(versions):
+
+            if scenario == "new_template" and status == "SYNCED":
+                continue
+
+            entry_id = str(uuid4())
+
+            session.add(SyncOutboxModel(
+                id=entry_id,
+                company_id=1,
+                branch_id="",
+                entity_type="school_school_settings",
+                entity_id=template_id,
+                operation="UPSERT",
+                payload_json=json.dumps(payload),
+                idempotency_key="v020-sync:" + entry_id,
+                status=status,
+                conflict_status=conflict,
+                created_at=f"2026-12-09T10:4{index}:00+00:00",
+            ))
+
+            if status == "PENDING":
+                pending_ids.append(entry_id)
+
+        session.commit()
+
+        entries = [
+            session.get(SyncOutboxModel, entry_id)
+            for entry_id in pending_ids
+        ]
+
+        if scenario == "failed_commit":
+            with pytest.raises(RuntimeError):
+                sync_school_outbox_entries(
+                    session, entries,
+                    "postgresql://localhost/test"
+                )
+            session.rollback()
+
+        else:
+            count = sync_school_outbox_entries(
+                session, entries,
+                "postgresql://localhost/test"
+            )
+
+            assert count == (
+                2 if expected_status == "SYNCED" else 0
+            )
+
+            session.commit()
+
+    assert len(writes) == expected_writes
+
+    if writes:
+        params = writes[0][1]
+        assert any(
+            isinstance(value, str)
+            and value == json.dumps(current["data"])
+            for value in params
+        )
+
+    with DbSession(system["engine"]) as session:
+
+        for entry_id in pending_ids:
+            entry = session.get(SyncOutboxModel, entry_id)
+
+            assert entry.status == expected_status
+
+            if expected_status == "SYNCED":
+                assert entry.conflict_status == "NONE"
+                assert entry.processed_at
+
+            elif scenario != "failed_commit":
+                assert entry.conflict_status == "REMOTE_NEWER"
+
+        local = session.get(SchoolRecord, template_id)
+        assert json.loads(local.data_json) == current["data"]

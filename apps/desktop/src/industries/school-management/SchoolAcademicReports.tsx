@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
+import { schoolAssessmentApi, type AssessmentActivity, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
+import { hasSchoolPermission, useSchoolAuth } from './school-auth';
+import './school-academic-reports.css';
+
+const blankActivity = (): AssessmentActivity => ({ id: crypto.randomUUID(), name: '', maxMarks: 0 });
+const name = (row: SchoolRecord) => String(row.data.name || row.recordKey);
+const structureData = (row: SchoolRecord) => row.data as AssessmentStructure;
+const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Unable to save assessment.';
+
+export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) {
+  const { identity } = useSchoolAuth();
+  const teacher = identity?.kind === 'staff' && identity.session.role === 'TEACHER';
+  const canSetup = !teacher && hasSchoolPermission(identity, 'school_assessment_setup');
+  const canReview = !teacher && hasSchoolPermission(identity, 'school_assessment_review');
+  const [tab, setTab] = useState<'setup' | 'records' | 'review' | 'class'>(teacher ? 'class' : initialTab === 'class' ? 'records' : canSetup ? 'setup' : canReview ? 'review' : 'records');
+  const [context, setContext] = useState<AssessmentContext>();
+  const [register, setRegister] = useState<AssessmentRegister>();
+  const registerGeneration = useRef(0);
+  const [yearId, setYearId] = useState('');
+  const [termId, setTermId] = useState('');
+  const [classId, setClassId] = useState('');
+  const [subjectId, setSubjectId] = useState('');
+  const [reviewStructureId, setReviewStructureId] = useState('');
+  const [title, setTitle] = useState('');
+  const [totalRawMarks, setTotalRawMarks] = useState(100);
+  const [caPercent, setCaPercent] = useState(40);
+  const [examPercent, setExamPercent] = useState(60);
+  const [activities, setActivities] = useState<AssessmentActivity[]>([blankActivity()]);
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
+  const [replaceGroupId, setReplaceGroupId] = useState('');
+  const [scores, setScores] = useState<Record<string, Record<string, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [comment, setComment] = useState('');
+
+  const loadContext = async () => { const data = await schoolAssessmentApi.context(); setContext(data); return data; };
+  useEffect(() => { void loadContext().catch(error => setError(messageOf(error))); }, []);
+  const year = context?.years.find(item => item.id === yearId);
+  const availablePairs = context?.assignedPairs ?? [];
+  const classOptions = (context?.classes ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === item.id));
+  const subjectOptions = (context?.subjects ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === classId && pair.subjectId === item.id));
+  const activeStructures = (context?.structures ?? []).filter(item => structureData(item).status === 'ACTIVE');
+  const structureGroups = useMemo(() => {
+    const groups = new Map<string, SchoolRecord[]>();
+    for (const item of activeStructures) {
+      const key = structureData(item).groupId;
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    return [...groups.values()];
+  }, [context]);
+  const activityTotal = activities.reduce((sum, item) => sum + Number(item.maxMarks || 0), 0);
+
+  const loadRegister = async () => {
+    const generation = ++registerGeneration.current;
+    if (!yearId || !termId || !classId || !subjectId) { setRegister(undefined); setScores({}); return; }
+    setError('');
+    try {
+      const next = await schoolAssessmentApi.register(yearId, termId, classId, subjectId, reviewStructureId);
+      if (generation !== registerGeneration.current) return;
+      setRegister(next);
+      setScores(Object.fromEntries(next.students.map(student => [student.id,
+        Object.fromEntries(Object.entries(student.scores).map(([key, value]) => [key, value == null ? '' : String(value)]))])));
+    } catch (reason) { if (generation === registerGeneration.current) { setRegister(undefined); setError(messageOf(reason)); } }
+  };
+  useEffect(() => { setRegister(undefined); setScores({}); if (tab === 'class' || tab === 'records') void loadRegister(); return () => { registerGeneration.current += 1; }; }, [tab, yearId, termId, classId, subjectId, reviewStructureId]);
+
+  const saveStructure = async () => {
+    setError(''); setNotice('');
+    if (!title.trim() || !yearId || !termId || !selectedClasses.length || caPercent + examPercent !== 100 || totalRawMarks <= 0 || Math.abs(activityTotal - totalRawMarks) > 0.000001) {
+      setError('Enter a name and period, select classes, and ensure grading percentages total 100 and activity marks match the configured total.'); return;
+    }
+    setBusy(true);
+    try {
+      const saved = await schoolAssessmentApi.apply({ name: title.trim(), yearId, termId, classIds: selectedClasses,
+        caPercent, examPercent, totalRawMarks, activities, ...(replaceGroupId ? { replaceGroupId } : {}) });
+      await loadContext();
+      setNotice(`Assessment structure version ${saved.version} applied to ${saved.structures.length} class(es).`);
+      setReplaceGroupId('');
+    } catch (reason) { setError(messageOf(reason)); } finally { setBusy(false); }
+  };
+  const editStructure = (group: SchoolRecord[]) => {
+    const data = structureData(group[0]);
+    setTitle(data.name); setYearId(data.yearId); setTermId(data.termId);
+    setTotalRawMarks(data.totalRawMarks ?? 100);
+    setCaPercent(data.caPercent); setExamPercent(data.examPercent);
+    setActivities(data.activities.map(item => ({ ...item })));
+    setSelectedClasses(group.map(item => structureData(item).classId));
+    setReplaceGroupId(data.groupId); setTab('setup'); setNotice('Editing creates a new version. Existing scores and results keep their original version.');
+  };
+  const saveSubmission = async (action: 'DRAFT' | 'SUBMITTED') => {
+    setBusy(true); setError('');
+    try {
+      if (register) {
+        for (const student of register.students) {
+          for (const activity of structureData(register.structure).activities) {
+            const current = scores[student.id]?.[activity.id] ?? '';
+            const saved = student.scores[activity.id] == null ? '' : String(student.scores[activity.id]);
+            if (current === saved) continue;
+            if (current !== '' && (!Number.isFinite(Number(current)) || Number(current) < 0 || Number(current) > activity.maxMarks)) {
+              throw new Error(`${activity.name} must be between 0 and ${activity.maxMarks}.`);
+            }
+            await schoolAssessmentApi.score(student.id, { yearId, termId, classId, subjectId,
+              structureId: register.structure.id, activityId: activity.id, score: current === '' ? null : Number(current) });
+          }
+        }
+      }
+      await schoolAssessmentApi.submit({ yearId, termId, classId, subjectId, structureId: register?.structure.id, action });
+      await loadRegister(); await loadContext();
+      setNotice(action === 'DRAFT' ? 'Assessment draft saved.' : 'Assessment submitted for review.');
+    } catch (reason) { setError(messageOf(reason)); } finally { setBusy(false); }
+  };
+  const review = async (id: string, action: 'APPROVED' | 'RETURNED') => {
+    setBusy(true); setError('');
+    try { await schoolAssessmentApi.review(id, action, comment); await loadContext(); await loadRegister(); setNotice(`Assessment ${action.toLowerCase()}.`); setComment(''); }
+    catch (reason) { setError(messageOf(reason)); } finally { setBusy(false); }
+  };
+
+  const activityColumns = register ? structureData(register.structure).activities : [];
+  const rawMax = register ? (structureData(register.structure).totalRawMarks ?? 100) : 100;
+  const caMax = register ? structureData(register.structure).caPercent : 0;
+  const writable = register?.status === 'DRAFT' || register?.status === 'RETURNED';
+
+  const gradingValid = caPercent > 0 && examPercent > 0 && caPercent + examPercent === 100;
+  const activitiesValid = Number.isFinite(totalRawMarks) &&
+    totalRawMarks > 0 &&
+    Math.abs(activityTotal - totalRawMarks) < 0.000001 && activities.every(item => item.name.trim() && Number.isFinite(item.maxMarks) && item.maxMarks > 0);
+  return <section className="school-module-page school-academic-reports">
+    <header className="school-academic-heading"><BookOpen size={30} /><div><h1>Academic Reports</h1><p>{teacher ? 'Record classwork, assignments, tests and project scores.' : 'Manage assessment structures, grading policies and student assessments.'}</p></div></header>
+    <div className="school-academic-tabs" role="tablist" aria-label="Academic Reports">
+      {(!teacher ? ([['setup','Assessment Setup'],['records','Assessment Records'],['review','Assessment Review']] as const) : ([['class','Class Assessment']] as const))
+        .filter(([id]) => id !== 'setup' || canSetup).filter(([id]) => id !== 'review' || canReview).map(([id,label]) => <button key={id} type="button" role="tab" disabled={busy} aria-selected={tab === id} onClick={() => { setTab(id); setError(''); }}>{label}</button>)}
+    </div>
+    {error && <p className="school-exam-review-alert error" role="alert">{error}</p>}
+    {notice && <p className="school-exam-review-alert success" role="status">{notice}</p>}
+    {tab === 'setup' && canSetup && <>
+      <div className="school-academic-panel">
+      <h2>Assessment structure</h2><p className="school-academic-muted">Choose a period and define the grading policy for selected classes.</p>
+      <div className="school-academic-fields">
+        <label>Structure name<input value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label>Academic year<select disabled={busy} value={yearId} onChange={event => { setYearId(event.target.value); setTermId(''); setReviewStructureId(''); }}><option value="">Select year</option>{context?.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Term<select disabled={busy} value={termId} onChange={event => { setTermId(event.target.value); setReviewStructureId(''); }}><option value="">Select term</option>{year?.periods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Continuous assessment %<input type="number" min="1" max="99" value={caPercent} onChange={event => setCaPercent(Number(event.target.value))} /></label>
+        <label>Final examination %<input type="number" min="1" max="99" value={examPercent} onChange={event => setExamPercent(Number(event.target.value))} /></label>
+      </div>
+      <div className="school-academic-presets">{[30,40,50].map(value => <button key={value} type="button" aria-pressed={caPercent === value && examPercent === 100-value} onClick={() => { setCaPercent(value); setExamPercent(100-value); }}>{value} / {100-value}</button>)}<span className={gradingValid ? 'school-academic-valid' : 'school-academic-invalid'}>Grading total: {caPercent + examPercent}%</span></div>
+      </div>
+      <div className="school-academic-panel">
+      <div className="school-academic-section-heading"><div><h2>Assessment activities</h2><p className="school-academic-muted">Configure the total raw marks and allocate them across activities.</p></div><button type="button" onClick={() => setActivities(current => [...current, blankActivity()])}><Plus size={16} /> Add activity</button></div>
+      <label>Total raw assessment marks
+        <input type="number" min="0.01" step="0.01"
+          value={totalRawMarks}
+          onChange={event => setTotalRawMarks(Number(event.target.value))}
+        />
+      </label>
+      {activities.map((activity,index) => <div className="school-academic-activity" key={activity.id}>
+        <label>Activity {index + 1}<input value={activity.name} onChange={event => setActivities(current => current.map(item => item.id === activity.id ? { ...item, name: event.target.value } : item))} /></label>
+        <label>Maximum marks<input type="number" min="0.01" max={totalRawMarks} step="0.01" value={activity.maxMarks} onChange={event => setActivities(current => current.map(item => item.id === activity.id ? { ...item, maxMarks: Number(event.target.value) } : item))} /></label>
+        <button type="button" onClick={() => setActivities(current => current.filter(item => item.id !== activity.id))} aria-label={`Remove activity ${index + 1}`}><Trash2 size={16} /></button>
+      </div>)}
+      <div className="school-academic-total"><strong>Total allocated marks</strong><strong className={activitiesValid ? 'school-academic-valid' : 'school-academic-invalid'}>{Number(activityTotal.toFixed(2))}/{totalRawMarks}</strong></div>
+      </div>
+      <div className="school-academic-panel"><h2>Apply to classes</h2><p className="school-academic-muted">Select the classes that will follow this assessment structure.</p>
+      <label className="school-academic-check"><input type="checkbox" checked={!!context?.classes.length && selectedClasses.length === context.classes.length} onChange={event => setSelectedClasses(event.target.checked ? (context?.classes ?? []).map(item => item.id) : [])} /> Select All</label>
+      <div className="school-academic-classes">{context?.classes.map(item => <label className="school-academic-check" key={item.id}><input type="checkbox" checked={selectedClasses.includes(item.id)} onChange={event => setSelectedClasses(current => event.target.checked ? [...current,item.id] : current.filter(id => id !== item.id))} />{name(item)}</label>)}</div>
+      <button type="button" className="school-academic-primary" disabled={busy || !gradingValid || !activitiesValid || !title.trim() || !yearId || !termId || !selectedClasses.length} onClick={() => void saveStructure()}>Save and Apply Structure</button>
+      </div><div className="school-academic-panel"><h2>Existing structures</h2>{!structureGroups.length && <p className="school-academic-muted">No assessment structures have been configured.</p>}
+      {structureGroups.map(group => { const item = structureData(group[0]); return <div className="school-academic-existing" key={item.groupId}><span>{item.name} · v{item.version} · {item.caPercent}/{item.examPercent} · {group.map(row => structureData(row).className).join(', ')}</span><button type="button" onClick={() => editStructure(group)}>View / Edit</button></div>; })}
+      </div>
+    </>}
+    {(tab === 'class' || tab === 'records') && <>
+      <div className="school-academic-panel"><h2>{teacher ? 'Class Assessment' : 'Assessment Records'}</h2><p className="school-academic-muted">Select a class and subject. Save a draft to retain scores entered so far.</p>
+      {teacher && !availablePairs.length && <p>Your staff account needs a linked staff record and a timetable class and subject assignment.</p>}
+      <div className="school-academic-fields">
+        <label>Academic year<select disabled={busy} value={yearId} onChange={event => { setYearId(event.target.value); setTermId(''); setReviewStructureId(''); }}><option value="">Select year</option>{context?.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Term<select disabled={busy} value={termId} onChange={event => { setTermId(event.target.value); setReviewStructureId(''); }}><option value="">Select term</option>{year?.periods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label>Class<select disabled={busy} value={classId} onChange={event => { setClassId(event.target.value); setSubjectId(''); setReviewStructureId(''); }}><option value="">Select class</option>{classOptions.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
+        <label>Subject<select disabled={busy} value={subjectId} onChange={event => { setSubjectId(event.target.value); setReviewStructureId(''); }}><option value="">Select subject</option>{subjectOptions.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
+      </div>
+      </div>
+      {register && <div className="school-academic-panel"><p className="school-academic-register-info"><CheckCircle2 size={16} /> {structureData(register.structure).name} · version {structureData(register.structure).version} · Continuous assessment /{caMax} · Status: {register.status}</p>
+        <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Student</th>{activityColumns.map(item => <th key={item.id}>{item.name} /{item.maxMarks}</th>)}<th>Total /{rawMax}</th><th>CA /{caMax}</th></tr></thead><tbody>
+        {register.students.map(student => <tr key={student.id}><th scope="row">{student.studentName}<small>{student.studentNumber}</small></th>{activityColumns.map(activity => <td key={activity.id}><input aria-label={`${activity.name} score for ${student.studentName}`} type="number" min="0" max={activity.maxMarks} step="0.01" disabled={!writable || busy} value={scores[student.id]?.[activity.id] ?? ''} onChange={event => setScores(current => ({ ...current, [student.id]: { ...current[student.id], [activity.id]: event.target.value } }))} /></td>)}<td>{activityColumns.reduce((total, activity) => total + (Number(scores[student.id]?.[activity.id]) || 0), 0).toFixed(2)}</td><td>{activityColumns.every(activity => { const value = scores[student.id]?.[activity.id]; return value != null && value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= activity.maxMarks; }) ? (activityColumns.reduce((total, activity) => total + Number(scores[student.id]?.[activity.id]), 0) * caMax / rawMax).toFixed(2) : 'Pending'}</td></tr>)}
+        </tbody></table></div>
+        {writable && <div className="school-exam-review-actions"><button type="button" disabled={busy} onClick={() => void saveSubmission('DRAFT')}>Save Draft</button><button type="button" disabled={busy} onClick={() => void saveSubmission('SUBMITTED')}>Submit Assessment</button></div>}
+      </div>}
+    </>}
+    {tab === 'review' && canReview && <div className="school-academic-panel"><h2>Assessment Review</h2>{!(context?.submissions.length) && <p>No assessment submissions yet.</p>}{context?.submissions.map(row => { const item = row.data; return <div className="school-academic-existing" key={row.id}><span>{context.classes.find(c => c.id === item.classId)?.data.name as string ?? 'Class'} · {context.subjects.find(s => s.id === item.subjectId)?.data.name as string ?? 'Subject'} · {String(item.status)} · version {String(item.structureVersion)}</span><div><button type="button" onClick={() => { setYearId(String(item.yearId)); setTermId(String(item.termId)); setClassId(String(item.classId)); setSubjectId(String(item.subjectId)); setReviewStructureId(String(item.structureId)); setTab('records'); }}>View</button>{item.status === 'SUBMITTED' && <button type="button" disabled={busy} onClick={() => void review(row.id,'APPROVED')}>Approve</button>}{['SUBMITTED','APPROVED'].includes(String(item.status)) && <button type="button" disabled={busy} onClick={() => void review(row.id,'RETURNED')}>Reopen</button>}</div></div>; })}<label>Review comment<input value={comment} onChange={event => setComment(event.target.value)} /></label></div>}
+  </section>;
+}

@@ -152,6 +152,9 @@ SCHOOL_SPECIAL_PERMISSIONS = {
     'examinations_review',
     'examinations_approve',
     'examinations_publish',
+    'school_assessment_setup',
+    'school_assessment_entry',
+    'school_assessment_review',
 }
 SCHOOL_ASSIGNABLE_PERMISSIONS = SCHOOL_SPECIAL_PERMISSIONS | {
     permission
@@ -167,6 +170,8 @@ SCHOOL_ROLE_DEFAULTS = {
     'TEACHER': [
         'school_dashboard_view',
         'school_feedback_access',
+        'school_reports_view',
+        'school_assessment_entry',
         'students_view',
         'attendance_view',
         'attendance_create',
@@ -729,6 +734,10 @@ class SyncOutboxModel(Base):
     conflict_status: Mapped[str] = mapped_column(String(30), default='NONE')
     created_at: Mapped[str] = mapped_column(String(40), default='')
     processed_at: Mapped[str] = mapped_column(String(40), default='')
+    __table_args__ = (
+        Index('ix_sync_outbox_school_queue', 'company_id', 'branch_id', 'status', 'created_at'),
+        Index('ix_sync_outbox_entity_history', 'company_id', 'entity_id', 'status', 'created_at'),
+    )
 
 class SyncStatusModel(Base):
     """Per-branch sync policy and last-attempt status.
@@ -1616,6 +1625,54 @@ def ensure_company_columns() -> None:
             })
         connection.execute(text('CREATE UNIQUE INDEX IF NOT EXISTS uq_companies_workspace_id ON companies (workspace_id)'))
 
+
+def ensure_school_fee_schema_keys() -> None:
+    if not settings.local_database_url.startswith('sqlite'):
+        return
+
+    if os.getenv('YENKASA_WORKSPACE_INDUSTRY', '').strip() != 'SCHOOL_MANAGEMENT':
+        with Session(engine) as session:
+            industries = set(
+                session.scalars(
+                    select(Company.industry_profile)
+                ).all()
+            )
+
+            if industries != {'SCHOOL_MANAGEMENT'}:
+                return
+
+    from app.school_sqlite_schema import ensure_school_fee_parent_keys
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql('BEGIN IMMEDIATE')
+
+        repaired = ensure_school_fee_parent_keys(
+            connection.connection.driver_connection
+        )
+
+        if repaired:
+            print(
+                '[school-schema] Restored parent keys:',
+                ', '.join(repaired)
+            )
+
+
+def ensure_school_sync_indexes() -> None:
+    if not settings.local_database_url.startswith('sqlite'):
+        return
+    if 'sync_outbox' not in inspect(engine).get_table_names():
+        return
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            'CREATE INDEX IF NOT EXISTS ix_sync_outbox_school_queue '
+            'ON sync_outbox (company_id, branch_id, status, created_at)'
+        )
+        connection.exec_driver_sql(
+            'CREATE INDEX IF NOT EXISTS ix_sync_outbox_entity_history '
+            'ON sync_outbox (company_id, entity_id, status, created_at)'
+        )
+
+
 def ensure_school_profile_columns() -> None:
     if not settings.local_database_url.startswith('sqlite') or 'school_profiles' not in inspect(engine).get_table_names():
         return
@@ -1670,6 +1727,8 @@ ensure_user_columns()
 ensure_owner_columns()
 ensure_company_columns()
 ensure_school_profile_columns()
+ensure_school_fee_schema_keys()
+ensure_school_sync_indexes()
 ensure_sales_columns()
 ensure_product_columns()
 
@@ -2579,6 +2638,7 @@ def finalize_provisional_staff_ids(session: Session, company_id: int) -> int:
         )).all()
         for user in linked_users:
             user.staff_id = staff_id
+            enqueue_school_user_account(session, user)
         result = school_record_payload(record)
         if pending:
             for entry in pending:
@@ -2677,6 +2737,9 @@ def validate_school_exam_submission(
     result['date'] = str(exam_data.get('date', ''))
     result['examType'] = str(exam_data.get('examType') or exam_data.get('type') or '')
     result['invigilator'] = str(exam_data.get('invigilator') or '')
+    if result.get('assessmentMode') == 'ACADEMIC_REPORTS_V1':
+        from .school_assessment_routes import calculate_final_submission
+        return calculate_final_submission(session, company_id, result, examination, require_complete)
 
     configurations = session.scalars(select(SchoolRecord).where(
         SchoolRecord.company_id == company_id,
@@ -2976,6 +3039,9 @@ def create_school_record(resource: str, payload: SchoolRecordPayload, request: R
         exam_submission = resource == 'exam-results' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION'
         actor = school_exam_actor(request, 'examinations_create') if exam_submission else None
         if exam_submission:
+            if actor['role'] == 'TEACHER':
+                data['assessmentMode'] = 'ACADEMIC_REPORTS_V1'
+            data['createdByUserId'] = actor['id']
             if data.get('status', 'DRAFT') != 'DRAFT':
                 raise HTTPException(422, 'New examination submissions must begin as drafts')
             data = validate_school_exam_submission(session, company_id, data, False)
@@ -3039,6 +3105,9 @@ def update_school_record(resource: str, record_id: str, payload: SchoolRecordPay
         if resource == 'exam-results' and existing_data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION' and data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
             raise HTTPException(409, 'Create examination submissions through the draft workflow')
         if resource == 'exam-results' and existing_data.get('submissionType') == 'EXAM_RESULTS_SUBMISSION':
+            if existing_data.get('assessmentMode') == 'ACADEMIC_REPORTS_V1':
+                data['assessmentMode'] = 'ACADEMIC_REPORTS_V1'
+                data['createdByUserId'] = existing_data.get('createdByUserId')
             if data.get('submissionType') != 'EXAM_RESULTS_SUBMISSION':
                 raise HTTPException(422, 'Examination submission type cannot be changed')
             if str(data.get('examinationId', '')) != str(existing_data.get('examinationId', '')):
@@ -3285,6 +3354,8 @@ def school_sync_record_details(session: Session, company_id: int) -> list[dict]:
         'REMOTE_PAYMENT_CONFLICT': 'A cloud payment differs from the local payment.',
         'REMOTE_PAYMENT_REVERSAL': 'The cloud records this payment as reversed.',
         'DUPLICATE_STAFF_ID': 'This Staff ID is already used in the cloud.',
+        'ACCOUNT_CREDENTIAL_MISSING': 'The account credential has not committed to cloud.',
+        'DUPLICATE_ACCOUNT': 'A different cloud account already uses this username.',
     }
     details = []
     for entry in entries:
@@ -3308,13 +3379,119 @@ def school_sync_status(request: Request) -> dict:
         pending = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
         synced = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'SYNCED')) or 0
         conflicts = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.conflict_status != 'NONE')) or 0
-        last_synced = session.scalar(select(func.max(SyncOutboxModel.processed_at)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'SYNCED')) or ''
+        sync_record = session.scalar(select(SyncStatusModel).where(
+            SyncStatusModel.company_id == company_id, SyncStatusModel.branch_id == '',
+        ))
+        last_synced = sync_record.last_sync_at if sync_record else ''
         configured = bool((os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()))
-        return {'pendingCount': int(pending), 'syncedCount': int(synced), 'conflictCount': int(conflicts), 'lastSyncedAt': last_synced, 'cloudConfigured': configured, 'syncState': 'CONFLICT' if conflicts else ('PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED')), 'pendingRecords': school_sync_record_details(session, company_id)}
+        progress = school_sync_progress if school_sync_lock.locked() and school_sync_progress.get('companyId') == company_id else {}
+        failed = bool(sync_record and sync_record.sync_state == 'SYNC_ERROR')
+        state = 'SYNCING' if progress else ('SYNC_ERROR' if failed else ('CONFLICT' if conflicts else ('PENDING' if pending else ('READY' if configured else 'CLOUD_NOT_CONFIGURED'))))
+        return {'totalCount': int(pending + synced), 'pendingCount': int(pending), 'syncedCount': int(synced), 'committedCount': int(synced), 'failedCount': int(failed), 'conflictCount': int(conflicts), 'lastSyncedAt': last_synced, 'cloudConfigured': configured, 'syncState': state, 'stage': progress.get('stage', 'FAILED' if failed else 'IDLE'), 'uploadTotal': progress.get('uploadTotal', 0), 'uploadCommitted': progress.get('uploadCommitted', 0),
+                'uploadProcessed': progress.get('uploadProcessed', 0),
+                'currentBatch': progress.get('currentBatch', 0),
+                'totalBatches': progress.get('totalBatches', 0),
+                'currentEntityType': progress.get('currentEntityType', ''), 'downloadCount': progress.get('downloadCount', 0), 'failureReason': sync_record.last_error if failed else '', 'pendingRecords': school_sync_record_details(session, company_id)}
+
+from threading import Lock
+
+school_sync_lock = Lock()
+school_sync_progress: dict[str, object] = {}
+school_schema_verified: set[str] = set()
+
+
+def ensure_school_schema_for_sync(cloud_url: str) -> None:
+    """Run migrations once per backend process and configured database."""
+    fingerprint = hashlib.sha256(cloud_url.encode('utf-8')).hexdigest()
+    if os.getenv('APP_ENV') == 'testing' or fingerprint not in school_schema_verified:
+        ensure_school_cloud_schema(cloud_url)
+        if os.getenv('APP_ENV') != 'testing':
+            school_schema_verified.add(fingerprint)
+
+SCHOOL_SYNC_PRIORITY = {
+    'school_account_credentials': 0, 'school_user_account': 1,
+    'password_recovery_request': 1,
+    'account_recovery_code': 1, 'account_security_event': 1,
+    'school_profile': 2, 'academic_year': 3, 'academic_term': 4,
+    'school_setup_progress': 5, 'school_students': 6, 'school_fees': 7,
+    'school_fee_assignment_key': 8, 'school_fee_payment': 9,
+    'school_fee_payment_reversal': 10,
+}
+
+
+def school_sync_batches(entries: list[SyncOutboxModel], size: int) -> list[list[SyncOutboxModel]]:
+    """Keep entity revisions and related financial records in one transaction."""
+    groups: dict[tuple[int, str, str, str], list[SyncOutboxModel]] = {}
+    for entry in sorted(entries, key=lambda item: (
+        SCHOOL_SYNC_PRIORITY.get(item.entity_type, 9), item.created_at, item.id,
+    )):
+        group_type = entry.entity_type
+        group_id = entry.entity_id
+        if entry.entity_type == 'school_fees':
+            group_type = 'fee_assignment'
+        elif entry.entity_type == 'school_fee_assignment_key':
+            group_type = 'fee_assignment'
+            group_id = json.loads(entry.payload_json or '{}').get('feeRecordId', entry.entity_id)
+        elif entry.entity_type == 'school_fee_payment_reversal':
+            group_type = 'school_fee_payment'
+            group_id = json.loads(entry.payload_json or '{}').get('paymentId', entry.entity_id)
+        key = (entry.company_id, entry.branch_id, group_type, group_id)
+        groups.setdefault(key, []).append(entry)
+    batches: list[list[SyncOutboxModel]] = []
+    batch: list[SyncOutboxModel] = []
+    for group in groups.values():
+        if batch and len(batch) + len(group) > size:
+            batches.append(batch)
+            batch = []
+        batch.extend(group)
+    if batch:
+        batches.append(batch)
+    return batches
 
 @app.post('/api/school/sync/run')
-def run_school_sync(request: Request) -> dict:
+def run_school_sync(
+    request: Request,
+    recover_unqueued: bool = False,
+) -> dict:
+
+    require_school_sync_access(request)
+
+    if recover_unqueued:
+        require_hq(request)
+
+    if not school_sync_lock.acquire(blocking=False):
+        result = school_sync_status(request)
+        result.update({
+            'syncState': 'SYNCING',
+            'message': 'Synchronization already running.',
+            'recoveredCount': 0,
+        })
+        return result
+
+    try:
+        school_sync_progress.clear()
+        school_sync_progress.update({'companyId': require_school_sync_access(request), 'stage': 'CONNECTING', 'uploadTotal': 0, 'uploadCommitted': 0,
+            'uploadProcessed': 0, 'currentBatch': 0,
+            'totalBatches': 0, 'currentEntityType': '',
+            'downloadCount': 0})
+        print('[school-sync] Synchronization started', flush=True)
+        return execute_school_sync(request, recover_unqueued)
+    finally:
+        school_sync_progress.clear()
+        school_sync_lock.release()
+        print('[school-sync] Synchronization finished', flush=True)
+
+
+def execute_school_sync(
+    request: Request,
+    recover_unqueued: bool = False,
+) -> dict:
     company_id = require_school_sync_access(request)
+
+    if recover_unqueued:
+        if not request.headers.get('x-owner-session'):
+            raise HTTPException(403, 'School owner authorization required')
+        require_hq(request)
     cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
     with Session(engine) as session:
         if not cloud_url:
@@ -3325,32 +3502,161 @@ def run_school_sync(request: Request) -> dict:
             'school_classes', 'school_subjects', 'school_grading', 'school_students',
             'school_admissions', 'school_teachers', 'school_fees', 'school_attendance',
             'school_examinations', 'school_exam_results', 'school_timetable',
+            'school_assessment_structures', 'school_assessment_scores',
+            'school_assessment_submissions',
             'school_class_book_allocations', 'school_prospectus', 'school_school_settings',
             'school_account_credentials', 'password_recovery_request',
+            'school_user_account',
             'account_recovery_code', 'account_security_event',
             'school_fee_assignment_key', 'school_fee_payment',
             'school_fee_payment_reversal',
         }
+        synced = 0
+        pulled = 0
         try:
-            ensure_school_cloud_schema(cloud_url)
+            sync_record = ensure_sync_status(session, company_id, '')
+            sync_record.last_attempt_at = now_iso()
+            sync_record.sync_state = 'SYNCING'
+            sync_record.last_error = ''
+            session.commit()
+            school_sync_progress['stage'] = 'SCHEMA'
+            ensure_school_schema_for_sync(cloud_url)
+
+            recovered = (
+                queue_untracked_school_people(session, company_id)
+                + queue_untracked_school_accounts(session, company_id)
+                if recover_unqueued else 0
+            )
+
+            school_sync_progress['stage'] = 'DOWNLOADING'
             pulled, conflicts = pull_school_cloud_changes(session, company_id, cloud_url)
+            school_sync_progress['downloadCount'] = pulled
             finalized_staff_ids = finalize_provisional_staff_ids(session, company_id)
+            # Persist downloaded records before any cloud upload. An upload error
+            # cannot roll back changes that were already read and validated.
+            session.commit()
             pending = session.scalars(select(SyncOutboxModel).where(
                 SyncOutboxModel.company_id == company_id,
                 SyncOutboxModel.branch_id == '',
                 SyncOutboxModel.status == 'PENDING',
             )).all()
-            school_entries = [entry for entry in pending if entry.entity_type in school_types and entry.conflict_status != 'REMOTE_NEWER']
-            synced = sync_school_outbox_entries(session, school_entries, cloud_url) if school_entries else 0
-            session.commit()
+            school_entries = [
+                entry for entry in pending
+                if entry.entity_type in school_types
+                and (
+                    entry.conflict_status != 'REMOTE_NEWER'
+                    or entry.entity_type == 'school_school_settings'
+                    or entry.operation == 'RECOVER_MISSING'
+                )
+            ]
+            batch_size = max(25, min(250, int(os.getenv('SCHOOL_SYNC_BATCH_SIZE', '150'))))
+            batches = school_sync_batches(school_entries, batch_size)
+            school_sync_progress.update({
+                'stage': 'UPLOADING',
+                'uploadTotal': len(school_entries),
+                'uploadProcessed': 0,
+                'totalBatches': len(batches),
+            })
+            processed_before_batch = 0
+            for batch_number, batch in enumerate(batches, 1):
+                school_sync_progress.update({
+                    'currentBatch': batch_number,
+                    'batchOffset': processed_before_batch,
+                })
+                # The cloud transaction commits inside the delivery function.
+                # Only then may the SQLite outbox acknowledge the batch.
+                delivered = sync_school_outbox_entries(session, batch, cloud_url)
+                session.commit()
+                synced += delivered
+                processed_before_batch += len(batch)
+                school_sync_progress.update({
+                    'uploadCommitted': synced,
+                    'uploadProcessed': processed_before_batch,
+                })
+                print(f'[school-sync] Committed batch {batch_number}/{len(batches)}: {delivered} operations', flush=True)
+            school_sync_progress['stage'] = 'VERIFYING'
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
+            persisted_conflicts = session.scalar(
+                select(func.count(SyncOutboxModel.id)).where(
+                    SyncOutboxModel.company_id == company_id,
+                    SyncOutboxModel.branch_id == '',
+                    SyncOutboxModel.conflict_status != 'NONE',
+                )
+            ) or 0
+            conflicts = max(conflicts, persisted_conflicts)
             state = 'CONFLICT' if conflicts else ('SYNCED' if remaining == 0 else ('PARTIAL' if synced or pulled else 'PENDING'))
-            return {'syncedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'finalizedStaffIds': finalized_staff_ids, 'pendingCount': int(remaining), 'syncState': state, 'message': f'{synced} record(s) uploaded, {pulled} cloud change(s) downloaded and {finalized_staff_ids} provisional Staff ID(s) finalized.', 'pendingRecords': school_sync_record_details(session, company_id)}
+            sync_record = ensure_sync_status(session, company_id, '')
+            sync_record.sync_state = state
+            if state == 'SYNCED':
+                sync_record.last_sync_at = now_iso()
+            sync_record.last_error = ''
+            sync_record.updated_at = now_iso()
+            session.commit()
+            return {'syncedCount': synced, 'committedCount': synced, 'pulledCount': pulled, 'conflictCount': conflicts, 'finalizedStaffIds': finalized_staff_ids, 'recoveredCount': recovered, 'pendingCount': int(remaining), 'syncState': state, 'stage': 'COMPLETE', 'uploadTotal': len(school_entries), 'uploadCommitted': synced, 'message': f'{synced} operation(s) committed to cloud, {pulled} cloud change(s) downloaded and {finalized_staff_ids} provisional Staff ID(s) finalized.', 'pendingRecords': school_sync_record_details(session, company_id)}
         except Exception as exc:
-            print(f'[school-sync] delivery failed: {type(exc).__name__}')
+            import traceback
+
+            print(
+                f'[school-sync] delivery failed: '
+                f'{type(exc).__name__}',
+                flush=True
+            )
+
+            cause = getattr(exc, 'orig', exc)
+
+            if isinstance(cause, KeyError):
+                print(
+                    '[school-sync] Missing field:',
+                    cause.args[0],
+                    flush=True
+                )
+
+            print(
+                '[school-sync] SQLSTATE:',
+                getattr(cause, 'sqlstate', None),
+                flush=True
+            )
+
+            diag = getattr(cause, 'diag', None)
+
+            if diag:
+                for field in (
+                    'table_name',
+                    'column_name',
+                    'constraint_name'
+                ):
+                    print(
+                        '[school-sync]',
+                        field,
+                        getattr(diag, field, None),
+                        flush=True
+                    )
+
+            for frame in traceback.extract_tb(exc.__traceback__):
+                print(
+                    '[school-sync] Location:',
+                    frame.filename,
+                    frame.lineno,
+                    frame.name,
+                    flush=True
+                )
             session.rollback()
             remaining = session.scalar(select(func.count(SyncOutboxModel.id)).where(SyncOutboxModel.company_id == company_id, SyncOutboxModel.branch_id == '', SyncOutboxModel.status == 'PENDING')) or 0
-            return {'syncedCount': 0, 'pendingCount': int(remaining), 'syncState': 'SYNC_ERROR', 'message': 'Synchronization failed. Local records remain saved and queued for retry.', 'failureReason': type(exc).__name__, 'pendingRecords': school_sync_record_details(session, company_id)}
+            sqlstate = str(getattr(cause, 'sqlstate', '') or '')
+            if sqlstate.startswith('08') or isinstance(cause, (ConnectionError, OSError)):
+                failure_reason = 'Cloud connection unavailable; synchronization will retry when connectivity returns.'
+            elif sqlstate in {'55P03', '57014'}:
+                failure_reason = 'Cloud database was busy or timed out; the remaining queue is safe to retry.'
+            elif sqlstate.startswith('23'):
+                failure_reason = 'A cloud relationship or unique key rejected this batch; review the queued records.'
+            else:
+                failure_reason = f'Cloud transaction failed ({type(exc).__name__}); the remaining queue is safe to retry.'
+            sync_record = ensure_sync_status(session, company_id, '')
+            sync_record.sync_state = 'SYNC_ERROR'
+            sync_record.last_error = failure_reason
+            sync_record.updated_at = now_iso()
+            session.commit()
+            return {'syncedCount': synced, 'committedCount': synced, 'pulledCount': pulled, 'pendingCount': int(remaining), 'syncState': 'SYNC_ERROR', 'stage': 'FAILED', 'message': f'Synchronization stopped after {synced} committed operation(s). Remaining local changes are queued for retry.', 'failureReason': failure_reason, 'failedCount': 1, 'pendingRecords': school_sync_record_details(session, company_id)}
 
 @app.get('/api/owner')
 def get_owner(request: Request) -> Optional[dict]:
@@ -3812,7 +4118,7 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
             message = 'No central synchronization service is configured; local data remains safe in SQLite.'
         else:
             cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
-            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable', 'school_class_book_allocations', 'school_prospectus', 'school_school_settings']
+            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable', 'school_class_book_allocations', 'school_prospectus', 'school_school_settings', 'school_assessment_structures', 'school_assessment_scores', 'school_assessment_submissions']
             school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(school_entity_types))).all()
             if not school_entries:
                 status.sync_state = 'CLOUD_READY'
@@ -6204,6 +6510,7 @@ def update_school_role_permissions(
         )).all()
         for user in users:
             user.permissions_json = json.dumps(permissions)
+            enqueue_school_user_account(session, user)
             session.add(AuditLog(
                 id=str(uuid4()),
                 company_id=company.id,
@@ -6515,6 +6822,7 @@ def create_school_user(payload: SchoolUserCreatePayload, request: Request) -> di
             created_at=now,
         )
         session.add(user)
+        enqueue_school_user_account(session, user)
         enqueue_school_credential(
             session,
             company_id=company.id,
@@ -6646,6 +6954,7 @@ def update_school_user(user_id: str, payload: SchoolUserUpdatePayload, request: 
                 active=user.active,
                 active_version=user.active_version or 1,
             )
+        enqueue_school_user_account(session, user)
         for action in audit_actions:
             session.add(AuditLog(
                 id=str(uuid4()),
@@ -6996,6 +7305,8 @@ def permissions_for_user_record(user: UserAccount) -> list[str]:
 
 def school_user_has_permission(user: UserAccount, required: str) -> bool:
     permissions = set(permissions_for_user_record(user))
+    if user.role == 'TEACHER' and required in {'school_reports_view', 'school_assessment_entry'}:
+        return True
     if user.role == 'HEADMASTER' and required in {'reports_view', 'examinations_view', 'examinations_review', 'examinations_approve', 'examinations_publish'}:
         return True
     if required in permissions:
@@ -7266,8 +7577,10 @@ def verify_school_cloud_identity(cursor, company: Company) -> None:
     """Reject unrelated databases before transferring tenant records."""
     if not company.workspace_id or company.industry_profile != 'SCHOOL_MANAGEMENT':
         raise RuntimeError('Local school workspace identity is missing or invalid.')
-    cursor.execute('LOCK TABLE public.companies IN SHARE ROW EXCLUSIVE MODE')
-    cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2')
+    cursor.execute("SET LOCAL lock_timeout = '5s'")
+    cursor.execute("SET LOCAL statement_timeout = '30s'")
+    cursor.execute("SET LOCAL idle_in_transaction_session_timeout = '120s'")
+    cursor.execute('SELECT id, workspace_id, industry_profile FROM public.companies LIMIT 2 FOR SHARE')
     rows = cursor.fetchall()
     if rows and (len(rows) != 1 or tuple(str(value or '') for value in rows[0]) != (
         str(company.id), str(company.workspace_id), company.industry_profile
@@ -7275,28 +7588,449 @@ def verify_school_cloud_identity(cursor, company: Company) -> None:
         raise RuntimeError('Cloud organization, workspace or industry identity does not match.')
 
 
+
+
+def queue_untracked_school_people(session, company_id):
+    """Recover imported people without previous upload history."""
+    history = select(SyncOutboxModel.id).where(
+        SyncOutboxModel.company_id == SchoolRecord.company_id,
+        SyncOutboxModel.entity_id == SchoolRecord.id,
+    ).exists()
+
+    records = session.scalars(
+        select(SchoolRecord).where(
+            SchoolRecord.company_id == company_id,
+            SchoolRecord.resource.in_(['students', 'teachers']),
+            ~history,
+        )
+    ).all()
+
+    for record in records:
+        enqueue_outbox(
+            session,
+            company_id=company_id,
+            branch_id='',
+            entity_type='school_' + record.resource,
+            entity_id=record.id,
+            operation='RECOVER_MISSING',
+            payload=school_record_payload(record),
+            idempotency_key=f'school-person-recovery:{company_id}:{record.id}',
+        )
+
+    session.flush()
+    return len(records)
+
+
+def queue_untracked_school_accounts(session: Session, company_id: int) -> int:
+    history = select(SyncOutboxModel.id).where(
+        SyncOutboxModel.company_id == UserAccount.company_id,
+        SyncOutboxModel.entity_type == 'school_user_account',
+        SyncOutboxModel.entity_id == UserAccount.id,
+    ).exists()
+    accounts = session.scalars(select(UserAccount).where(
+        UserAccount.company_id == company_id,
+        UserAccount.branch_id == '',
+        ~history,
+    )).all()
+    for account in accounts:
+        enqueue_outbox(
+            session, company_id=company_id, branch_id='',
+            entity_type='school_user_account', entity_id=account.id,
+            operation='RECOVER_MISSING', payload=school_user_account_payload(account),
+            idempotency_key=f'school-user-recovery:{company_id}:{account.id}',
+        )
+    session.flush()
+    return len(accounts)
+
+
+def sync_recovered_school_person(session, cursor, entry):
+    """Insert missing people without overwriting cloud records."""
+
+    pending = session.scalars(
+        select(SyncOutboxModel).where(
+            SyncOutboxModel.company_id == entry.company_id,
+            SyncOutboxModel.branch_id == entry.branch_id,
+            SyncOutboxModel.entity_type == entry.entity_type,
+            SyncOutboxModel.entity_id == entry.entity_id,
+            SyncOutboxModel.status == 'PENDING',
+        ).order_by(
+            SyncOutboxModel.created_at,
+            SyncOutboxModel.id,
+        )
+    ).all()
+
+    def conflict():
+        for item in pending:
+            if item.conflict_status == 'NONE':
+                item.conflict_status = 'REMOTE_NEWER'
+        return []
+
+    if not pending:
+        return []
+
+    if any(
+        item.conflict_status not in {'NONE', 'REMOTE_NEWER'}
+        for item in pending
+    ):
+        return conflict()
+
+    local = session.get(SchoolRecord, entry.entity_id)
+
+    if (
+        local is None
+        or local.company_id != entry.company_id
+        or local.resource not in {'students', 'teachers'}
+        or entry.entity_type != 'school_' + local.resource
+    ):
+        return conflict()
+
+    current = school_record_payload(local)
+
+    def snapshot(payload):
+        return (
+            payload.get('id'),
+            payload.get('resource'),
+            payload.get('recordKey'),
+            payload.get('active'),
+            payload.get('data'),
+        )
+
+    expected = snapshot(current)
+
+    if snapshot(json.loads(pending[-1].payload_json)) != expected:
+        return conflict()
+
+    def read_remote():
+        cursor.execute(
+            """
+            SELECT id, resource, record_key, active, data_json
+            FROM public.school_records
+            WHERE company_id = %s
+              AND (
+                id = %s OR
+                (resource = %s AND lower(record_key) = lower(%s))
+              )
+            FOR UPDATE
+            """,
+            (
+                str(entry.company_id),
+                local.id,
+                local.resource,
+                local.record_key,
+            ),
+        )
+        return cursor.fetchall()
+
+    rows = read_remote()
+
+    if not rows:
+        cursor.execute(
+            """
+            INSERT INTO public.school_records
+                (id, company_id, resource, record_key,
+                 data_json, active, created_at, updated_at,
+                 record_version, sync_status, origin_device_id)
+            VALUES
+                (%s, %s, %s, %s, %s, %s,
+                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                 1, 'SYNCED', 'local-device')
+            ON CONFLICT DO NOTHING
+            """,
+            (
+                local.id,
+                str(entry.company_id),
+                local.resource,
+                local.record_key,
+                local.data_json,
+                local.active,
+            ),
+        )
+
+        rows = read_remote()
+
+    if len(rows) != 1:
+        return conflict()
+
+    row = rows[0]
+
+    remote = (
+        str(row[0]),
+        row[1],
+        row[2],
+        bool(row[3]),
+        json.loads(row[4]) if isinstance(row[4], str) else row[4],
+    )
+
+    if remote != expected:
+        return conflict()
+
+    return pending
+
+
+def fee_template_snapshot(payload):
+    """Compare actual record content, excluding transport timestamps."""
+    if not isinstance(payload, dict):
+        return None
+    data = payload.get('data')
+    if (
+        payload.get('resource') != 'school-settings'
+        or not isinstance(data, dict)
+        or data.get('settingsType') != 'FEE_STRUCTURE'
+        or not payload.get('id')
+        or not payload.get('recordKey')
+        or not isinstance(payload.get('active'), bool)
+    ):
+        return None
+    return (
+        str(payload['id']),
+        payload['recordKey'],
+        payload['active'],
+        data,
+    )
+
+
+def fee_template_sync_decision(current, queued, acknowledged, remote):
+    current_snapshot = fee_template_snapshot(current)
+
+    if (
+        current_snapshot is None
+        or current_snapshot != fee_template_snapshot(queued)
+    ):
+        return 'CONFLICT'
+
+    if remote is None:
+        return 'UPLOAD' if acknowledged is None else 'CONFLICT'
+
+    remote_snapshot = fee_template_snapshot(remote)
+
+    if remote_snapshot == current_snapshot:
+        return 'UNCHANGED'
+
+    if (
+        remote_snapshot is not None
+        and remote_snapshot[:2] == current_snapshot[:2]
+        and remote_snapshot == fee_template_snapshot(acknowledged)
+    ):
+        return 'UPLOAD'
+
+    return 'CONFLICT'
+
+
+def sync_school_fee_template(session, cursor, entry):
+    """Safely deliver the latest queued fee configuration."""
+    pending = session.scalars(
+        select(SyncOutboxModel).where(
+            SyncOutboxModel.company_id == entry.company_id,
+            SyncOutboxModel.branch_id == entry.branch_id,
+            SyncOutboxModel.entity_type == entry.entity_type,
+            SyncOutboxModel.entity_id == entry.entity_id,
+            SyncOutboxModel.status == 'PENDING',
+        ).order_by(
+            SyncOutboxModel.created_at,
+            SyncOutboxModel.id,
+        )
+    ).all()
+
+    def conflict():
+        for item in pending:
+            if item.conflict_status in {'NONE', 'REMOTE_NEWER'}:
+                item.conflict_status = 'REMOTE_NEWER'
+        return []
+
+    if not pending:
+        return []
+
+    if any(
+        item.conflict_status not in {'NONE', 'REMOTE_NEWER'}
+        for item in pending
+    ):
+        return conflict()
+
+    local = session.get(SchoolRecord, entry.entity_id)
+
+    if local is None or local.company_id != entry.company_id:
+        return conflict()
+
+    current = school_record_payload(local)
+    snapshot = fee_template_snapshot(current)
+
+    if snapshot is None:
+        return conflict()
+
+    for item in pending:
+        queued_snapshot = fee_template_snapshot(
+            json.loads(item.payload_json)
+        )
+        if (
+            item.operation != 'UPSERT'
+            or queued_snapshot is None
+            or queued_snapshot[:2] != snapshot[:2]
+        ):
+            return conflict()
+
+    latest = json.loads(pending[-1].payload_json)
+
+    previous = session.scalar(
+        select(SyncOutboxModel).where(
+            SyncOutboxModel.company_id == entry.company_id,
+            SyncOutboxModel.branch_id == entry.branch_id,
+            SyncOutboxModel.entity_type == entry.entity_type,
+            SyncOutboxModel.entity_id == entry.entity_id,
+            SyncOutboxModel.status == 'SYNCED',
+        ).order_by(
+            SyncOutboxModel.created_at.desc(),
+            SyncOutboxModel.id.desc(),
+        ).limit(1)
+    )
+
+    acknowledged = (
+        json.loads(previous.payload_json)
+        if previous is not None else None
+    )
+
+    cursor.execute(
+        """
+        SELECT id, resource, record_key, data_json, active
+        FROM public.school_records
+        WHERE company_id = %s
+          AND (
+              id = %s OR
+              (resource = %s AND record_key = %s)
+          )
+        FOR UPDATE
+        """,
+        (
+            str(entry.company_id), local.id,
+            local.resource, local.record_key,
+        ),
+    )
+
+    rows = cursor.fetchall()
+
+    if len(rows) > 1:
+        return conflict()
+
+    remote = None
+
+    if rows:
+        row = rows[0]
+        remote = {
+            'id': str(row[0]),
+            'resource': row[1],
+            'recordKey': row[2],
+            'data': (
+                json.loads(row[3])
+                if isinstance(row[3], str) else row[3]
+            ),
+            'active': bool(row[4]),
+        }
+
+    decision = fee_template_sync_decision(
+        current, latest, acknowledged, remote
+    )
+
+    if decision == 'CONFLICT':
+        return conflict()
+
+    if decision == 'UNCHANGED':
+        return pending
+
+    if remote is not None:
+        cursor.execute(
+            """
+            UPDATE public.school_records
+            SET data_json = %s,
+                active = %s,
+                updated_at = CURRENT_TIMESTAMP,
+                record_version = record_version + 1,
+                sync_status = 'SYNCED'
+            WHERE company_id = %s AND id = %s
+            """,
+            (
+                local.data_json, local.active,
+                str(entry.company_id), local.id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise RuntimeError('Fee template changed during synchronization')
+    else:
+        cursor.execute(
+            """
+            INSERT INTO public.school_records
+                (id, company_id, resource, record_key,
+                 data_json, active, created_at, updated_at,
+                 record_version, sync_status, origin_device_id)
+            VALUES
+                (%s, %s, %s, %s, %s, %s,
+                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                 1, 'SYNCED', 'local-device')
+            """,
+            (
+                local.id, str(entry.company_id),
+                local.resource, local.record_key,
+                local.data_json, local.active,
+            ),
+        )
+
+    return pending
+
+
 def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel], cloud_url: str) -> int:
     """Deliver School Management records and credential-recovery state to PostgreSQL."""
     import psycopg
 
     synced = 0
-    priority = {
-        'school_account_credentials': 0,
-        'password_recovery_request': 1,
-        'account_recovery_code': 1,
-        'account_security_event': 1,
-        'school_profile': 2,
-        'academic_year': 3,
-        'academic_term': 4,
-        'school_setup_progress': 5,
-        'school_students': 6,
-        'school_fees': 7,
-        'school_fee_assignment_key': 8,
-        'school_fee_payment': 9,
-        'school_fee_payment_reversal': 10,
-    }
-    entries = sorted(entries, key=lambda entry: (priority.get(entry.entity_type, 9), entry.created_at, entry.id))
+    entries = sorted(entries, key=lambda entry: (SCHOOL_SYNC_PRIORITY.get(entry.entity_type, 9), entry.created_at, entry.id))
     committed_entries: list[SyncOutboxModel] = []
+    handled_fee_templates = set()
+    handled_recoveries = set()
+
+    def cloud_update_decision(entry, payload, remote, fields):
+        if remote is None:
+            return 'UPLOAD'
+        if str(remote.get('id')) != str(entry.entity_id):
+            return 'CONFLICT'
+
+        def snapshot(value):
+            return tuple(json.dumps(value.get(field), sort_keys=True, default=str)
+                         for field in fields)
+
+        if snapshot(remote) == snapshot(payload):
+            return 'UNCHANGED'
+        prior = next((item for item in reversed(committed_entries)
+                      if item.company_id == entry.company_id
+                      and item.entity_type == entry.entity_type
+                      and item.entity_id == entry.entity_id), None)
+        if prior is None:
+            prior = session.scalar(select(SyncOutboxModel).where(
+                SyncOutboxModel.company_id == entry.company_id,
+                SyncOutboxModel.entity_type == entry.entity_type,
+                SyncOutboxModel.entity_id == entry.entity_id,
+                SyncOutboxModel.status == 'SYNCED',
+            ).order_by(SyncOutboxModel.created_at.desc(), SyncOutboxModel.id.desc()).limit(1))
+        if prior and snapshot(remote) == snapshot({
+            'id': entry.entity_id, **json.loads(prior.payload_json or '{}'),
+        }):
+            return 'UPLOAD'
+        return 'CONFLICT'
+
+    def apply_cloud_update_decision(entry, decision):
+        nonlocal synced
+        if decision == 'UNCHANGED':
+            committed_entries.append(entry)
+            synced += 1
+            return False
+        if decision == 'CONFLICT':
+            entry.conflict_status = 'REMOTE_NEWER'
+            return False
+        return True
+
+    recovery_keys = {
+        (entry.company_id, entry.branch_id,
+         entry.entity_type, entry.entity_id)
+        for entry in entries
+        if entry.operation == 'RECOVER_MISSING'
+    }
     with psycopg.connect(secure_cloud_postgres_url(cloud_url), connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             if entries:
@@ -7314,26 +8048,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                        created_at, updated_at, record_version, sync_status, origin_device_id)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 'SYNCED', 'local-device')
-                    ON CONFLICT (id) DO UPDATE SET
-                      workspace_id = COALESCE(NULLIF(companies.workspace_id, ''), EXCLUDED.workspace_id),
-                      registered_name = EXCLUDED.registered_name,
-                      trading_name = EXCLUDED.trading_name,
-                      category = EXCLUDED.category,
-                      email = EXCLUDED.email,
-                      phone = EXCLUDED.phone,
-                      country = EXCLUDED.country,
-                      address = EXCLUDED.address,
-                      currency = EXCLUDED.currency,
-                      timezone = EXCLUDED.timezone,
-                      brand_color = EXCLUDED.brand_color,
-                      tagline = EXCLUDED.tagline,
-                      logo_ref = EXCLUDED.logo_ref,
-                      secondary_color = EXCLUDED.secondary_color,
-                      accent_color = EXCLUDED.accent_color,
-                      document_templates_json = EXCLUDED.document_templates_json,
-                      updated_at = CURRENT_TIMESTAMP,
-                      record_version = companies.record_version + 1,
-                      sync_status = 'SYNCED'
+                    ON CONFLICT (id) DO NOTHING
                     """,
                     (
                         str(company.id), company.registered_name, company.trading_name,
@@ -7344,9 +8059,150 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         company.workspace_id,
                     ),
                 )
-            for entry in entries:
+            print(
+                f'[school-sync] Upload batch: {len(entries)} operations',
+                flush=True
+            )
+
+            for position, entry in enumerate(entries, 1):
+                if (
+                    school_sync_lock.locked()
+                    and school_sync_progress.get('stage') == 'UPLOADING'
+                    and school_sync_progress.get('companyId') == entry.company_id
+                ):
+                    school_sync_progress.update({
+                        'uploadProcessed': int(
+                            school_sync_progress.get('batchOffset', 0)
+                        ) + position - 1,
+                        'currentEntityType': entry.entity_type,
+                    })
+                if position == 1 or position % 25 == 0:
+                    print(
+                        f'[school-sync] Processing {position}/{len(entries)} '
+                        f'({entry.entity_type})',
+                        flush=True
+                    )
+
                 payload = json.loads(entry.payload_json or '{}')
-                if entry.entity_type == 'school_account_credentials':
+
+                recovery_key = (
+                    entry.company_id, entry.branch_id,
+                    entry.entity_type, entry.entity_id,
+                )
+
+                if recovery_key in recovery_keys:
+                    if recovery_key not in handled_recoveries:
+                        handled_recoveries.add(recovery_key)
+                        delivered = sync_recovered_school_person(
+                            session, cursor, entry
+                        )
+                        committed_entries.extend(delivered)
+                        synced += len(delivered)
+                    continue
+
+                if entry.entity_type == 'school_school_settings':
+                    local_record = session.get(SchoolRecord, entry.entity_id)
+                    local_data = (
+                        json.loads(local_record.data_json)
+                        if local_record is not None else {}
+                    )
+                    queued_data = payload.get('data') or {}
+
+                    if (
+                        local_data.get('settingsType') == 'FEE_STRUCTURE'
+                        or queued_data.get('settingsType') == 'FEE_STRUCTURE'
+                    ):
+                        key = (
+                            entry.company_id,
+                            entry.branch_id,
+                            entry.entity_id,
+                        )
+
+                        if key not in handled_fee_templates:
+                            handled_fee_templates.add(key)
+                            delivered = sync_school_fee_template(
+                                session, cursor, entry
+                            )
+                            committed_entries.extend(delivered)
+                            synced += len(delivered)
+
+                        continue
+
+                if entry.conflict_status == 'REMOTE_NEWER':
+                    continue
+
+                if entry.entity_type == 'school_user_account':
+                    if str(payload.get('companyId')) != str(entry.company_id) or payload.get('id') != entry.entity_id:
+                        raise RuntimeError('School account workspace identity mismatch')
+                    cursor.execute(
+                        """SELECT 1 FROM school_account_credentials WHERE company_id=%s
+                           AND account_type='STAFF' AND account_id=%s""",
+                        (str(entry.company_id), entry.entity_id),
+                    )
+                    if cursor.fetchone() is None:
+                        entry.conflict_status = 'ACCOUNT_CREDENTIAL_MISSING'
+                        continue
+                    account_fields = (
+                        'id', 'branchId', 'username', 'email', 'fullName', 'role',
+                        'phone', 'staffRecordId', 'staffId', 'position', 'department',
+                        'active', 'permissionsJson',
+                    )
+                    cursor.execute(
+                        """SELECT id, branch_id, username, email, full_name, role,
+                                  phone, staff_record_id, staff_id, position, department,
+                                  active, permissions_json FROM school_user_accounts
+                           WHERE company_id=%s AND (id=%s OR lower(username)=lower(%s))
+                           FOR UPDATE""",
+                        (str(entry.company_id), entry.entity_id, payload['username']),
+                    )
+                    account_rows = cursor.fetchall()
+                    if len(account_rows) > 1 or (account_rows and account_rows[0][0] != entry.entity_id):
+                        entry.conflict_status = 'DUPLICATE_ACCOUNT'
+                        continue
+                    remote_account = dict(zip(account_fields, account_rows[0])) if account_rows else None
+                    if not apply_cloud_update_decision(entry, cloud_update_decision(
+                        entry, payload, remote_account, account_fields,
+                    )):
+                        continue
+                    cursor.execute(
+                        """INSERT INTO school_user_accounts
+                           (id, company_id, branch_id, username, email, full_name, role,
+                            phone, staff_record_id, staff_id, position, department,
+                            active, permissions_json, created_at)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::timestamptz)
+                           ON CONFLICT (id) DO UPDATE SET
+                             branch_id=EXCLUDED.branch_id, username=EXCLUDED.username,
+                             email=EXCLUDED.email, full_name=EXCLUDED.full_name,
+                             role=EXCLUDED.role, phone=EXCLUDED.phone,
+                             staff_record_id=EXCLUDED.staff_record_id,
+                             staff_id=EXCLUDED.staff_id, position=EXCLUDED.position,
+                             department=EXCLUDED.department, active=EXCLUDED.active,
+                             permissions_json=EXCLUDED.permissions_json,
+                             updated_at=CURRENT_TIMESTAMP""",
+                        (
+                            entry.entity_id, str(entry.company_id), payload['branchId'],
+                            payload['username'], payload['email'], payload['fullName'],
+                            payload['role'], payload['phone'], payload['staffRecordId'],
+                            payload['staffId'], payload['position'], payload['department'],
+                            bool(payload['active']), payload['permissionsJson'], payload['createdAt'],
+                        ),
+                    )
+                elif entry.entity_type == 'school_account_credentials':
+                    credential_company = str(entry.company_id)
+
+                    if (
+                        'companyId' in payload
+                        and str(payload['companyId']) != credential_company
+                    ):
+                        raise RuntimeError(
+                            'Credential company identity mismatch'
+                        )
+
+                    if str(payload.get('accountId', '')) != str(entry.entity_id):
+                        raise RuntimeError(
+                            'Credential account identity mismatch'
+                        )
+
                     cursor.execute(
                         """
                         INSERT INTO school_account_credentials
@@ -7368,7 +8224,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                           updated_at = GREATEST(school_account_credentials.updated_at, EXCLUDED.updated_at)
                         """,
                         (
-                            payload['companyId'], payload['accountType'], payload['accountId'],
+                            credential_company, payload['accountType'], payload['accountId'],
                             payload.get('branchId', ''), payload.get('role', ''),
                             payload['passwordHash'], int(payload['passwordVersion']),
                             bool(payload['active']), int(payload['activeVersion']),
@@ -7449,6 +8305,34 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     )
                 elif entry.entity_type == 'school_profile':
                     cursor.execute(
+                        """SELECT id, school_name, school_abbreviation, school_type,
+                                  school_levels_json, registration_number, motto, country,
+                                  region, district, address, telephone, email, logo_ref,
+                                  setup_status FROM school_profiles WHERE company_id=%s FOR UPDATE""",
+                        (str(entry.company_id),),
+                    )
+                    profile_row = cursor.fetchone()
+                    remote_profile = None
+                    if profile_row:
+                        remote_profile = dict(zip((
+                            'id', 'schoolName', 'schoolAbbreviation', 'schoolType',
+                            'schoolLevels', 'registrationNumber', 'motto', 'country',
+                            'region', 'district', 'address', 'telephone', 'email',
+                            'logoRef', 'setupStatus',
+                        ), profile_row))
+                        if isinstance(remote_profile['schoolLevels'], str):
+                            remote_profile['schoolLevels'] = json.loads(remote_profile['schoolLevels'])
+                    profile_fields = (
+                        'id', 'schoolName', 'schoolAbbreviation', 'schoolType',
+                        'schoolLevels', 'registrationNumber', 'motto', 'country',
+                        'region', 'district', 'address', 'telephone', 'email',
+                        'logoRef', 'setupStatus',
+                    )
+                    if not apply_cloud_update_decision(entry, cloud_update_decision(
+                        entry, payload, remote_profile, profile_fields,
+                    )):
+                        continue
+                    cursor.execute(
                         """
                         INSERT INTO school_profiles
                           (id, company_id, school_name, school_abbreviation, school_type, school_levels_json,
@@ -7473,6 +8357,23 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     )
                 elif entry.entity_type == 'school_setup_progress':
                     cursor.execute(
+                        """SELECT id, step_key, status, completed_at
+                           FROM school_setup_progress WHERE company_id=%s AND step_key=%s
+                           FOR UPDATE""",
+                        (str(entry.company_id), payload.get('stepKey', '')),
+                    )
+                    progress_row = cursor.fetchone()
+                    remote_progress = None if progress_row is None else {
+                        'id': progress_row[0], 'stepKey': progress_row[1],
+                        'status': progress_row[2],
+                        'completedAt': progress_row[3].isoformat() if progress_row[3] else '',
+                    }
+                    if not apply_cloud_update_decision(entry, cloud_update_decision(
+                        entry, {'id': entry.entity_id, **payload}, remote_progress,
+                        ('id', 'stepKey', 'status', 'completedAt'),
+                    )):
+                        continue
+                    cursor.execute(
                         """
                         INSERT INTO school_setup_progress
                           (id, company_id, step_key, status, completed_at, created_at, updated_at,
@@ -7489,6 +8390,21 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     )
                 elif entry.entity_type == 'academic_year':
                     cursor.execute(
+                        """SELECT id, name, start_date, end_date, period_type, active
+                           FROM academic_years WHERE id=%s AND company_id=%s FOR UPDATE""",
+                        (entry.entity_id, str(entry.company_id)),
+                    )
+                    year_row = cursor.fetchone()
+                    remote_year = None if year_row is None else dict(zip(
+                        ('id', 'name', 'startDate', 'endDate', 'periodType', 'isActive'),
+                        (year_row[0], year_row[1], str(year_row[2]), str(year_row[3]), year_row[4], bool(year_row[5])),
+                    ))
+                    if not apply_cloud_update_decision(entry, cloud_update_decision(
+                        entry, payload, remote_year,
+                        ('id', 'name', 'startDate', 'endDate', 'periodType', 'isActive'),
+                    )):
+                        continue
+                    cursor.execute(
                         """
                         INSERT INTO academic_years
                           (id, company_id, name, start_date, end_date, period_type, active,
@@ -7504,6 +8420,25 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         (entry.entity_id, str(entry.company_id), payload.get('name', ''), payload.get('startDate', ''), payload.get('endDate', ''), payload.get('periodType', 'TERMS'), bool(payload.get('isActive', False))),
                     )
                 elif entry.entity_type == 'academic_term':
+                    cursor.execute(
+                        """SELECT id, academic_year_id, name, start_date, end_date,
+                                  sort_order, active, is_current
+                           FROM academic_terms WHERE id=%s AND company_id=%s FOR UPDATE""",
+                        (entry.entity_id, str(entry.company_id)),
+                    )
+                    term_row = cursor.fetchone()
+                    remote_term = None if term_row is None else dict(zip(
+                        ('id', 'academicYearId', 'name', 'startDate', 'endDate',
+                         'sortOrder', 'active', 'isCurrent'),
+                        (term_row[0], term_row[1], term_row[2], str(term_row[3]),
+                         str(term_row[4]), term_row[5], bool(term_row[6]), bool(term_row[7])),
+                    ))
+                    if not apply_cloud_update_decision(entry, cloud_update_decision(
+                        entry, payload, remote_term,
+                        ('id', 'academicYearId', 'name', 'startDate', 'endDate',
+                         'sortOrder', 'active', 'isCurrent'),
+                    )):
+                        continue
                     cursor.execute(
                         """
                         INSERT INTO academic_terms
@@ -7559,6 +8494,74 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                         continue
                 elif entry.entity_type == 'school_fee_payment':
                     payment = payload['payment']
+
+                    # Verify the student dependency before uploading payment.
+                    student_id = payment['studentId']
+                    company_id = str(entry.company_id)
+
+                    cursor.execute(
+                        '''
+                        SELECT id FROM school_records
+                        WHERE company_id=%s AND id=%s
+                          AND resource='students'
+                        ''',
+                        (company_id, student_id),
+                    )
+
+                    if cursor.fetchone() is None:
+                        student = session.get(SchoolRecord, student_id)
+
+                        if (
+                            student is None
+                            or str(student.company_id) != company_id
+                            or student.resource != 'students'
+                        ):
+                            raise RuntimeError(
+                                'Payment student dependency missing locally'
+                            )
+
+                        # Never overwrite an existing cloud identity.
+                        cursor.execute(
+                            '''
+                            INSERT INTO school_records
+                              (id, company_id, resource, record_key,
+                               data_json, active, created_at, updated_at,
+                               record_version, sync_status, origin_device_id)
+                            VALUES
+                              (%s, %s, %s, %s, %s, %s,
+                               CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
+                               1, 'SYNCED', 'local-device')
+                            ON CONFLICT DO NOTHING
+                            ''',
+                            (
+                                student.id, company_id,
+                                student.resource, student.record_key,
+                                student.data_json, student.active,
+                            ),
+                        )
+
+                        cursor.execute(
+                            '''
+                            SELECT id FROM school_records
+                            WHERE company_id=%s AND resource='students'
+                              AND (id=%s OR lower(record_key)=lower(%s))
+                            ''',
+                            (company_id, student.id, student.record_key),
+                        )
+
+                        matches = cursor.fetchall()
+
+                        if len(matches) != 1 or matches[0][0] != student.id:
+                            raise RuntimeError(
+                                'Payment student cloud identity conflict'
+                            )
+
+                        print(
+                            '[school-sync] Missing student dependency recovered',
+                            flush=True,
+                        )
+
+                    cursor.execute('SAVEPOINT school_financial_operation')
                     cursor.execute(
                         """INSERT INTO school_fee_payments
                            (id, company_id, student_id, academic_year_id, term_id,
@@ -7598,6 +8601,8 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     )
                     if saved_payment != expected_payment:
                         entry.conflict_status = 'PAYMENT_IDENTITY_CONFLICT'
+                        cursor.execute('ROLLBACK TO SAVEPOINT school_financial_operation')
+                        cursor.execute('RELEASE SAVEPOINT school_financial_operation')
                         continue
                     for allocation in payload.get('allocations', []):
                         cursor.execute(
@@ -7621,8 +8626,12 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                             entry.conflict_status = 'PAYMENT_ALLOCATION_CONFLICT'
                             break
                     if entry.conflict_status != 'NONE':
+                        cursor.execute('ROLLBACK TO SAVEPOINT school_financial_operation')
+                        cursor.execute('RELEASE SAVEPOINT school_financial_operation')
                         continue
+                    cursor.execute('RELEASE SAVEPOINT school_financial_operation')
                 elif entry.entity_type == 'school_fee_payment_reversal':
+                    cursor.execute('SAVEPOINT school_financial_operation')
                     cursor.execute(
                         """INSERT INTO school_fee_payment_reversals
                            (id, company_id, payment_id, reason, reversed_by, reversed_by_name, created_at)
@@ -7642,23 +8651,90 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                     saved_reversal = cursor.fetchone()
                     expected_reversal = (
                         payload['id'], payload['reason'], payload['reversedBy'],
-                        payload['createdAt'],
                     )
-                    if saved_reversal != expected_reversal:
+                    saved_created = saved_reversal[3].isoformat() if saved_reversal and hasattr(saved_reversal[3], 'isoformat') else str(saved_reversal[3]) if saved_reversal else ''
+                    expected_created = datetime.fromisoformat(payload['createdAt'].replace('Z', '+00:00')).isoformat()
+                    if saved_reversal is None or saved_reversal[:3] != expected_reversal or saved_created != expected_created:
                         entry.conflict_status = 'PAYMENT_REVERSAL_CONFLICT'
+                        cursor.execute('ROLLBACK TO SAVEPOINT school_financial_operation')
+                        cursor.execute('RELEASE SAVEPOINT school_financial_operation')
                         continue
                     cursor.execute(
                         """UPDATE school_fee_payments SET status='REVERSED'
                            WHERE id=%s AND company_id=%s AND status='COMPLETED'""",
                         (payload['paymentId'], str(entry.company_id)),
                     )
+                    cursor.execute('RELEASE SAVEPOINT school_financial_operation')
                 elif entry.entity_type.startswith('school_'):
                     record = payload if payload.get('resource') else {}
                     resource = str(record.get('resource') or entry.entity_type.removeprefix('school_').replace('_', '-'))
                     record_key = str(record.get('recordKey', entry.entity_id))
                     record_data = record.get('data', {})
+                    if resource == 'assessment-structures' and record_data.get('status') == 'ACTIVE':
+                        scope = ':'.join(str(record_data.get(field) or '') for field in ('yearId', 'termId', 'classId'))
+                        cursor.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))',
+                                       (f'{entry.company_id}:assessment:{scope}',))
+                        cursor.execute(
+                            """SELECT id FROM school_records WHERE company_id=%s
+                               AND resource='assessment-structures' AND active=TRUE
+                               AND id<>%s AND data_json::jsonb->>'status'='ACTIVE'
+                               AND data_json::jsonb->>'yearId'=%s
+                               AND data_json::jsonb->>'termId'=%s
+                               AND data_json::jsonb->>'classId'=%s LIMIT 1""",
+                            (str(entry.company_id), entry.entity_id,
+                             str(record_data.get('yearId') or ''), str(record_data.get('termId') or ''),
+                             str(record_data.get('classId') or '')),
+                        )
+                        if cursor.fetchone():
+                            entry.conflict_status = 'ASSESSMENT_STRUCTURE_CONFLICT'
+                            continue
                     data_json = json.dumps(record_data, ensure_ascii=False)
                     active = bool(record.get('active', True))
+                    cursor.execute(
+                        """SELECT id, resource, record_key, data_json, active
+                           FROM school_records WHERE company_id=%s AND
+                             (id=%s OR (resource=%s AND lower(record_key)=lower(%s)))
+                           FOR UPDATE""",
+                        (str(entry.company_id), entry.entity_id, resource, record_key),
+                    )
+                    matching_rows = cursor.fetchall()
+                    if len(matching_rows) > 1 or (
+                        matching_rows and matching_rows[0][0] != entry.entity_id
+                    ):
+                        entry.conflict_status = 'DUPLICATE_STAFF_ID' if resource == 'teachers' else 'REMOTE_NEWER'
+                        continue
+                    if matching_rows:
+                        remote_row = matching_rows[0]
+                        remote_data = remote_row[3]
+                        if isinstance(remote_data, str):
+                            remote_data = json.loads(remote_data)
+                        remote_snapshot = (remote_row[1], remote_row[2], remote_data, bool(remote_row[4]))
+                        incoming_snapshot = (resource, record_key, record_data, active)
+                        if remote_snapshot == incoming_snapshot:
+                            committed_entries.append(entry)
+                            synced += 1
+                            continue
+                        prior = next((item for item in reversed(committed_entries)
+                            if item.company_id == entry.company_id and item.entity_type == entry.entity_type
+                            and item.entity_id == entry.entity_id), None)
+                        if prior is None:
+                            prior = session.scalar(select(SyncOutboxModel).where(
+                                SyncOutboxModel.company_id == entry.company_id,
+                                SyncOutboxModel.entity_type == entry.entity_type,
+                                SyncOutboxModel.entity_id == entry.entity_id,
+                                SyncOutboxModel.status == 'SYNCED',
+                            ).order_by(SyncOutboxModel.created_at.desc(), SyncOutboxModel.id.desc()).limit(1))
+                        if prior is None:
+                            entry.conflict_status = 'REMOTE_NEWER'
+                            continue
+                        prior_payload = json.loads(prior.payload_json or '{}')
+                        prior_snapshot = (
+                            prior_payload.get('resource'), prior_payload.get('recordKey'),
+                            prior_payload.get('data'), bool(prior_payload.get('active', True)),
+                        )
+                        if remote_snapshot != prior_snapshot:
+                            entry.conflict_status = 'REMOTE_NEWER'
+                            continue
                     if resource == 'exam-results':
                         cursor.execute(
                             """SELECT id, data_json, active FROM school_records
@@ -7762,14 +8838,23 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
                                updated_at, record_version, sync_status, origin_device_id)
                             VALUES (%s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP,
                                     1, 'SYNCED', 'local-device')
-                            ON CONFLICT (company_id, resource, record_key) DO UPDATE SET
-                              data_json = EXCLUDED.data_json, active = EXCLUDED.active,
-                              updated_at = CURRENT_TIMESTAMP,
-                              record_version = school_records.record_version + 1,
-                              sync_status = 'SYNCED'
+                            ON CONFLICT DO NOTHING
                             """,
                             (entry.entity_id, str(entry.company_id), resource, record_key, data_json, active),
                         )
+                        cursor.execute(
+                            """SELECT id, data_json, active FROM school_records
+                               WHERE company_id=%s AND resource=%s
+                                 AND lower(record_key)=lower(%s)""",
+                            (str(entry.company_id), resource, record_key),
+                        )
+                        saved_row = cursor.fetchone()
+                        if saved_row is None or saved_row[0] != entry.entity_id or (
+                            json.loads(saved_row[1]) if isinstance(saved_row[1], str)
+                            else saved_row[1]
+                        ) != record_data or bool(saved_row[2]) != active:
+                            entry.conflict_status = 'REMOTE_NEWER'
+                            continue
                 else:
                     continue
                 committed_entries.append(entry)
@@ -7778,6 +8863,7 @@ def sync_school_outbox_entries(session: Session, entries: list[SyncOutboxModel],
     processed_at = now_iso()
     for entry in committed_entries:
         entry.status = 'SYNCED'
+        entry.conflict_status = 'NONE'
         entry.processed_at = processed_at
     return synced
 
@@ -7869,16 +8955,50 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
                 local = session.get(SchoolRecord, row[0])
                 if local is None:
                     local = session.scalar(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == row[1], SchoolRecord.record_key == row[2]))
-                if local is not None and not remote_is_newer(row[6], local.updated_at): continue
-                pending = pending_edit(local.id if local else row[0])
-                if pending:
-                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
                 remote_data = row[3]
                 if isinstance(remote_data, str):
                     try:
                         remote_data = json.loads(remote_data)
                     except json.JSONDecodeError:
                         remote_data = {}
+                if local is not None and local.id == row[0]:
+                    try:
+                        local_data = json.loads(local.data_json or '{}')
+                    except json.JSONDecodeError:
+                        local_data = {}
+                    if (local.resource, local.record_key, local_data, bool(local.active)) == (
+                        row[1], row[2], remote_data, bool(row[4])
+                    ):
+                        # Equal contents are not a conflict even if cloud and
+                        # device clocks disagree about updated_at.
+                        continue
+                if (
+                    local is not None
+                    and local.company_id == company_id
+                    and local.resource == 'school-settings'
+                    and json.loads(local.data_json).get('settingsType')
+                        == 'FEE_STRUCTURE'
+                    and pending_edit(local.id)
+                ):
+                    # Defer fee-template conflicts to the locked upload check.
+                    continue
+
+                if local is not None and not remote_is_newer(row[6], local.updated_at): continue
+                pending = pending_edit(local.id if local else row[0])
+                if pending:
+                    prior = session.scalar(select(SyncOutboxModel).where(
+                        SyncOutboxModel.company_id == company_id,
+                        SyncOutboxModel.entity_id == pending.entity_id,
+                        SyncOutboxModel.status == 'SYNCED',
+                    ).order_by(SyncOutboxModel.created_at.desc(), SyncOutboxModel.id.desc()).limit(1))
+                    if prior is not None:
+                        acknowledged = json.loads(prior.payload_json or '{}')
+                        if (acknowledged.get('resource'), acknowledged.get('recordKey'),
+                            acknowledged.get('data'), bool(acknowledged.get('active', True))) == (
+                            row[1], row[2], remote_data, bool(row[4])
+                        ):
+                            continue
+                    pending.conflict_status = 'REMOTE_NEWER'; conflicts += 1; continue
                 if local is not None and row[1] == 'exam-results':
                     try:
                         local_data = json.loads(local.data_json or '{}')
@@ -7906,6 +9026,108 @@ def pull_school_cloud_changes(session: Session, company_id: int, cloud_url: str)
                 local.resource = row[1]; local.record_key = row[2]
                 local.data_json = json.dumps(remote_data, ensure_ascii=False)
                 local.active = row[4]; local.updated_at = cloud_iso(row[6]); pulled += 1
+
+            cursor.execute(
+                """SELECT a.id, a.branch_id, a.username, a.email, a.full_name,
+                          a.role, a.phone, a.staff_record_id, a.staff_id,
+                          a.position, a.department, a.active, a.permissions_json,
+                          a.created_at, c.password_hash, c.password_version,
+                          c.active_version
+                   FROM school_user_accounts a
+                   JOIN school_account_credentials c ON c.company_id=a.company_id
+                     AND c.account_type='STAFF' AND c.account_id=a.id
+                   WHERE a.company_id=%s ORDER BY a.created_at""",
+                (company_key,),
+            )
+            account_fields = (
+                'id', 'branchId', 'username', 'email', 'fullName', 'role',
+                'phone', 'staffRecordId', 'staffId', 'position', 'department',
+                'active', 'permissionsJson', 'createdAt',
+            )
+            for row in cursor.fetchall():
+                remote = dict(zip(account_fields, row[:14]))
+                remote['createdAt'] = cloud_iso(remote['createdAt'])
+                local_user = session.get(UserAccount, row[0])
+                if local_user is None:
+                    duplicate = session.scalar(select(UserAccount.id).where(
+                        UserAccount.company_id == company_id,
+                        func.lower(UserAccount.username) == str(row[2]).lower(),
+                    ).limit(1))
+                    if duplicate:
+                        conflicts += 1
+                        continue
+                    if row[7] and session.get(SchoolRecord, row[7]) is None:
+                        conflicts += 1
+                        continue
+                    if not row[14]:
+                        conflicts += 1
+                        continue
+                    local_user = UserAccount(
+                        id=row[0], company_id=company_id, branch_id=row[1],
+                        username=row[2], email=row[3], full_name=row[4], role=row[5],
+                        phone=row[6], staff_record_id=row[7], staff_id=row[8],
+                        position=row[9], department=row[10], active=bool(row[11]),
+                        permissions_json=row[12], created_at=remote['createdAt'],
+                        password_hash=row[14], password_version=int(row[15]),
+                        active_version=int(row[16]),
+                    )
+                    session.add(local_user)
+                    pulled += 1
+                else:
+                    current = school_user_account_payload(local_user)
+                    if any(current.get(key) != remote.get(key) for key in account_fields if key != 'createdAt'):
+                        pending = session.scalar(select(SyncOutboxModel).where(
+                            SyncOutboxModel.company_id == company_id,
+                            SyncOutboxModel.entity_type == 'school_user_account',
+                            SyncOutboxModel.entity_id == row[0],
+                            SyncOutboxModel.status == 'PENDING',
+                        ).limit(1))
+                        if pending:
+                            pending.conflict_status = 'REMOTE_NEWER'
+                            conflicts += 1
+                            continue
+                        prior = session.scalar(select(SyncOutboxModel).where(
+                            SyncOutboxModel.company_id == company_id,
+                            SyncOutboxModel.entity_type == 'school_user_account',
+                            SyncOutboxModel.entity_id == row[0],
+                            SyncOutboxModel.status == 'SYNCED',
+                        ).order_by(SyncOutboxModel.created_at.desc()).limit(1))
+                        previous = json.loads(prior.payload_json) if prior else None
+                        if previous is None or any(current.get(key) != previous.get(key)
+                                                   for key in account_fields if key != 'createdAt'):
+                            conflicts += 1
+                            continue
+                        for field, value in (
+                            ('branch_id', row[1]), ('username', row[2]), ('email', row[3]),
+                            ('full_name', row[4]), ('role', row[5]), ('phone', row[6]),
+                            ('staff_record_id', row[7]), ('staff_id', row[8]),
+                            ('position', row[9]), ('department', row[10]),
+                            ('active', bool(row[11])), ('permissions_json', row[12]),
+                        ):
+                            setattr(local_user, field, value)
+                        pulled += 1
+                    if int(row[15]) > (local_user.password_version or 0):
+                        local_user.password_hash = row[14]
+                        local_user.password_version = int(row[15])
+                    elif int(row[15]) == (local_user.password_version or 0) and row[14] != local_user.password_hash:
+                        conflicts += 1
+                    if int(row[16]) > (local_user.active_version or 0):
+                        local_user.active_version = int(row[16])
+                        local_user.active = bool(row[11])
+                snapshot = json.dumps(remote, sort_keys=True, ensure_ascii=False)
+                enqueue_outbox(session, company_id=company_id, branch_id='',
+                    entity_type='school_user_account', entity_id=row[0],
+                    operation='REMOTE_APPLIED', payload=remote,
+                    idempotency_key='school-user-remote:' + row[0] + ':'
+                        + hashlib.sha256(snapshot.encode('utf-8')).hexdigest()[:32])
+                session.flush()
+                remote_history = session.scalar(select(SyncOutboxModel).where(
+                    SyncOutboxModel.idempotency_key == 'school-user-remote:' + row[0] + ':'
+                    + hashlib.sha256(snapshot.encode('utf-8')).hexdigest()[:32]
+                ))
+                if remote_history and remote_history.status == 'PENDING':
+                    remote_history.status = 'SYNCED'
+                    remote_history.processed_at = now_iso()
 
             cursor.execute(
                 """SELECT id, student_id, academic_year_id, term_id, receipt_number,
@@ -8273,6 +9495,27 @@ def enqueue_outbox(session: Session, *, company_id: int, branch_id: str, entity_
             status='PENDING', created_at=now_iso(),
         ))
 
+
+def school_user_account_payload(user: UserAccount) -> dict:
+    return {
+        'id': user.id, 'companyId': str(user.company_id), 'branchId': user.branch_id,
+        'username': user.username, 'email': user.email, 'fullName': user.full_name,
+        'role': user.role, 'phone': user.phone,
+        'staffRecordId': user.staff_record_id, 'staffId': user.staff_id,
+        'position': user.position, 'department': user.department,
+        'active': bool(user.active), 'permissionsJson': user.permissions_json,
+        'createdAt': user.created_at,
+    }
+
+
+def enqueue_school_user_account(session: Session, user: UserAccount) -> None:
+    enqueue_outbox(
+        session, company_id=user.company_id, branch_id='',
+        entity_type='school_user_account', entity_id=user.id, operation='UPSERT',
+        payload=school_user_account_payload(user),
+        idempotency_key=f'school-user-account:{user.id}:{uuid4()}',
+    )
+
 def enqueue_school_credential(
     session: Session,
     *,
@@ -8291,6 +9534,7 @@ def enqueue_school_credential(
         return
     updated_at = now_iso()
     payload = {
+        'companyId': str(company_id),
         'accountType': account_type,
         'accountId': account_id,
         'branchId': branch_id,
@@ -9449,3 +10693,7 @@ def beverage_setup_create_staff(payload: CompanyUserCreatePayload, request: Requ
                              action='headquarters_user_created', target_user_id=user.id, created_at=now_iso()))
         session.commit()
         return dict(to_staff_payload(user), branchName='Headquarters')
+
+
+from .school_assessment_routes import router as school_assessment_router
+app.include_router(school_assessment_router)

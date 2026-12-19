@@ -16,7 +16,13 @@ def without_missing_roles(migration: str, roles: set[str]) -> str:
             return statement
         allowed = [name.strip() for name in recipients.split(',') if name.strip() in roles | {'PUBLIC'}]
         return body + verb + ', '.join(allowed) + ';' if allowed else ''
-    return re.sub(r'(?:CREATE POLICY|GRANT|REVOKE)\b[^;]*;', rewrite, migration)
+    # Dollar-quoted PL/pgSQL bodies may contain words such as REVOKE inside
+    # dynamic SQL strings. Rewriting those fragments corrupts the function.
+    pieces = re.split(r'(\$\$.*?\$\$)', migration, flags=re.DOTALL)
+    return ''.join(
+        piece if index % 2 else re.sub(r'(?:CREATE POLICY|GRANT|REVOKE)\b[^;]*;', rewrite, piece)
+        for index, piece in enumerate(pieces)
+    )
 
 
 def ensure_school_cloud_schema(database_url: str, *, existing_connection=None, support_plain_postgres=False) -> str:
@@ -33,6 +39,8 @@ def ensure_school_cloud_schema(database_url: str, *, existing_connection=None, s
     context = nullcontext(existing_connection) if existing_connection is not None else psycopg.connect(connect_url, connect_timeout=10)
     with context as connection:
         with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL lock_timeout = '5s'")
+            cursor.execute("SET LOCAL statement_timeout = '30s'")
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext('yenkasa-school-schema-migrations'))")
             cursor.execute("SELECT to_regclass('public.companies') IS NOT NULL")
             had_school_schema = bool(cursor.fetchone()[0])
@@ -81,6 +89,7 @@ def ensure_school_cloud_schema(database_url: str, *, existing_connection=None, s
                 'companies', 'school_profiles', 'school_setup_progress',
                 'academic_years', 'academic_terms', 'school_records',
                 'school_account_credentials', 'password_recovery_requests',
+                'school_user_accounts',
                 'account_recovery_codes', 'account_security_events',
                 'staff_id_sequences', 'school_fee_legacy_balances',
                 'school_fee_payments', 'school_fee_payment_allocations',

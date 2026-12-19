@@ -146,6 +146,10 @@ def school_fees_router():
                 amount = 0
             if not persist:
                 return max(0, amount)
+            if amount <= 0:
+                # Zero is the absence of a historical balance, not a
+                # financial record to replicate across devices.
+                return 0
             balance = SchoolFeeLegacyBalance(
                 id=str(uuid4()),
                 company_id=company_id,
@@ -612,11 +616,17 @@ def school_fees_router():
             return {'assignments': results}
 
     @router.post('/templates/{template_id}/apply')
-    def apply_template(template_id: str, request: Request):
+    def apply_template(
+        template_id: str,
+        request: Request,
+        update_existing_unpaid: bool = False,
+    ):
         company_id, actor_id, _, _ = authorize(request, 'school_fee_assignments_manage')
         now = now_iso()
         created = 0
         skipped = 0
+        updated = 0
+        protected = 0
         with Session(engine) as session:
             if session.get_bind().dialect.name == 'sqlite':
                 session.connection().exec_driver_sql('BEGIN IMMEDIATE')
@@ -632,6 +642,21 @@ def school_fees_router():
             term = session.scalar(select(AcademicTerm).where(AcademicTerm.id == config['termId'], AcademicTerm.company_id == company_id, AcademicTerm.academic_year_id == config['academicYearId']))
             if year is None or term is None:
                 raise HTTPException(422, 'Invalid academic period')
+            billed_records = {}
+            paid_fee_ids = set()
+            if update_existing_unpaid:
+                paid_fee_ids.update(session.scalars(
+                    select(SchoolFeePaymentAllocation.fee_record_id).where(
+                        SchoolFeePaymentAllocation.company_id == company_id
+                    )
+                ).all())
+                paid_fee_ids.update(session.scalars(
+                    select(SchoolFeeLegacyBalance.fee_record_id).where(
+                        SchoolFeeLegacyBalance.company_id == company_id,
+                        SchoolFeeLegacyBalance.amount_pesewas > 0,
+                    )
+                ).all())
+
             billed_targets = set()
             historical_targets = set()
             for fee in session.scalars(select(SchoolRecord).where(
@@ -646,6 +671,7 @@ def school_fees_router():
                         historical_targets.add(target)
                         if fee_matches_period(data, year, term, dated=True):
                             billed_targets.add(target)
+                            billed_records.setdefault(target, {})[fee.id] = fee
             students = session.scalars(select(SchoolRecord).where(SchoolRecord.company_id == company_id, SchoolRecord.resource == 'students', SchoolRecord.active.is_(True))).all()
             for student in students:
                 data = record_data(student)
@@ -662,8 +688,87 @@ def school_fees_router():
                                 SchoolFeeAssignmentKey.company_id == company_id,
                                 SchoolFeeAssignmentKey.assignment_key == key,
                             ))):
-                        skipped += 1
+                        if not update_existing_unpaid:
+                            skipped += 1
+                            continue
+
+                        matches = {}
+                        for identity in (student.id, student.record_key):
+                            matches.update(billed_records.get(
+                                (identity, description.casefold()), {}
+                            ))
+
+                        if not matches:
+                            # Historical admission fees remain unchanged.
+                            skipped += 1
+                            continue
+
+                        if len(matches) != 1:
+                            protected += 1
+                            continue
+
+                        existing = next(iter(matches.values()))
+                        existing_data = record_data(existing)
+                        new_amount = item['amountPesewas']
+
+                        if fee_amount_pesewas(existing_data) == new_amount:
+                            skipped += 1
+                            continue
+
+                        # Only revise obligations from this exact template
+                        # and academic period.
+                        if (
+                            existing_data.get('feeTemplateId') != template.id
+                            or existing_data.get('academicYearId') != year.id
+                            or existing_data.get('termId') != term.id
+                        ):
+                            protected += 1
+                            continue
+
+                        try:
+                            legacy_paid = Decimal(str(
+                                existing_data.get('paidAmount') or 0
+                            )) != 0
+                        except Exception:
+                            legacy_paid = True
+
+                        if existing.id in paid_fee_ids or legacy_paid:
+                            protected += 1
+                            continue
+
+                        existing_data['amountPesewas'] = new_amount
+                        existing_data['amount'] = new_amount / 100
+                        existing.data_json = json.dumps(
+                            existing_data, ensure_ascii=False
+                        )
+                        existing.updated_at = now
+
+                        enqueue_outbox(
+                            session,
+                            company_id=company_id,
+                            branch_id='',
+                            entity_type='school_fees',
+                            entity_id=existing.id,
+                            operation='UPSERT',
+                            payload=school_record_payload(existing),
+                            idempotency_key=(
+                                f'school-fee-revision:{existing.id}:{uuid4()}'
+                            ),
+                        )
+
+                        session.add(AuditLog(
+                            id=str(uuid4()),
+                            company_id=company_id,
+                            branch_id='',
+                            actor_user_id=actor_id,
+                            action='school_fee_assignment_updated',
+                            target_user_id=existing.id,
+                            created_at=now,
+                        ))
+
+                        updated += 1
                         continue
+
                     record_id = str(uuid4())
                     amount = item['amountPesewas']
                     fee_data = {'studentNumber': student.record_key, 'studentRecordId': student.id, 'className': data.get('className', ''), 'feeName': description, 'amount': amount / 100, 'amountPesewas': amount, 'paidAmount': 0, 'dueDate': '', 'academicYearId': year.id, 'academicYear': year.name, 'termId': term.id, 'term': term.name, 'feeTemplateId': template.id, 'billingFrequency': frequency}
@@ -679,7 +784,13 @@ def school_fees_router():
                     created += 1
             session.add(AuditLog(id=str(uuid4()), company_id=company_id, branch_id='', actor_user_id=actor_id, action='school_fee_template_applied', target_user_id=template.id, created_at=now))
             session.commit()
-        return {'created': created, 'skipped': skipped}
+        result = {'created': created, 'skipped': skipped}
+        if update_existing_unpaid:
+            result.update({
+                'updated': updated,
+                'protected': protected,
+            })
+        return result
 
     @router.post('/assignments')
     def create_assignment(payload: SchoolFeeAssignmentPayload, request: Request):

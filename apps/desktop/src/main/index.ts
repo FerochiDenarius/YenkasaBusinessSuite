@@ -843,6 +843,7 @@ async function workspaceCloudEnvironment(workspace: Workspace | undefined): Prom
   if (!workspace) return {};
   const configPath = join(workspaces.path(workspace), 'cloud-database-config.json');
   const configured = cloudEnvironment(configPath);
+  if (!configured.CLOUD_DATABASE_URL) console.warn('[workspace] Saved cloud credential unavailable to this development process.');
   if (!configured.CLOUD_DATABASE_URL) return {};
   try {
     const stored = readStoredCloudConfig(configPath);

@@ -83,11 +83,16 @@ export function SchoolFeeStructureSettings() {
   }
   async function applyTemplate() {
     if (busy || !template || !eligibleStudents.length) return;
-    if (!window.confirm('Apply all saved school fees (including manual fees) to ' + eligibleStudents.length + ' eligible students in ' + className + '? Existing obligations will be preserved. Admission-once fees already billed in any term will be skipped.')) return;
+    if (!window.confirm('Apply all saved school fees (including manual fees) to ' + eligibleStudents.length + ' eligible students in ' + className + '? Existing unpaid fees from this template and period will be updated. Fees with payments and historical obligations will be preserved.')) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await schoolFeesApi.applyTemplate(template.id);
-      setMessage(result.created + ' fee assignments created; ' + result.skipped + ' existing assignments skipped.');
+      setMessage(
+        result.created + ' created; ' +
+        result.updated + ' updated; ' +
+        result.skipped + ' unchanged or historical; ' +
+        result.protected + ' protected assignments.'
+      );
       setRows((await schoolFeesApi.assignments(year, term)).assignments);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to apply template.'); }
     finally { setBusy(false); }

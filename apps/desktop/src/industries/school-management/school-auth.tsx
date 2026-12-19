@@ -53,6 +53,7 @@ export const SCHOOL_PAGE_PERMISSIONS: Record<string, string> = {
   'Teachers & Staff': 'teachers_view',
   'School Fees': 'school_fees_view',
   Attendance: 'attendance_view',
+  'Academic Reports': 'school_academic_reports_access',
   Examinations: 'examinations_view',
   Timetable: 'timetable_view',
   Reports: 'school_reports_view',
@@ -388,7 +389,14 @@ export function useSchoolAuth() {
 export function hasSchoolPermission(
   identity: SchoolIdentity,
   permission: string,
-) {
+): boolean {
+  if (permission === 'school_academic_reports_access') {
+    return Boolean(identity && ['school_assessment_setup', 'school_assessment_review', 'school_assessment_entry'].some(key => hasSchoolPermission(identity, key)));
+  }
+  if (identity?.kind === 'staff' && identity.session.role === 'TEACHER') {
+    if (permission === 'school_assessment_entry') return true;
+    if (['school_reports_view', 'school_assessment_setup', 'school_assessment_review'].includes(permission)) return false;
+  }
   if (['examinations_review', 'examinations_approve', 'examinations_publish'].includes(permission)) return identity?.kind === 'staff' && identity.session.role === 'HEADMASTER';
   if (identity?.kind === 'staff' && identity.session.role === 'HEADMASTER' && ['reports_view', 'examinations_view'].includes(permission)) return true;
   if (permission === 'owner_settings') return identity?.kind === 'owner';

@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from pathlib import Path
@@ -259,6 +260,7 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
     required_tables = [
         'companies', 'school_profiles', 'school_setup_progress', 'academic_years',
         'academic_terms', 'school_records', 'school_account_credentials',
+        'school_user_accounts',
         'password_recovery_requests', 'account_recovery_codes',
         'account_security_events', 'staff_id_sequences', 'school_fee_legacy_balances',
         'school_fee_payments', 'school_fee_payment_allocations',
@@ -308,8 +310,34 @@ def test_cloud_connection_initializes_schema_without_publishable_key(monkeypatch
         '0001_school_cloud', '0002_account_recovery',
         '0003_school_profile_abbreviation', '0004_school_fee_ledger',
         '0005_workspace_identity', '0006_workspace_manifest',
+        '0007_school_user_accounts',
     }
     assert 'NeverReturned' not in response.text
+
+
+def test_untracked_school_account_recovery_is_idempotent(isolated_school_engine):
+    from uuid import uuid4
+    from app.main import UserAccount, queue_untracked_school_accounts
+
+    account_id = str(uuid4())
+    with Session(isolated_school_engine) as session:
+        session.add(UserAccount(
+            id=account_id, company_id=1, branch_id='',
+            username='imported.teacher', full_name='Imported Teacher',
+            role='TEACHER', password_hash='existing-hash',
+            permissions_json='[]', created_at='2026-12-16T10:52:58+00:00',
+        ))
+        session.commit()
+    with Session(isolated_school_engine) as session:
+        assert queue_untracked_school_accounts(session, 1) == 1
+        session.commit()
+        assert queue_untracked_school_accounts(session, 1) == 0
+        entries = session.query(SyncOutboxModel).filter_by(
+            entity_type='school_user_account', entity_id=account_id,
+        ).all()
+        assert len(entries) == 1
+        assert entries[0].operation == 'RECOVER_MISSING'
+        assert 'existing-hash' not in entries[0].payload_json
 
 def test_branches_require_headquarters_role_and_persist():
     client = TestClient(app)
@@ -1344,6 +1372,14 @@ def test_school_user_creation_is_owner_only_branchless_hashed_and_duplicate_safe
     assert account['staffId'] == ''
     assert 'password' not in account and 'passwordHash' not in account
     assert 'TeacherPass123' not in created.text
+    with Session(isolated_school_engine) as session:
+        metadata_events = session.query(SyncOutboxModel).filter_by(
+            entity_type='school_user_account', entity_id=account['id'],
+        ).all()
+        assert len(metadata_events) == 1
+        metadata = json.loads(metadata_events[0].payload_json)
+        assert metadata['staffRecordId'] == ''
+        assert 'password' not in metadata and 'passwordHash' not in metadata
 
     duplicate = client.post('/api/school/users', headers=owner, json={**payload, 'username': 'VALIDATION.TEACHER'})
     assert duplicate.status_code == 409

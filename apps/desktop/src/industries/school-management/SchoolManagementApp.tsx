@@ -24,6 +24,7 @@ import {
 import { SchoolSetupPage } from './SchoolSetupPage';
 import { SchoolSettingsPage } from './SchoolSettingsPage';
 import { SchoolReportsPage } from './SchoolReportsPage';
+import { SchoolAcademicReports } from './SchoolAcademicReports';
 import { SchoolResourcePage } from './SchoolResourcePage';
 import { SchoolFeesPage } from './SchoolFeesPage';
 import { SchoolDashboardPage } from './SchoolDashboardPage';
@@ -63,6 +64,7 @@ const schoolNavigation = [
   { label: 'Teachers & Staff', icon: GraduationCap },
   { label: 'School Fees', icon: CreditCard },
   { label: 'Attendance', icon: ClipboardCheck },
+  { label: 'Academic Reports', icon: GraduationCap },
   { label: 'Examinations', icon: BookOpenCheck },
   { label: 'Timetable', icon: CalendarDays },
   { label: 'Reports', icon: ChartNoAxesColumn },
@@ -101,6 +103,7 @@ function SchoolManagementShell() {
   const [selectedPlan, selectPlan] = useState<SchoolPlan | null>(null);
   const [active, setActive] = useState('School Login');
   const [examinationInitialTab, setExaminationInitialTab] = useState<'exams' | 'results'>('exams');
+  const [openClassAssessment, setOpenClassAssessment] = useState(false);
   useEffect(() => {
     if (active !== 'Subscription') selectPlan(null);
   }, [active]);
@@ -387,6 +390,7 @@ function SchoolManagementShell() {
         'Teachers & Staff',
         'School Fees',
         'Attendance',
+        'Academic Reports',
         'Examinations',
         'Timetable',
         'Reports',
@@ -407,6 +411,7 @@ function SchoolManagementShell() {
     setSetupNotice('');
     setDeniedMessage('');
     if (label === 'Examinations') setExaminationInitialTab(examinationTab);
+    if (label === 'Academic Reports') setOpenClassAssessment(false);
     setActive(label);
     setSidebarOpen(false);
   };
@@ -779,6 +784,12 @@ function SchoolManagementShell() {
                 />
               </SchoolPermissionGuard>
             </SchoolAuthenticationGuard>
+          ) : active === 'Academic Reports' ? (
+            <SchoolAuthenticationGuard>
+              <SchoolPermissionGuard permission="school_academic_reports_access">
+                <SchoolAcademicReports initialTab={openClassAssessment ? 'class' : undefined} />
+              </SchoolPermissionGuard>
+            </SchoolAuthenticationGuard>
           ) : active === 'Reports' ? (
             <SchoolAuthenticationGuard>
               <SchoolPermissionGuard permission="school_reports_view">
@@ -805,6 +816,7 @@ function SchoolManagementShell() {
                   }
                   isOwner={identity?.kind === 'owner'}
                   initialTab={examinationInitialTab}
+                  onOpenAssessment={() => { navigate('Academic Reports'); setOpenClassAssessment(true); }}
                   module={
                     active as
                       | 'Dashboard'

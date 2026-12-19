@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, BookOpen, Box, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Wallet } from 'lucide-react';
+import { BarChart3, Box, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Wallet } from 'lucide-react';
 import { schoolRecordsApi, schoolReportApi, type SchoolFinancialReport, type SchoolRecord, type SchoolReportContext } from '../../renderer/api';
 import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 import { createSchoolReportWorkbook, type ReportCell as Cell, type ReportTable as Table } from './school-report-workbook';
@@ -9,7 +9,6 @@ const categories = [
   { id: 'students', label: 'Student Reports', icon: GraduationCap, resources: ['students'] },
   { id: 'finance', label: 'Financial Reports', icon: Wallet, resources: [] },
   { id: 'attendance', label: 'Attendance Reports', icon: CalendarCheck, resources: ['attendance', 'students'] },
-  { id: 'academic', label: 'Academic Reports', icon: BookOpen, resources: ['examinations'] },
   { id: 'results', label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations'] },
   { id: 'terminal', label: 'Terminal Reports', icon: FileText, resources: ['exam-results', 'examinations', 'attendance'] },
   { id: 'staff', label: 'Staff Reports', icon: Users, resources: ['teachers'] },
@@ -95,6 +94,7 @@ function financialTables(data: SchoolFinancialReport, kind: FinancialType, notes
 }
 
 export function SchoolReportsPage({ resources }: { resources: string[] }) {
+  const availableCategories = categories;
   const [category, setCategory] = useState<Category>(categories[0]);
   const [financialType, setFinancialType] = useState<FinancialType>('summary');
   const [filters, setFilters] = useState(defaults);
@@ -140,11 +140,11 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
   const selectedTerm = selectedYear?.periods.find(item => item.name === term);
   const students = records.students ?? [];
   const exams = records.examinations ?? [];
-  const examCategory = ['academic', 'results', 'terminal'].includes(category.id);
-  const classFilter = ['students', 'attendance', 'academic', 'results', 'terminal', 'finance'].includes(category.id);
+  const examCategory = ['results', 'terminal'].includes(category.id);
+  const classFilter = ['students', 'attendance', 'results', 'terminal', 'finance'].includes(category.id);
   const studentFilter = ['students', 'attendance', 'results', 'terminal', 'finance'].includes(category.id);
   const transactionReport = category.id === 'finance' && ['methods', 'daily', 'transactions', 'reversals'].includes(financialType);
-  const dateFilter = ['students', 'attendance', 'academic', 'results'].includes(category.id) || transactionReport;
+  const dateFilter = ['students', 'attendance', 'results'].includes(category.id) || transactionReport;
   const classOptions = options([...students.map(item => item.data.className), ...exams.map(item => item.data.className)]);
   const streamOptions = options(students.filter(item => matches(item.data.className, className)).map(item => item.data.stream));
   const studentOptions = students.filter(item => matches(item.data.className, className) && matches(item.data.stream, stream));
@@ -155,8 +155,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
     if (!access || category.resources.some(key => !records[key])) { setError('The required school records could not be loaded with this account.'); return; }
     const selectedStudents = studentOptions.filter(item => matches(item.data.studentNumber || item.recordKey, student));
     const studentsByNumber = new Map(selectedStudents.map(item => [normalize(item.data.studentNumber || item.recordKey), item.data]));
-    const examsInScope = exams.filter(({data}) => matches(data.academicYear, year) && matches(data.period, term) &&
-      matches(data.className, className) && matches(data.subject, subject) && inRange(data.date, from, to));
     const attendance = (records.attendance ?? []).filter(({data}) => studentsByNumber.has(normalize(data.studentNumber)) &&
       inRange(data.date, from, to) &&
       inRange(data.date, selectedTerm?.startDate || selectedYear?.startDate || '', selectedTerm?.endDate || selectedYear?.endDate || ''));
@@ -189,9 +187,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
       }
       case 'attendance':
         table(['Date','Student ID','Student','Status'], uniqueAttendance.map(({data}) => [text(data.date),text(data.studentNumber), studentName(studentsByNumber.get(normalize(data.studentNumber))!),text(data.status)]));
-        break;
-      case 'academic':
-        table(['Examination','Class','Subject','Date','Year','Term'], examsInScope.map(({data}) => [text(data.title),text(data.className),text(data.subject),text(data.date),text(data.academicYear),text(data.period)]));
         break;
       case 'results':
         setNotice('Official results require a recorded approval from the school examination system.');
@@ -229,7 +224,7 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
   return <section className="school-module-page school-reports">
     <header className="school-reports-heading"><BarChart3 aria-hidden="true" /><div><h1>Reports</h1><p>Generate and manage school reports.</p></div></header>
     <div className="school-report-categories" role="tablist" aria-label="Report categories">
-      {categories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" role="tab" disabled={'deferred' in item || !item.resources.every(key => resources.includes(key))} aria-selected={category.id === item.id} className={category.id === item.id ? 'active' : ''} onClick={() => select({ ...item, icon: Icon })}>
+      {availableCategories.map(({icon: Icon, ...item}) => <button key={item.id} type="button" role="tab" disabled={'deferred' in item || !item.resources.every(key => resources.includes(key))} aria-selected={category.id === item.id} className={category.id === item.id ? 'active' : ''} onClick={() => select({ ...item, icon: Icon })}>
         <Icon aria-hidden="true" /><strong>{item.label}{'deferred' in item ? ' · Coming soon' : ''}</strong>
       </button>)}
     </div>
@@ -252,7 +247,7 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
       <form className="school-report-controls" onSubmit={event => { event.preventDefault(); generate(); }}>
         <h2>Generate report</h2>
         <label>Report type<select value={category.id} onChange={event => select(categories.find(item => item.id === event.target.value)!)}>
-          {categories.map(item => <option value={item.id} key={item.id} disabled={'deferred' in item}>{item.label}{'deferred' in item ? ' (Coming soon)' : ''}</option>)}
+          {availableCategories.map(item => <option value={item.id} key={item.id} disabled={'deferred' in item}>{item.label}{'deferred' in item ? ' (Coming soon)' : ''}</option>)}
         </select></label>
         {category.id === 'finance' && <label>Financial report<select value={financialType} onChange={event => { setFinancialType(event.target.value as FinancialType); setReport([]); setFinancialSummary(undefined); setNotice(''); }}>
           {financialTypes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

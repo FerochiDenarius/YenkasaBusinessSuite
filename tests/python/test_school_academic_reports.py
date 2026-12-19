@@ -1,0 +1,160 @@
+import json
+import os
+import sys
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+os.environ['LOCAL_DATABASE_URL'] = 'sqlite://'
+os.environ['APP_ENV'] = 'testing'
+os.environ['DEVICE_ACTIVATION_REQUIRED'] = 'false'
+sys.path.insert(0, str(Path(__file__).parents[2] / 'services' / 'local-api'))
+
+from app.main import (AcademicTerm, AcademicYear, Base, Company, Owner, SchoolProfile,
+                      SchoolRecord, SyncOutboxModel, UserAccount, app,
+                      owner_sessions, school_user_sessions)
+
+
+@pytest.fixture()
+def school(monkeypatch):
+    database = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+    Base.metadata.create_all(database)
+    monkeypatch.setattr('app.main.engine', database)
+    ids = {key: str(uuid4()) for key in ('year', 'term', 'class', 'subject', 'student', 'teacher', 'exam', 'user')}
+    def record(resource, key, data, row_id=None):
+        return SchoolRecord(id=row_id or str(uuid4()), company_id=1, resource=resource,
+                            record_key=key, data_json=json.dumps(data), active=True,
+                            created_at='2026-12-18T00:00:00+00:00', updated_at='2026-12-18T00:00:00+00:00')
+    with Session(database) as session:
+        session.add(Company(id=1, workspace_id=str(uuid4()), registered_name='Test School',
+                            trading_name='Test School', category='Education', email='test@example.invalid',
+                            phone='', country='Ghana', address='', currency='GHS', timezone='Africa/Accra',
+                            brand_color='#123B70', industry_profile='SCHOOL_MANAGEMENT'))
+        session.add(SchoolProfile(id=str(uuid4()), company_id=1, school_name='Test School',
+                                  school_type='BASIC_SCHOOL', school_levels_json='["PRIMARY"]',
+                                  country='Ghana', region='Accra', address='Accra', setup_status='COMPLETED'))
+        session.add(AcademicYear(id=ids['year'], company_id=1, name='2026', start_date='2026-01-01',
+                                 end_date='2026-12-31', period_type='TERMS', active=True))
+        session.add(AcademicTerm(id=ids['term'], company_id=1, academic_year_id=ids['year'],
+                                 name='Term 1', start_date='2026-01-01', end_date='2026-04-01',
+                                 sort_order=1, active=True, is_current=True))
+        session.add_all([
+            record('classes', 'Primary 1', {'name': 'Primary 1', 'educationalLevel': 'PRIMARY'}, ids['class']),
+            record('subjects', 'MATH', {'name': 'Mathematics', 'code': 'MATH'}, ids['subject']),
+            record('students', 'STU-1', {'studentNumber': 'STU-1', 'firstName': 'Ada', 'lastName': 'Test', 'className': 'Primary 1'}, ids['student']),
+            record('teachers', 'STAFF-1', {'staffNumber': 'STAFF-1', 'fullName': 'Test Teacher', 'subject': 'Mathematics'}, ids['teacher']),
+            record('timetable', 'timetable-1', {'teacher': 'Test Teacher', 'className': 'Primary 1', 'subject': 'Mathematics'}),
+            record('grading', 'default', {'assessments': [{'name': 'Legacy', 'weight': 100}],
+                'gradeBoundaries': [{'minimum': 0, 'maximum': 49.99, 'grade': 'F'},
+                                    {'minimum': 50, 'maximum': 100, 'grade': 'A'}], 'passMark': 50}),
+            record('examinations', 'Final Examination', {'title': 'Final Examination', 'className': 'Primary 1',
+                'subject': 'Mathematics', 'academicYear': '2026', 'period': 'Term 1', 'date': '2026-03-01'}, ids['exam']),
+        ])
+        owner = Owner(company_id=1, full_name='Owner', role='School Owner', phone='',
+                      email='owner@example.invalid', password_hash='test-hash')
+        session.add(owner)
+        session.add(UserAccount(id=ids['user'], company_id=1, branch_id='', username='teacher',
+            email='teacher@example.invalid', full_name='Test Teacher', role='TEACHER',
+            password_hash='test-hash', staff_record_id=ids['teacher'], staff_id='STAFF-1',
+            permissions_json=json.dumps(['examinations_view','examinations_create','examinations_edit']),
+            active=True, created_at='2026-12-18T00:00:00+00:00'))
+        session.commit()
+        owner_id = owner.id
+    owner_token, teacher_token = str(uuid4()), str(uuid4())
+    owner_sessions[owner_token] = owner_id
+    school_user_sessions[teacher_token] = ids['user']
+    yield TestClient(app), database, ids, {'X-Owner-Session': owner_token}, {'X-School-User-Session': teacher_token}
+    owner_sessions.pop(owner_token, None)
+    school_user_sessions.pop(teacher_token, None)
+    database.dispose()
+
+
+@pytest.mark.parametrize('ca,exam,weighted', [(30,70,25.2),(40,60,33.6),(50,50,42)])
+def test_academic_structure_scores_and_final_exam(school, ca, exam, weighted):
+    client, database, ids, owner, teacher = school
+    activities = [{'id': 'cw', 'name': 'Classwork', 'maxMarks': 40},
+                  {'id': 'project', 'name': 'Project', 'maxMarks': 60}]
+    base = {'name': 'Term Assessment', 'yearId': ids['year'], 'termId': ids['term'],
+            'classIds': [ids['class']], 'caPercent': ca, 'examPercent': exam,
+            'activities': activities}
+    assert client.post('/api/school/assessments/structures', headers=teacher, json=base).status_code == 403
+    assert client.post('/api/school/assessments/structures', headers=owner,
+                       json={**base, 'examPercent': exam-1}).status_code == 422
+    assert client.post('/api/school/assessments/structures', headers=owner,
+                       json={**base, 'activities': activities[:1]}).status_code == 422
+    applied = client.post('/api/school/assessments/structures', headers=owner, json=base)
+    assert applied.status_code == 200, applied.text
+    assert client.post('/api/school/assessments/structures', headers=owner, json=base).status_code == 409
+    structure_id = applied.json()['structures'][0]['id']
+    context = client.get('/api/school/assessments/context', headers=teacher)
+    assert context.status_code == 200, context.text
+    assert context.json()['assignedPairs'] == [{'classId': ids['class'], 'subjectId': ids['subject']}]
+    query = {'year_id': ids['year'], 'term_id': ids['term'], 'class_id': ids['class'], 'subject_id': ids['subject']}
+    register = client.get('/api/school/assessments/register', headers=teacher, params=query)
+    assert register.status_code == 200 and register.json()['students'][0]['weightedAssessment'] is None
+    score_base = {'yearId': ids['year'], 'termId': ids['term'], 'classId': ids['class'],
+                  'subjectId': ids['subject'], 'structureId': structure_id}
+    endpoint = f"/api/school/assessments/scores/{ids['student']}"
+    assert client.put(endpoint, headers=teacher,
+                      json={**score_base, 'activityId': 'cw', 'score': -1}).status_code == 422
+    assert client.put(endpoint, headers=teacher,
+                      json={**score_base, 'activityId': 'cw', 'score': 41}).status_code == 422
+    assert client.put(endpoint, headers=teacher,
+                      json={**score_base, 'activityId': 'cw', 'score': 34}).status_code == 200
+    assert client.post('/api/school/assessments/submission', headers=teacher,
+                       json={**score_base, 'action': 'SUBMITTED'}).status_code == 422
+    assert client.put(endpoint, headers=teacher,
+                      json={**score_base, 'activityId': 'project', 'score': 50}).status_code == 200
+    register = client.get('/api/school/assessments/register', headers=teacher, params=query).json()
+    assert register['students'][0]['rawTotal'] == 84
+    assert register['students'][0]['weightedAssessment'] == weighted
+    preview = client.get(f"/api/school/assessments/exam-preview/{ids['exam']}", headers=teacher).json()
+    assert preview['students'][0]['weightedAssessment'] is None
+    draft = client.post('/api/school/records/exam-results', headers=teacher, json={'recordKey': 'final-1', 'data': {
+        'submissionType': 'EXAM_RESULTS_SUBMISSION', 'assessmentMode': 'ACADEMIC_REPORTS_V1',
+        'examinationId': ids['exam'], 'status': 'DRAFT',
+        'results': [{'studentNumber': 'STU-1', 'examScore': exam-8, 'assessmentScore': 99}]}})
+    assert draft.status_code == 200, draft.text
+    result = draft.json()['record']
+    assert result['data']['results'][0]['assessmentScore'] is None
+    assert client.put(f"/api/school/records/exam-results/{result['id']}", headers=teacher,
+        json={'recordKey': result['recordKey'], 'data': {**result['data'], 'status': 'SUBMITTED'}}).status_code == 422
+    submitted = client.post('/api/school/assessments/submission', headers=teacher,
+                            json={**score_base, 'action': 'SUBMITTED'})
+    assert submitted.status_code == 200, submitted.text
+    submission_id = submitted.json()['record']['id']
+    assert client.put(endpoint, headers=teacher,
+                      json={**score_base, 'activityId': 'cw', 'score': 20}).status_code == 409
+    approved = client.post(f'/api/school/assessments/submissions/{submission_id}/review',
+                           headers=owner, json={'action': 'APPROVED'})
+    assert approved.status_code == 200, approved.text
+    preview = client.get(f"/api/school/assessments/exam-preview/{ids['exam']}", headers=teacher).json()
+    assert preview['students'][0]['weightedAssessment'] == weighted
+    final = client.put(f"/api/school/records/exam-results/{result['id']}", headers=teacher,
+        json={'recordKey': result['recordKey'], 'data': {**result['data'], 'status': 'SUBMITTED',
+            'results': [{'studentNumber': 'STU-1', 'examScore': exam-8, 'assessmentScore': 99}]}})
+    assert final.status_code == 200, final.text
+    row = final.json()['record']['data']['results'][0]
+    assert row['assessmentScore'] == weighted
+    assert row['examScore'] == exam-8
+    assert row['score'] == weighted + exam-8
+    assert row['grade'] == 'A'
+    assert final.json()['record']['data']['assessmentStructureId'] == structure_id
+    revised = client.post('/api/school/assessments/structures', headers=owner,
+        json={**base, 'replaceGroupId': applied.json()['groupId'],
+              'activities': [{'id': 'assignment', 'name': 'Assignment', 'maxMarks': 100}]})
+    assert revised.status_code == 200 and revised.json()['version'] == 2
+    with Session(database) as session:
+        historical = session.get(SchoolRecord, result['id'])
+        assert json.loads(historical.data_json)['assessmentStructureId'] == structure_id
+        original = session.get(SchoolRecord, structure_id)
+        assert json.loads(original.data_json)['status'] == 'SUPERSEDED'
+        assert session.scalar(select(SyncOutboxModel).where(
+            SyncOutboxModel.entity_type == 'school_assessment_scores')) is not None
+        assert session.scalar(select(SyncOutboxModel).where(
+            SyncOutboxModel.entity_type == 'school_assessment_submissions')) is not None

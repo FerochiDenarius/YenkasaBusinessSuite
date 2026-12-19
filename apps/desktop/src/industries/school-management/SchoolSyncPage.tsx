@@ -11,28 +11,56 @@ export function SchoolSyncPage({ online, onStatus }: { online: boolean; onStatus
     try { const value = await schoolSyncApi.status(); setStatus(value); onStatus(value); }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Unable to read synchronization status.'); }
   }
-  async function sync() {
+  async function sync(recoverUnqueued = false) {
+    if (
+      recoverUnqueued &&
+      !window.confirm(
+        'Recover students and teachers that have no synchronization history? Existing cloud records will not be overwritten by recovery.'
+      )
+    ) return;
     if (!online) { setMessage('You are offline. Changes remain queued on this device.'); return; }
     setBusy(true); setMessage('');
     try {
-      const value = await schoolSyncApi.run();
+      const value = await schoolSyncApi.run(recoverUnqueued);
       const current = await schoolSyncApi.status();
-      setStatus({ ...current, failureReason: value.failureReason });
-      onStatus(current);
-      setMessage(value.message || value.syncState);
+      const reported = { ...current, ...value, pendingCount: current.pendingCount, totalCount: current.totalCount };
+      setStatus(reported);
+      onStatus(reported);
+      setMessage(
+        (recoverUnqueued
+          ? `${value.recoveredCount ?? 0} record(s) queued for recovery. `
+          : '') +
+        (value.message || value.syncState)
+      );
     } catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Synchronization failed. Local changes remain queued.'); }
     finally { setBusy(false); }
   }
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 2000);
+    return () => window.clearInterval(timer);
+  }, []);
   const configured = Boolean(status?.cloudConfigured);
   const pending = status?.pendingCount ?? 0;
   const conflicts = status?.conflictCount ?? 0;
+  const syncing = busy || status?.syncState === 'SYNCING';
+  const uploadTotal = status?.uploadTotal ?? 0;
+  const processed = status?.uploadProcessed ?? status?.uploadCommitted ?? 0;
+  const committed = status?.uploadCommitted ?? 0;
+  const progress = uploadTotal
+    ? Math.min(100, Math.max(0, Math.floor(100 * processed / uploadTotal)))
+    : 0;
+  const currentRecord = (status?.currentEntityType ?? '')
+    .replace(/^school_/, '')
+    .replaceAll('_', ' ');
   const entries = status?.pendingRecords ?? [];
   return <section className="school-module-page school-sync-page">
     <header><h1>Cloud Synchronization</h1><p>Keep this school workspace synchronized with its configured PostgreSQL cloud database.</p></header>
     <div className="school-metric-grid">
+      <article><strong>{status?.totalCount ?? pending + (status?.syncedCount ?? 0)}</strong><span>Total operations</span></article>
       <article><strong>{pending}</strong><span>Pending changes</span></article>
-      <article><strong>{status?.syncedCount ?? 0}</strong><span>Synced records</span></article>
+      <article><strong>{status?.committedCount ?? status?.syncedCount ?? 0}</strong><span>Committed operations</span></article>
+      <article><strong>{status?.failedCount ?? 0}</strong><span>Failed operations</span></article>
       <article><strong>{conflicts}</strong><span>Conflicts</span></article>
       <article><strong>{status?.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString() : 'Never'}</strong><span>Last successful sync</span></article>
     </div>
@@ -40,12 +68,57 @@ export function SchoolSyncPage({ online, onStatus }: { online: boolean; onStatus
       <h2>{configured ? <Cloud /> : <CloudOff />} Cloud database</h2>
       <p>{!configured ? 'Configure a customer-owned database in Settings before synchronization can run.' : online ? 'The device is online and automatic synchronization is enabled.' : 'The device is offline. New changes will remain in the durable local queue.'}</p>
       <div className="school-sync-state">{conflicts ? <TriangleAlert /> : <CheckCircle2 />}<strong>{status?.syncState ?? 'Checking…'}</strong><span>{pending ? `${pending} change(s) awaiting upload.` : 'Local changes are up to date.'}</span></div>
+      <p>Stage: {status?.stage ?? 'IDLE'} · Downloaded: {status?.downloadCount ?? status?.pulledCount ?? 0} · Upload committed: {status?.uploadCommitted ?? 0} / {status?.uploadTotal ?? 0}</p>
+      {syncing && (
+        <div aria-live="polite" style={{ margin: '12px 0' }}>
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 8
+          }}>
+            <strong>
+              {status?.stage === 'UPLOADING'
+                ? `Processing ${currentRecord || 'queued records'}`
+                : `Synchronization: ${status?.stage ?? 'CONNECTING'}`}
+            </strong>
+            <strong>{uploadTotal > 0 ? `${progress}% processed` : 'Working...'}</strong>
+          </div>
+          <progress
+            className="school-sync-progress"
+            value={uploadTotal > 0 ? progress : undefined}
+            max={100}
+            aria-label="Cloud record processing progress"
+          />
+          <p>
+            Processed: {processed} / {uploadTotal}
+            {' · '}Committed: {committed}
+            {' · '}Remaining to process: {Math.max(0, uploadTotal - processed)}
+          </p>
+          {!!status?.totalBatches && (
+            <p>Batch {status.currentBatch ?? 0} of {status.totalBatches}</p>
+          )}
+          {processed > committed && (
+            <p>Processed operations are not necessarily committed.
+              Awaiting confirmation or conflict resolution.</p>
+          )}
+        </div>
+      )}
       <div className="school-config-actions">
-        <button className="school-primary-button" disabled={busy || !online || !configured} onClick={() => void sync()}><RefreshCw className={busy ? 'school-sync-spin' : ''} />{busy ? 'Synchronizing…' : 'Sync Now'}</button>
+        <button className="school-primary-button" disabled={syncing || !online || !configured} onClick={() => void sync()}><RefreshCw className={syncing ? 'school-sync-spin' : ''} />{syncing ? 'Synchronizing…' : 'Sync Now'}</button>
+        {sessionStorage.getItem('yenkasa-owner-session') && (
+          <button
+            className="school-outline-button"
+            disabled={syncing || !online || !configured}
+            onClick={() => void sync(true)}
+          >
+            <Database />Recover Missing Records
+          </button>
+        )}
         <button className="school-outline-button" disabled={busy} onClick={() => void refresh()}><Database />Refresh Status</button>
       </div>
       {message && <p className="school-config-success" role="status">{message}</p>}
-      {status?.failureReason && <p role="alert">Failure type: {status.failureReason}. The local queue is retained for a safe retry.</p>}
+      {status?.failureReason && <p role="alert">{status.failureReason}</p>}
     </div>
     <div className="school-module-panel">
       <h2>Pending records and conflicts</h2>

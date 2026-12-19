@@ -212,12 +212,14 @@ export function SchoolResourcePage({
   permissions = [],
   isOwner = false,
   initialTab = 'exams',
+  onOpenAssessment,
 }: {
   module: ModuleName;
   visibleResources?: string[];
   permissions?: string[];
   isOwner?: boolean;
   initialTab?: 'exams' | 'results';
+  onOpenAssessment?: () => void;
 }) {
   const [records, setRecords] = useState<SchoolRecord[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -467,7 +469,7 @@ export function SchoolResourcePage({
             Results
           </button>
         </div>
-        <SchoolExamReviewPage mode="entry" />
+        <SchoolExamReviewPage mode="entry" onOpenAssessment={onOpenAssessment} />
       </section>
     );
   if (module === 'Reports')

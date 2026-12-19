@@ -18,11 +18,13 @@ EXPECTED_TABLES = {
     'school_fee_payments', 'school_fee_payment_allocations',
     'school_fee_payment_reversals', 'school_fee_receipt_sequences',
     'school_fee_collection_authorities', 'school_fee_assignment_keys', 'workspace_manifests',
+    'school_user_accounts',
 }
 EXPECTED_MIGRATIONS = {
     '0001_school_cloud', '0002_account_recovery',
     '0003_school_profile_abbreviation', '0004_school_fee_ledger',
     '0005_workspace_identity', '0006_workspace_manifest',
+    '0007_school_user_accounts',
 }
 
 
@@ -86,7 +88,7 @@ class MigrationCursor:
         return getattr(self, 'rows', [])
 
 
-def test_standalone_migrations_define_all_nineteen_tables_and_security():
+def test_standalone_migrations_define_all_school_tables_and_security():
     migration_dir = Path(__file__).parents[2] / 'services' / 'cloud-api' / 'industry_migrations' / 'school_management'
     migrations = sorted(migration_dir.glob('[0-9][0-9][0-9][0-9]_*.sql'))
     sql = '\n'.join(path.read_text(encoding='utf-8') for path in migrations)
@@ -115,7 +117,7 @@ def test_fresh_cloud_database_runs_all_sql_migrations(monkeypatch):
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'initialized'
     assert database.applied == EXPECTED_MIGRATIONS
-    assert len(database.executed_migrations) == 6
+    assert len(database.executed_migrations) == 7
 
 
 def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
@@ -124,7 +126,7 @@ def test_partial_cloud_database_resumes_missing_migrations(monkeypatch):
 
     assert main_module.ensure_school_cloud_schema('postgresql://test') == 'upgraded'
     assert database.applied == EXPECTED_MIGRATIONS
-    assert len(database.executed_migrations) == 5
+    assert len(database.executed_migrations) == 6
 
 
 def test_completed_cloud_migrations_are_not_replayed(monkeypatch):

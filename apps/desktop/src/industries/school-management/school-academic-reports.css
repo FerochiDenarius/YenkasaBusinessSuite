@@ -1,0 +1,37 @@
+/* Academic Reports: scoped styling, existing school theme palette. */
+.school-academic-reports { --ar-panel: var(--ys-school-reports-background-ffffff, #fff); --ar-text: var(--ys-school-reports-color-152644, #152644); --ar-muted: var(--ys-school-reports-color-425675, #425675); --ar-border: var(--ys-school-reports-border-bottom-dbe3ee, #dbe3ee); --ar-primary: var(--school-primary, #174775); --ar-field: var(--ar-panel); --ar-good: #047857; --ar-bad: #b91c1c; display:grid; gap:16px; min-width:0; color:var(--ar-text); }
+:root[data-theme='dark'] .school-academic-reports { --ar-panel:#1e293b; --ar-text:#f1f5f9; --ar-muted:#aebdd0; --ar-border:#334155; --ar-field:#172235; --ar-good:#6ee7b7; --ar-bad:#fca5a5; }
+.school-academic-reports .school-academic-heading { display:flex; align-items:center; gap:14px; }
+.school-academic-heading > svg { flex:none; color:var(--ar-primary); }
+.school-academic-heading h1 { margin:0 0 5px; font-size:28px; font-weight:650; }
+.school-academic-heading p,.school-academic-muted { margin:0; color:var(--ar-muted); font-size:13px; line-height:1.5; }
+.school-academic-tabs { display:flex; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--ar-border); padding-bottom:12px; }
+.school-academic-reports button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; padding:8px 14px; border:1px solid var(--ar-border); border-radius:7px; background:var(--ar-panel); color:var(--ar-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.school-academic-reports button:hover:not(:disabled) { border-color:var(--ar-primary); }
+.school-academic-reports button:disabled { opacity:.5; cursor:not-allowed; }
+.school-academic-reports .school-academic-tabs [aria-selected='true'], .school-academic-reports .school-academic-primary, .school-academic-presets button[aria-pressed='true'], .school-academic-reports .school-exam-review-actions button:last-child { background:var(--ar-primary); border-color:var(--ar-primary); color:#fff; }
+.school-academic-panel { display:grid; gap:14px; min-width:0; padding:20px; background:var(--ar-panel); border:1px solid var(--ar-border); border-radius:12px; }
+.school-academic-panel h2 { margin:0; font-size:17px; font-weight:650; }
+.school-academic-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:16px; }
+.school-academic-fields label,.school-academic-activity label,.school-academic-panel > label:not(.school-academic-check) { display:grid; gap:6px; font-size:13px; font-weight:600; }
+.school-academic-reports input:not([type='checkbox']),.school-academic-reports select { box-sizing:border-box; width:100%; min-width:0; min-height:38px; padding:8px 10px; border:1px solid var(--ar-border); border-radius:7px; background:var(--ar-field); color:var(--ar-text); font:inherit; font-size:14px; }
+.school-academic-reports input:focus-visible,.school-academic-reports select:focus-visible,.school-academic-reports button:focus-visible { outline:2px solid #4385d7; outline-offset:2px; }
+.school-academic-presets,.school-academic-section-heading,.school-academic-total { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.school-academic-presets span,.school-academic-section-heading > button,.school-academic-total > strong:last-child { margin-left:auto; }
+.school-academic-activity { display:grid; grid-template-columns:minmax(150px,2fr) minmax(100px,1fr) auto; gap:12px; align-items:end; }
+.school-academic-activity > button { color:var(--ar-bad); }
+.school-academic-total { padding:12px 0 0; border-top:1px solid var(--ar-border); font-size:14px; }
+.school-academic-valid { color:var(--ar-good); font-weight:650; }.school-academic-invalid { color:var(--ar-bad); font-weight:650; }
+.school-academic-classes { display:grid; grid-template-columns:repeat(auto-fill,minmax(105px,1fr)); gap:10px; }
+.school-academic-check { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; cursor:pointer; }
+.school-academic-classes .school-academic-check { padding:10px; border:1px solid var(--ar-border); border-radius:7px; }
+.school-academic-check input { accent-color:var(--ar-primary); width:16px; height:16px; margin:0; }
+.school-academic-primary { justify-self:end; }
+.school-academic-existing { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px; border:1px solid var(--ar-border); border-radius:8px; font-size:13px; }
+.school-academic-existing div { display:flex; flex-wrap:wrap; gap:8px; }
+.school-academic-register-info { display:flex; align-items:center; gap:8px; margin:0; color:var(--ar-muted); font-size:13px; }
+.school-academic-reports .school-exam-review-table-wrap { overflow-x:auto; min-width:0; }
+.school-academic-reports .school-exam-review-table input[type='number'] { min-width:76px; max-width:110px; }
+.school-academic-reports .school-exam-review-table th:first-child { min-width:165px; }
+.school-academic-reports .school-exam-review-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+@media(max-width:700px) { .school-academic-panel { padding:14px; } .school-academic-activity { grid-template-columns:minmax(0,1fr) 100px auto; gap:6px; } }

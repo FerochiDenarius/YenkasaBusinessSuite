@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Check, Send, Undo2 } from 'lucide-react';
 import {
   schoolRecordsApi,
+  schoolAssessmentApi,
+  type AssessmentExamPreview,
   type SchoolRecord,
   type SchoolReportContext,
 } from '../../renderer/api';
@@ -41,6 +43,7 @@ function parseResults(record: SchoolRecord): ResultRow[] {
         score === null || score === '' ? null : Number(score),
       ]),
     );
+    if (row.examScore !== undefined) scores['Final Examination'] = row.examScore == null ? null : Number(row.examScore);
     return {
       studentNumber: String(row.studentNumber ?? ''),
       studentName: String(row.studentName ?? ''),
@@ -92,9 +95,11 @@ function makeRows(
 export function SchoolExamReviewPage({
   mode = 'entry',
   reportContext,
+  onOpenAssessment,
 }: {
   mode?: ReviewMode;
   reportContext?: SchoolReportContext;
+  onOpenAssessment?: () => void;
 }) {
   const { identity } = useSchoolAuth();
   const canEdit = hasSchoolPermission(identity, 'examinations_edit');
@@ -106,6 +111,7 @@ export function SchoolExamReviewPage({
   const [students, setStudents] = useState<SchoolRecord[]>([]);
   const [attendance, setAttendance] = useState<SchoolRecord[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [assessmentPreview, setAssessmentPreview] = useState<AssessmentExamPreview>();
   const [submissions, setSubmissions] = useState<SchoolRecord[]>([]);
   const [examId, setExamId] = useState('');
   const [rows, setRows] = useState<ResultRow[]>([]);
@@ -143,7 +149,7 @@ export function SchoolExamReviewPage({
       schoolRecordsApi.list('examinations'),
       schoolRecordsApi.list('exam-results'),
       ...(mode === 'entry'
-        ? [schoolRecordsApi.list('grading'), schoolRecordsApi.list('students')]
+        ? [schoolRecordsApi.list('students')]
         : []),
       ...(mode === 'terminal' ? [schoolRecordsApi.list('attendance')] : []),
     ];
@@ -159,19 +165,7 @@ export function SchoolExamReviewPage({
           (record) => record.data.submissionType === 'EXAM_RESULTS_SUBMISSION',
         ));
         if (mode === 'entry') {
-          const grading = result[2]?.[0]?.data.assessments;
-          setAssessments(Array.isArray(grading)
-            ? grading.flatMap((item) => {
-                const assessment = objectValue(item);
-                const name = String(assessment.name ?? '').trim();
-                const weight = Number(assessment.weight);
-                return name && Number.isFinite(weight)
-                  ? [{ name, weight }]
-                  : [];
-              })
-            : [],
-          );
-          if (result[3]) setStudents(result[3]);
+          if (result[2]) setStudents(result[2]);
         }
         if (mode === 'terminal' && result[2]) setAttendance(result[2]);
         setExamId((current) => current || examRecords[0]?.id || '');
@@ -190,6 +184,23 @@ export function SchoolExamReviewPage({
       active = false;
     };
   }, [mode, actorId, refreshVersion]);
+
+  useEffect(() => {
+    if (mode !== 'entry' || !examId) return;
+    let active = true;
+    void schoolAssessmentApi.examPreview(examId).then(value => {
+      if (!active) return;
+      setAssessmentPreview(value);
+      setAssessments([{ name: 'Final Examination', weight: Number(value.structure.data.examPercent) }]);
+      setError('');
+    }).catch(reason => {
+      if (!active) return;
+      setAssessmentPreview(undefined);
+      setAssessments([]);
+      setError(reason instanceof Error ? reason.message : 'Assessment structure is unavailable.');
+    });
+    return () => { active = false; };
+  }, [mode, examId, refreshVersion]);
 
   useEffect(() => {
     if (mode !== 'entry') return;
@@ -233,11 +244,12 @@ export function SchoolExamReviewPage({
       ownEditableSubmission ? recordText(ownEditableSubmission, 'status') : 'DRAFT';
     const data = {
       submissionType: 'EXAM_RESULTS_SUBMISSION',
+      assessmentMode: 'ACADEMIC_REPORTS_V1',
       examinationId: selectedExam.id,
       status,
       results: rows.map((row) => ({
         studentNumber: row.studentNumber,
-        scores: row.scores,
+        examScore: row.scores['Final Examination'],
         absent: row.absent,
       })),
     };
@@ -329,7 +341,7 @@ export function SchoolExamReviewPage({
           <h2>{title}</h2>
           <p>
             {mode === 'entry'
-              ? 'Enter marks out of each configured allocation. The total is the sum of the marks out of 100.'
+              ? 'Continuous assessment is loaded from approved Academic Reports. Enter final examination marks only.'
               : mode === 'report' ? 'Review and approve examination results submitted by teachers.' : 'View published examination results.'}
           </p>
         </div>
@@ -345,7 +357,7 @@ export function SchoolExamReviewPage({
             }}
           >
             <option value="">Select an examination</option>
-            {exams.map((exam) => (
+            {exams.filter(exam => mode !== 'entry' || !recordText(exam, 'title').toLowerCase().includes('test')).map((exam) => (
               <option key={exam.id} value={exam.id}>
                 {recordText(exam, 'title')} · {recordText(exam, 'className')} · {recordText(exam, 'period')}
               </option>
@@ -363,9 +375,11 @@ export function SchoolExamReviewPage({
         <>
           {!assessments.length && (
             <p className="school-exam-review-alert error">
-              Configure assessment types and weights before entering results.
+              Apply an assessment structure in Academic Reports before entering final examination results.
             </p>
           )}
+          {assessmentPreview && assessmentPreview.students.some(item => item.assessmentStatus !== 'FINALIZED') &&
+            <p className="school-exam-review-status">Assessment Pending or Not Submitted. Examination marks can be saved as drafts. Final submission waits for approved assessment records. {onOpenAssessment && <button type="button" onClick={onOpenAssessment}>Open Class Assessment</button>}</p>}
           {ownSubmission && (
             <p className="school-exam-review-status">
               Your submission is {recordText(ownSubmission, 'status').toLowerCase()}.
@@ -385,11 +399,13 @@ export function SchoolExamReviewPage({
                   <thead>
                     <tr>
                       <th>Student</th>
+                      <th>Assessment /{Number(assessmentPreview?.structure.data.caPercent ?? 0)} (automatic)</th>
                       {assessments.map((assessment) => (
                         <th key={assessment.name}>
                           {assessment.name} (/{assessment.weight})
                         </th>
                       ))}
+                      <th>Total /100</th>
                       <th>Absent</th>
                     </tr>
                   </thead>
@@ -399,6 +415,7 @@ export function SchoolExamReviewPage({
                         <th scope="row">
                           {row.studentName}<small>{row.studentNumber}</small>
                         </th>
+                        <td>{assessmentPreview?.students.find(item => item.studentNumber.toLowerCase() === row.studentNumber.toLowerCase())?.weightedAssessment ?? 'Assessment Pending'}</td>
                         {assessments.map((assessment) => (
                           <td key={assessment.name}>
                             <input
@@ -415,6 +432,7 @@ export function SchoolExamReviewPage({
                             />
                           </td>
                         ))}
+                        <td>{(() => { const ca = assessmentPreview?.students.find(item => item.studentNumber.toLowerCase() === row.studentNumber.toLowerCase())?.weightedAssessment; const exam = row.scores['Final Examination']; return ca == null || exam == null ? 'Pending' : (ca + exam).toFixed(2); })()}</td>
                         <td>
                           <input
                             type="checkbox"
@@ -432,7 +450,7 @@ export function SchoolExamReviewPage({
                       </tr>
                     ))}
                     {!rows.length && (
-                      <tr><td colSpan={assessments.length + 2}>No active students are enrolled in this class.</td></tr>
+                      <tr><td colSpan={assessments.length + 4}>No active students are enrolled in this class.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -441,7 +459,7 @@ export function SchoolExamReviewPage({
                 <button type="button" disabled={saving || !rows.length} onClick={() => void saveDraft(false)}>
                   Save draft
                 </button>
-                <button type="button" disabled={saving || !rows.length || !canSubmit} onClick={() => void saveDraft(true)}>
+                <button type="button" disabled={saving || !rows.length || !canSubmit || !assessmentPreview?.students.length || assessmentPreview.students.some(item => item.assessmentStatus !== 'FINALIZED')} onClick={() => void saveDraft(true)}>
                   <Send size={15} /> Submit for review
                 </button>
               </div>

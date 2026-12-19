@@ -103,7 +103,10 @@ def test_school_sync_cloud_identity_guard(rows, allowed):
     else:
         with pytest.raises(RuntimeError, match='identity does not match'):
             verify_school_cloud_identity(cursor, company)
-    assert cursor.execute.call_args_list[0].args[0].startswith('LOCK TABLE')
+    assert any('FROM public.companies LIMIT 2 FOR SHARE' in call.args[0]
+               for call in cursor.execute.call_args_list)
+    assert not any(call.args[0].startswith('LOCK TABLE')
+                   for call in cursor.execute.call_args_list)
 
 
 def test_school_sync_rejects_missing_local_identity_before_cloud_access():

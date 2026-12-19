@@ -1054,7 +1054,7 @@ export type SchoolFeeAssignmentDraft = {
 };
 
 export const schoolFeesApi = {
-    applyTemplate: (id: string) => request<{created: number; skipped: number}>(`/api/school/fees/templates/${encodeURIComponent(id)}/apply`, {method: 'POST', headers: schoolAccountHeaders()}),
+    applyTemplate: (id: string) => request<{created: number; skipped: number; updated: number; protected: number}>(`/api/school/fees/templates/${encodeURIComponent(id)}/apply?update_existing_unpaid=true`, {method: 'POST', headers: schoolAccountHeaders()}),
     periods: (session?: SchoolActivationSession) =>
       request<SchoolFeePeriods>('/api/school/fees/periods', {
         headers: session ? schoolActivationHeaders(session) : schoolAccountHeaders(),
@@ -1217,11 +1217,23 @@ export const schoolAdmissionsApi = {
 };
 
 export type SchoolSyncStatus = {
+  totalCount?: number;
   pendingCount: number;
   cloudConfigured: boolean;
   syncState: string;
   syncedCount?: number;
+  committedCount?: number;
+  failedCount?: number;
+  uploadTotal?: number;
+  uploadCommitted?: number;
+  uploadProcessed?: number;
+  currentBatch?: number;
+  totalBatches?: number;
+  currentEntityType?: string;
+  downloadCount?: number;
+  stage?: string;
   pulledCount?: number;
+  recoveredCount?: number;
   conflictCount?: number;
   lastSyncedAt?: string;
   message?: string;
@@ -1233,12 +1245,34 @@ export const schoolSyncApi = {
     request<SchoolSyncStatus>('/api/school/sync/status', {
       headers: schoolAccountHeaders(),
     }),
-  run: () =>
-    request<SchoolSyncStatus>('/api/school/sync/run', {
+  run: (recoverUnqueued = false) =>
+    request<SchoolSyncStatus>(
+      '/api/school/sync/run' +
+      (recoverUnqueued ? '?recover_unqueued=true' : ''), {
       method: 'POST',
       headers: schoolAccountHeaders(),
       body: JSON.stringify({}),
     }),
+};
+export type AssessmentActivity = { id: string; name: string; maxMarks: number };
+export type AssessmentStructure = { groupId: string; version: number; name: string; yearId: string; termId: string; classId: string; className: string; caPercent: number; examPercent: number; totalRawMarks?: number; activities: AssessmentActivity[]; status: string };
+export type AssessmentStudent = { id: string; studentNumber: string; studentName: string; scores: Record<string, number | null>; scoreRecordId: string | null; rawTotal: number; weightedAssessment: number | null; complete: boolean; assessmentStatus?: string };
+export type AssessmentContext = { years: AcademicYear[]; classes: SchoolRecord[]; subjects: SchoolRecord[]; assignedPairs: Array<{ classId: string; subjectId: string }>; structures: SchoolRecord[]; submissions: SchoolRecord[] };
+export type AssessmentRegister = { structure: SchoolRecord; submission: SchoolRecord | null; status: string; students: AssessmentStudent[] };
+export type AssessmentExamPreview = { structure: SchoolRecord; status: string; students: AssessmentStudent[] };
+export const schoolAssessmentApi = {
+  context: () => request<AssessmentContext>('/api/school/assessments/context', { headers: schoolAccountHeaders() }),
+  apply: (payload: { name: string; yearId: string; termId: string; classIds: string[]; caPercent: number; examPercent: number; totalRawMarks?: number; activities: AssessmentActivity[]; replaceGroupId?: string }) =>
+    request<{ groupId: string; version: number; structures: SchoolRecord[] }>('/api/school/assessments/structures', { method: 'POST', headers: schoolAccountHeaders(), body: JSON.stringify(payload) }),
+  register: (yearId: string, termId: string, classId: string, subjectId: string, structureId = '') =>
+    request<AssessmentRegister>(`/api/school/assessments/register?${new URLSearchParams({ year_id: yearId, term_id: termId, class_id: classId, subject_id: subjectId, ...(structureId ? { structure_id: structureId } : {}) })}`, { headers: schoolAccountHeaders() }),
+  score: (studentId: string, payload: { yearId: string; termId: string; classId: string; subjectId: string; structureId: string; activityId: string; score: number | null }) =>
+    request<{ record: SchoolRecord; totals: { rawTotal: number; weightedAssessment: number | null; complete: boolean } }>(`/api/school/assessments/scores/${encodeURIComponent(studentId)}`, { method: 'PUT', headers: schoolAccountHeaders(), body: JSON.stringify(payload) }),
+  submit: (payload: { yearId: string; termId: string; classId: string; subjectId: string; structureId?: string; action: 'DRAFT' | 'SUBMITTED' }) =>
+    request<{ record: SchoolRecord }>('/api/school/assessments/submission', { method: 'POST', headers: schoolAccountHeaders(), body: JSON.stringify(payload) }),
+  review: (id: string, action: 'APPROVED' | 'RETURNED', comment: string) =>
+    request<{ record: SchoolRecord }>(`/api/school/assessments/submissions/${encodeURIComponent(id)}/review`, { method: 'POST', headers: schoolAccountHeaders(), body: JSON.stringify({ action, comment }) }),
+  examPreview: (id: string) => request<AssessmentExamPreview>(`/api/school/assessments/exam-preview/${encodeURIComponent(id)}`, { headers: schoolAccountHeaders() }),
 };
 
 export type AcademicYearDraft = Pick<
