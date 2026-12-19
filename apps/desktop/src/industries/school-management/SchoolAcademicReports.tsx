@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { schoolAssessmentApi, type AssessmentActivity, type AssessmentPair, type AssessmentTeacher, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
-import { teacherAssessmentChoices } from './teacher-assessment-choices';
+import { teacherAssessmentChoices, assignmentPairsForSave } from './teacher-assessment-choices';
 import './school-academic-reports.css';
 
 const blankActivity = (): AssessmentActivity => ({ id: crypto.randomUUID(), name: '', maxMarks: 0 });
@@ -68,7 +68,9 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   const saveAssignments = async () => {
     setBusy(true); setError(''); setNotice('');
     try {
-      await schoolAssessmentApi.setTeacherAssignments(assignmentTeacherId, assignmentPairs);
+      const pairs = assignmentPairsForSave(assignmentPairs, assignmentClass, assignmentSubject);
+      await schoolAssessmentApi.setTeacherAssignments(assignmentTeacherId, pairs);
+      setAssignmentClass(''); setAssignmentSubject('');
       const next = await refreshAssignments();
       setAssignmentPairs(next.find(item => item.id === assignmentTeacherId)?.pairs ?? []);
       const savedTeacher = next.find(item => item.id === assignmentTeacherId);
@@ -259,10 +261,11 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
         <div className="school-academic-fields">
           <label>Class<select disabled={busy} value={assignmentClass} onChange={event => setAssignmentClass(event.target.value)}><option value="">Select class</option>{context?.classes.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
           <label>Subject<select disabled={busy} value={assignmentSubject} onChange={event => setAssignmentSubject(event.target.value)}><option value="">Select subject</option>{context?.subjects.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
-          <button type="button" disabled={busy || !assignmentClass || !assignmentSubject || assignmentPairs.some(pair => pair.classId === assignmentClass && pair.subjectId === assignmentSubject)} onClick={() => setAssignmentPairs(current => [...current, {classId: assignmentClass, subjectId: assignmentSubject}])}><Plus size={16}/> Add assignment</button>
+          <button type="button" disabled={busy || !assignmentClass || !assignmentSubject || assignmentPairs.some(pair => pair.classId === assignmentClass && pair.subjectId === assignmentSubject)} onClick={() => { setAssignmentPairs(current => assignmentPairsForSave(current, assignmentClass, assignmentSubject)); setAssignmentClass(''); setAssignmentSubject(''); }}><Plus size={16}/> Add assignment</button>
         </div>
         {assignmentPairs.map(pair => <div className="school-academic-existing" key={pair.classId + ':' + pair.subjectId}><span>{context?.classes.find(item => item.id === pair.classId)?.data.name as string ?? pair.classId} · {context?.subjects.find(item => item.id === pair.subjectId)?.data.name as string ?? pair.subjectId}</span><button type="button" disabled={busy} onClick={() => setAssignmentPairs(current => current.filter(item => item.classId !== pair.classId || item.subjectId !== pair.subjectId))}>Remove</button></div>)}
-        {!assignmentPairs.length && <p className="school-academic-muted">No class and subject assignments selected.</p>}
+        {!assignmentPairs.length && !assignmentClass && !assignmentSubject && <p className="school-academic-muted">No class and subject assignments selected.</p>}
+        {assignmentClass && assignmentSubject && !assignmentPairs.some(pair => pair.classId === assignmentClass && pair.subjectId === assignmentSubject) && <p className="school-academic-muted">The selected class and subject will be included when you save.</p>}
         <button type="button" className="school-academic-primary" disabled={busy || assignmentLoading} onClick={() => void saveAssignments()}>Save Teacher Assignments</button>
       </>}
     </div>}

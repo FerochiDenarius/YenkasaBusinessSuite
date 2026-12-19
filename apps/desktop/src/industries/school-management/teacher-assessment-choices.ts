@@ -1,4 +1,4 @@
-import type { AssessmentContext, AssessmentStructure } from '../../renderer/api';
+import type { AssessmentContext, AssessmentStructure, AssessmentPair } from '../../renderer/api';
 
 export type TeacherAssessmentChoice = {
   key: string;
@@ -41,4 +41,13 @@ export function teacherAssessmentChoices(context?: AssessmentContext): TeacherAs
   }
   return [...choices.values()].sort((a, b) =>
     Number(b.current) - Number(a.current) || a.label.localeCompare(b.label));
+}
+
+// Saving the form must not silently ignore a class/subject selected in the
+// dropdowns just because the manager did not press the separate Add button.
+export function assignmentPairsForSave(pairs: AssessmentPair[], classId: string, subjectId: string): AssessmentPair[] {
+  if (!classId && !subjectId) return pairs;
+  if (!classId || !subjectId) throw new Error('Choose both a class and a subject before saving assignments.');
+  if (pairs.some(pair => pair.classId === classId && pair.subjectId === subjectId)) return pairs;
+  return [...pairs, { classId, subjectId }];
 }
