@@ -27,7 +27,6 @@ mac:
     - zip
   category: public.app-category.business
 win:
-  forceCodeSigning: true
   icon: src/assets/branding/yenkasa-africa-emblem.ico
   target:
     - nsis

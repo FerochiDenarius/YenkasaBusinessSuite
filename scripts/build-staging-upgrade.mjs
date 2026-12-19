@@ -90,8 +90,11 @@ await writeFile(builderConfig, JSON.stringify({
   extraMetadata: { version, yenkasaStagingUpdater: true },
   win: {
     ...baseConfig.win,
-    sign: fileURLToPath(new URL('./sign-windows.cjs', import.meta.url)),
-    signingHashAlgorithms: ['sha256'],
+    signtoolOptions: {
+      ...baseConfig.win.signtoolOptions,
+      sign: fileURLToPath(new URL('./sign-windows.cjs', import.meta.url)),
+      signingHashAlgorithms: ['sha256'],
+    },
   },
   forceCodeSigning: true,
   npmRebuild: false,
