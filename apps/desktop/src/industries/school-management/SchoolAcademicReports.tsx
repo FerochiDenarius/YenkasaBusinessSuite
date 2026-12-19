@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { schoolAssessmentApi, type AssessmentActivity, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
+import { schoolAssessmentApi, type AssessmentActivity, type AssessmentPair, type AssessmentTeacher, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
 import { hasSchoolPermission, useSchoolAuth } from './school-auth';
 import './school-academic-reports.css';
 
@@ -14,7 +14,7 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   const teacher = identity?.kind === 'staff' && identity.session.role === 'TEACHER';
   const canSetup = !teacher && hasSchoolPermission(identity, 'school_assessment_setup');
   const canReview = !teacher && hasSchoolPermission(identity, 'school_assessment_review');
-  const [tab, setTab] = useState<'setup' | 'records' | 'review' | 'class'>(teacher ? 'class' : initialTab === 'class' ? 'records' : canSetup ? 'setup' : canReview ? 'review' : 'records');
+  const [tab, setTab] = useState<'setup' | 'records' | 'review' | 'class' | 'assignments'>(teacher ? 'class' : initialTab === 'class' ? 'records' : canSetup ? 'setup' : canReview ? 'review' : 'records');
   const [context, setContext] = useState<AssessmentContext>();
   const [register, setRegister] = useState<AssessmentRegister>();
   const registerGeneration = useRef(0);
@@ -35,14 +35,80 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [comment, setComment] = useState('');
+  const [assignmentTeachers, setAssignmentTeachers] = useState<AssessmentTeacher[]>([]);
+  const [assignmentTeacherId, setAssignmentTeacherId] = useState('');
+  const [assignmentPairs, setAssignmentPairs] = useState<AssessmentPair[]>([]);
+  const [assignmentClass, setAssignmentClass] = useState('');
+  const [assignmentSubject, setAssignmentSubject] = useState('');
+  const [contextLoading, setContextLoading] = useState(true);
+  const [registerLoading, setRegisterLoading] = useState(false);
+  const [assignmentLoading, setAssignmentLoading] = useState(false);
+  const selectedTeacher = assignmentTeachers.find(item => item.id === assignmentTeacherId);
+  const refreshAssignments = async () => {
+    setAssignmentLoading(true);
+    try {
+      const data = await schoolAssessmentApi.teacherAssignments();
+      setAssignmentTeachers(data.teachers);
+      return data.teachers;
+    } finally { setAssignmentLoading(false); }
+  };
+  useEffect(() => {
+    if (tab === 'assignments' && canSetup) {
+      void refreshAssignments().catch(reason => setError(messageOf(reason)));
+    }
+  }, [tab, canSetup]);
+  const chooseTeacher = (id: string) => {
+    setAssignmentTeacherId(id);
+    setAssignmentPairs(assignmentTeachers.find(item => item.id === id)?.pairs ?? []);
+    setAssignmentClass(''); setAssignmentSubject('');
+  };
+  const saveAssignments = async () => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await schoolAssessmentApi.setTeacherAssignments(assignmentTeacherId, assignmentPairs);
+      const next = await refreshAssignments();
+      setAssignmentPairs(next.find(item => item.id === assignmentTeacherId)?.pairs ?? []);
+      setNotice('Teacher assignments saved. The teacher can refresh Academic Reports.');
+    } catch (reason) { setError(messageOf(reason)); } finally { setBusy(false); }
+  };
 
-  const loadContext = async () => { const data = await schoolAssessmentApi.context(); setContext(data); return data; };
+  const loadContext = async () => {
+    setContextLoading(true);
+    try {
+      const data = await schoolAssessmentApi.context();
+      setContext(data);
+      return data;
+    } finally { setContextLoading(false); }
+  };
   useEffect(() => { void loadContext().catch(error => setError(messageOf(error))); }, []);
   const year = context?.years.find(item => item.id === yearId);
   const availablePairs = context?.assignedPairs ?? [];
-  const classOptions = (context?.classes ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === item.id));
-  const subjectOptions = (context?.subjects ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === classId && pair.subjectId === item.id));
   const activeStructures = (context?.structures ?? []).filter(item => structureData(item).status === 'ACTIVE');
+  const periodStructures = activeStructures.filter(item => {
+    const data = structureData(item);
+    return data.yearId === yearId && data.termId === termId;
+  });
+  const classOptions = (context?.classes ?? []).filter(item => !teacher ||
+    (availablePairs.some(pair => pair.classId === item.id) &&
+     periodStructures.some(row => structureData(row).classId === item.id)));
+  const subjectOptions = (context?.subjects ?? []).filter(item => !teacher || availablePairs.some(pair => pair.classId === classId && pair.subjectId === item.id));
+  const teacherStructureId = teacher ? periodStructures.find(row => structureData(row).classId === classId)?.id ?? '' : '';
+  const teacherReady = !teacher || Boolean(teacherStructureId && classOptions.some(item => item.id === classId) && subjectOptions.some(item => item.id === subjectId));
+  useEffect(() => {
+    if (!teacher || !context) return;
+    if (!yearId || !context.years.some(item => item.id === yearId)) {
+      setYearId((context.years.find(item => item.isActive) ?? context.years[0])?.id ?? '');
+      setTermId('');
+    } else if (!termId || !year?.periods.some(item => item.id === termId)) {
+      setTermId((year?.periods.find(item => item.isCurrent) ?? year?.periods[0])?.id ?? '');
+    }
+    if (!classOptions.some(item => item.id === classId)) {
+      setClassId(classOptions.length === 1 ? classOptions[0].id : '');
+      setSubjectId('');
+    } else if (!subjectOptions.some(item => item.id === subjectId)) {
+      setSubjectId(subjectOptions.length === 1 ? subjectOptions[0].id : '');
+    }
+  }, [teacher, context, yearId, termId, classId, subjectId]);
   const structureGroups = useMemo(() => {
     const groups = new Map<string, SchoolRecord[]>();
     for (const item of activeStructures) {
@@ -55,8 +121,8 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
 
   const loadRegister = async () => {
     const generation = ++registerGeneration.current;
-    if (!yearId || !termId || !classId || !subjectId) { setRegister(undefined); setScores({}); return; }
-    setError('');
+    if (!yearId || !termId || !classId || !subjectId || !teacherReady) { setRegister(undefined); setScores({}); setRegisterLoading(false); return; }
+    setRegisterLoading(true); setError('');
     try {
       const next = await schoolAssessmentApi.register(yearId, termId, classId, subjectId, reviewStructureId);
       if (generation !== registerGeneration.current) return;
@@ -64,8 +130,9 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
       setScores(Object.fromEntries(next.students.map(student => [student.id,
         Object.fromEntries(Object.entries(student.scores).map(([key, value]) => [key, value == null ? '' : String(value)]))])));
     } catch (reason) { if (generation === registerGeneration.current) { setRegister(undefined); setError(messageOf(reason)); } }
+    finally { if (generation === registerGeneration.current) setRegisterLoading(false); }
   };
-  useEffect(() => { setRegister(undefined); setScores({}); if (tab === 'class' || tab === 'records') void loadRegister(); return () => { registerGeneration.current += 1; }; }, [tab, yearId, termId, classId, subjectId, reviewStructureId]);
+  useEffect(() => { setRegister(undefined); setScores({}); if (tab === 'class' || tab === 'records') void loadRegister(); return () => { registerGeneration.current += 1; }; }, [tab, yearId, termId, classId, subjectId, reviewStructureId, teacherReady, teacherStructureId]);
 
   const saveStructure = async () => {
     setError(''); setNotice('');
@@ -130,8 +197,8 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   return <section className="school-module-page school-academic-reports">
     <header className="school-academic-heading"><BookOpen size={30} /><div><h1>Academic Reports</h1><p>{teacher ? 'Record classwork, assignments, tests and project scores.' : 'Manage assessment structures, grading policies and student assessments.'}</p></div></header>
     <div className="school-academic-tabs" role="tablist" aria-label="Academic Reports">
-      {(!teacher ? ([['setup','Assessment Setup'],['records','Assessment Records'],['review','Assessment Review']] as const) : ([['class','Class Assessment']] as const))
-        .filter(([id]) => id !== 'setup' || canSetup).filter(([id]) => id !== 'review' || canReview).map(([id,label]) => <button key={id} type="button" role="tab" disabled={busy} aria-selected={tab === id} onClick={() => { setTab(id); setError(''); }}>{label}</button>)}
+      {(!teacher ? ([['setup','Assessment Setup'],['assignments','Teacher Assignments'],['records','Assessment Records'],['review','Assessment Review']] as const) : ([['class','Class Assessment']] as const))
+        .filter(([id]) => (id !== 'setup' && id !== 'assignments') || canSetup).filter(([id]) => id !== 'review' || canReview).map(([id,label]) => <button key={id} type="button" role="tab" disabled={busy} aria-selected={tab === id} onClick={() => { setTab(id); setError(''); }}>{label}</button>)}
     </div>
     {error && <p className="school-exam-review-alert error" role="alert">{error}</p>}
     {notice && <p className="school-exam-review-alert success" role="status">{notice}</p>}
@@ -170,9 +237,28 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
       {structureGroups.map(group => { const item = structureData(group[0]); return <div className="school-academic-existing" key={item.groupId}><span>{item.name} · v{item.version} · {item.caPercent}/{item.examPercent} · {group.map(row => structureData(row).className).join(', ')}</span><button type="button" onClick={() => editStructure(group)}>View / Edit</button></div>; })}
       </div>
     </>}
+    {tab === 'assignments' && canSetup && <div className="school-academic-panel">
+      <h2>Teacher Assignments</h2>
+      <p className="school-academic-muted">Assign classes and subjects directly to an active teacher account. Explicit assignments replace timetable-derived access for that teacher across academic periods. Saving an empty list removes their assigned access. Teachers receive a register only after an assessment structure is applied to the class and term.</p>
+      <label>Teacher<select disabled={busy || assignmentLoading} value={assignmentTeacherId} onChange={event => chooseTeacher(event.target.value)}><option value="">Select teacher</option>{assignmentTeachers.map(item => <option key={item.id} value={item.id}>{item.fullName}{item.staffId ? ' · ' + item.staffId : ''}</option>)}</select></label>
+      {assignmentLoading && <p role="status">Loading teacher accounts…</p>}
+      {!assignmentLoading && !assignmentTeachers.length && <p>No active teacher accounts found. Create one in User Management.</p>}
+      {selectedTeacher && <>
+        {!selectedTeacher.hasEntryPermission && <p className="school-academic-invalid">Grant Class Assessment Entry permission in Roles &amp; Permissions before this teacher signs in.</p>}
+        <p className="school-academic-muted">{selectedTeacher.configured ? 'Explicit assignments saved' : 'Currently using timetable-derived assignments'}</p>
+        <div className="school-academic-fields">
+          <label>Class<select disabled={busy} value={assignmentClass} onChange={event => setAssignmentClass(event.target.value)}><option value="">Select class</option>{context?.classes.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
+          <label>Subject<select disabled={busy} value={assignmentSubject} onChange={event => setAssignmentSubject(event.target.value)}><option value="">Select subject</option>{context?.subjects.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
+          <button type="button" disabled={busy || !assignmentClass || !assignmentSubject || assignmentPairs.some(pair => pair.classId === assignmentClass && pair.subjectId === assignmentSubject)} onClick={() => setAssignmentPairs(current => [...current, {classId: assignmentClass, subjectId: assignmentSubject}])}><Plus size={16}/> Add assignment</button>
+        </div>
+        {assignmentPairs.map(pair => <div className="school-academic-existing" key={pair.classId + ':' + pair.subjectId}><span>{context?.classes.find(item => item.id === pair.classId)?.data.name as string ?? pair.classId} · {context?.subjects.find(item => item.id === pair.subjectId)?.data.name as string ?? pair.subjectId}</span><button type="button" disabled={busy} onClick={() => setAssignmentPairs(current => current.filter(item => item.classId !== pair.classId || item.subjectId !== pair.subjectId))}>Remove</button></div>)}
+        {!assignmentPairs.length && <p className="school-academic-muted">No class and subject assignments selected.</p>}
+        <button type="button" className="school-academic-primary" disabled={busy || assignmentLoading} onClick={() => void saveAssignments()}>Save Teacher Assignments</button>
+      </>}
+    </div>}
     {(tab === 'class' || tab === 'records') && <>
       <div className="school-academic-panel"><h2>{teacher ? 'Class Assessment' : 'Assessment Records'}</h2><p className="school-academic-muted">Select a class and subject. Save a draft to retain scores entered so far.</p>
-      {teacher && !availablePairs.length && <p>Your staff account needs a linked staff record and a timetable class and subject assignment.</p>}
+      {teacher && <div className="school-academic-section-heading"><p className="school-academic-muted">{contextLoading ? 'Loading your assignments…' : !availablePairs.length ? 'No class or subject is assigned to your account. Ask the headmaster to assign your teaching classes.' : yearId && termId && !classOptions.length ? 'Assessment not yet set up. The headmaster must apply an assessment structure to your class for this academic year and term.' : 'Select an assigned class and subject with a configured assessment.'}</p><button type="button" disabled={busy || contextLoading} onClick={() => { setError(''); void loadContext().catch(reason => setError(messageOf(reason))); }}>Refresh assignments</button></div>}
       <div className="school-academic-fields">
         <label>Academic year<select disabled={busy} value={yearId} onChange={event => { setYearId(event.target.value); setTermId(''); setReviewStructureId(''); }}><option value="">Select year</option>{context?.years.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>Term<select disabled={busy} value={termId} onChange={event => { setTermId(event.target.value); setReviewStructureId(''); }}><option value="">Select term</option>{year?.periods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -180,10 +266,12 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
         <label>Subject<select disabled={busy} value={subjectId} onChange={event => { setSubjectId(event.target.value); setReviewStructureId(''); }}><option value="">Select subject</option>{subjectOptions.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}</select></label>
       </div>
       </div>
-      {register && <div className="school-academic-panel"><p className="school-academic-register-info"><CheckCircle2 size={16} /> {structureData(register.structure).name} · version {structureData(register.structure).version} · Continuous assessment /{caMax} · Status: {register.status}</p>
+      {registerLoading && teacherReady && <div className="school-academic-panel" role="status">Loading class assessment register…</div>}
+      {register && teacherReady && <div className="school-academic-panel"><p className="school-academic-register-info"><CheckCircle2 size={16} /> {structureData(register.structure).name} · version {structureData(register.structure).version} · Continuous assessment /{caMax} · Status: {register.status}</p>
         <div className="school-exam-review-table-wrap"><table className="school-exam-review-table"><thead><tr><th>Student</th>{activityColumns.map(item => <th key={item.id}>{item.name} /{item.maxMarks}</th>)}<th>Total /{rawMax}</th><th>CA /{caMax}</th></tr></thead><tbody>
         {register.students.map(student => <tr key={student.id}><th scope="row">{student.studentName}<small>{student.studentNumber}</small></th>{activityColumns.map(activity => <td key={activity.id}><input aria-label={`${activity.name} score for ${student.studentName}`} type="number" min="0" max={activity.maxMarks} step="0.01" disabled={!writable || busy} value={scores[student.id]?.[activity.id] ?? ''} onChange={event => setScores(current => ({ ...current, [student.id]: { ...current[student.id], [activity.id]: event.target.value } }))} /></td>)}<td>{activityColumns.reduce((total, activity) => total + (Number(scores[student.id]?.[activity.id]) || 0), 0).toFixed(2)}</td><td>{activityColumns.every(activity => { const value = scores[student.id]?.[activity.id]; return value != null && value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= activity.maxMarks; }) ? (activityColumns.reduce((total, activity) => total + Number(scores[student.id]?.[activity.id]), 0) * caMax / rawMax).toFixed(2) : 'Pending'}</td></tr>)}
         </tbody></table></div>
+        {!register.students.length && <p>No active students are enrolled in this class.</p>}
         {writable && <div className="school-exam-review-actions"><button type="button" disabled={busy} onClick={() => void saveSubmission('DRAFT')}>Save Draft</button><button type="button" disabled={busy} onClick={() => void saveSubmission('SUBMITTED')}>Submit Assessment</button></div>}
       </div>}
     </>}

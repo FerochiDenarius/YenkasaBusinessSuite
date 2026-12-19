@@ -35,3 +35,9 @@
 .school-academic-reports .school-exam-review-table th:first-child { min-width:165px; }
 .school-academic-reports .school-exam-review-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
 @media(max-width:700px) { .school-academic-panel { padding:14px; } .school-academic-activity { grid-template-columns:minmax(0,1fr) 100px auto; gap:6px; } }
+
+/* Keep assessment controls compact instead of stretching grid rows. */
+.school-academic-reports { align-content:start; }
+.school-academic-reports .school-academic-tabs { align-items:center; }
+.school-academic-reports .school-academic-tabs > button { height:auto; min-height:38px; align-self:center; }
+.school-academic-reports .school-academic-fields > button { align-self:end; }

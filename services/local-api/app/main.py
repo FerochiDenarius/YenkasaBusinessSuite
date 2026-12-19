@@ -3503,7 +3503,7 @@ def execute_school_sync(
             'school_admissions', 'school_teachers', 'school_fees', 'school_attendance',
             'school_examinations', 'school_exam_results', 'school_timetable',
             'school_assessment_structures', 'school_assessment_scores',
-            'school_assessment_submissions',
+            'school_assessment_submissions', 'school_assessment_assignments',
             'school_class_book_allocations', 'school_prospectus', 'school_school_settings',
             'school_account_credentials', 'password_recovery_request',
             'school_user_account',
@@ -4118,7 +4118,7 @@ def run_sync(payload: SyncRunPayload, request: Request) -> dict:
             message = 'No central synchronization service is configured; local data remains safe in SQLite.'
         else:
             cloud_url = os.getenv('SYNC_BACKEND_URL', '').strip() or os.getenv('DATABASE_URL', '').strip() or os.getenv('CLOUD_DATABASE_URL', '').strip()
-            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable', 'school_class_book_allocations', 'school_prospectus', 'school_school_settings', 'school_assessment_structures', 'school_assessment_scores', 'school_assessment_submissions']
+            school_entity_types = ['school_profile', 'academic_year', 'academic_term', 'school_setup_progress', 'school_classes', 'school_subjects', 'school_grading', 'school_students', 'school_admissions', 'school_teachers', 'school_fees', 'school_attendance', 'school_examinations', 'school_exam_results', 'school_timetable', 'school_class_book_allocations', 'school_prospectus', 'school_school_settings', 'school_assessment_structures', 'school_assessment_scores', 'school_assessment_submissions', 'school_assessment_assignments']
             school_entries = session.scalars(select(SyncOutboxModel).where(SyncOutboxModel.company_id == actor.company_id, or_(SyncOutboxModel.branch_id == actor.branch_id, SyncOutboxModel.branch_id == ''), SyncOutboxModel.status == 'PENDING', SyncOutboxModel.entity_type.in_(school_entity_types))).all()
             if not school_entries:
                 status.sync_state = 'CLOUD_READY'

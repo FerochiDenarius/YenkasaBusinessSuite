@@ -158,3 +158,67 @@ def test_academic_structure_scores_and_final_exam(school, ca, exam, weighted):
             SyncOutboxModel.entity_type == 'school_assessment_scores')) is not None
         assert session.scalar(select(SyncOutboxModel).where(
             SyncOutboxModel.entity_type == 'school_assessment_submissions')) is not None
+
+
+def test_headmaster_configures_teacher_register_and_controls_access(school):
+    client, database, ids, owner, teacher = school
+    with Session(database) as session:
+        account = session.get(UserAccount, ids['user'])
+        account.staff_record_id = ''
+        other_subject = str(uuid4())
+        session.add(SchoolRecord(id=other_subject, company_id=1, resource='subjects',
+                                 record_key='SCI', data_json=json.dumps({'name': 'Science'}), active=True))
+        session.commit()
+    base = '/api/school/assessments'
+    assert client.get(base + '/context', headers=teacher).json()['assignedPairs'] == []
+    assert client.get(base + '/teacher-assignments', headers=teacher).status_code == 403
+    url = base + '/teacher-assignments/' + ids['user']
+    pair = {'classId': ids['class'], 'subjectId': ids['subject']}
+    assert client.put(url, headers=teacher, json={'pairs': [pair]}).status_code == 403
+    assert client.put(url, headers=owner, json={'pairs': [{'classId': 'missing', 'subjectId': ids['subject']}]}).status_code == 422
+    assert client.put(url, headers=owner, json={'pairs': [pair]}).status_code == 200
+    context = client.get(base + '/context', headers=teacher).json()
+    assert context['assignedPairs'] == [pair] and not context['structures']
+    query = {'year_id': ids['year'], 'term_id': ids['term'], 'class_id': ids['class'], 'subject_id': ids['subject']}
+    assert client.get(base + '/register', headers=teacher, params=query).status_code == 409
+    structure_payload = {
+        'name': 'Term assessment', 'yearId': ids['year'], 'termId': ids['term'],
+        'classIds': [ids['class']], 'caPercent': 40, 'examPercent': 60,
+        'activities': [{'id': 'cw', 'name': 'Classwork', 'maxMarks': 50},
+                       {'id': 'test', 'name': 'Class test', 'maxMarks': 50}],
+    }
+    assert client.post(base + '/structures', headers=teacher, json=structure_payload).status_code == 403
+    structure = client.post(base + '/structures', headers=owner, json=structure_payload)
+    assert structure.status_code == 200, structure.text
+    register = client.get(base + '/register', headers=teacher, params=query)
+    assert register.status_code == 200, register.text
+    assert register.json()['students'][0]['id'] == ids['student']
+    assert client.get(base + '/register', headers=teacher, params={**query, 'subject_id': other_subject}).status_code == 403
+    score = {'yearId': ids['year'], 'termId': ids['term'], **pair,
+             'structureId': structure.json()['structures'][0]['id']}
+    score_url = base + '/scores/' + ids['student']
+    assert client.put(score_url, headers=teacher, json={**score, 'activityId': 'cw', 'score': 35}).status_code == 200
+    assert client.post(base + '/submission', headers=teacher, json={**score, 'action': 'DRAFT'}).status_code == 200
+    assert client.get(base + '/register', headers=teacher, params=query).json()['students'][0]['scores']['cw'] == 35
+    assert client.post(base + '/submission', headers=teacher, json={**score, 'action': 'SUBMITTED'}).status_code == 422
+    assert client.put(score_url, headers=teacher, json={**score, 'activityId': 'test', 'score': 45}).status_code == 200
+    submitted = client.post(base + '/submission', headers=teacher, json={**score, 'action': 'SUBMITTED'})
+    assert submitted.status_code == 200, submitted.text
+    review_url = base + '/submissions/' + submitted.json()['record']['id'] + '/review'
+    assert client.post(review_url, headers=teacher, json={'action': 'APPROVED'}).status_code == 403
+    assert client.post(review_url, headers=owner, json={'action': 'APPROVED'}).status_code == 200
+    # Revocation remains authoritative even after the account is linked to
+    # its original teacher record and timetable entry.
+    with Session(database) as session:
+        account = session.get(UserAccount, ids['user'])
+        timetable = session.scalar(select(SchoolRecord).where(SchoolRecord.resource == 'timetable'))
+        staff = session.scalar(select(SchoolRecord).where(SchoolRecord.resource == 'teachers'))
+        assert timetable is not None and staff is not None
+        account.staff_record_id = staff.id
+        session.commit()
+    assert client.put(url, headers=owner, json={'pairs': []}).status_code == 200
+    assert client.get(base + '/context', headers=teacher).json()['assignedPairs'] == []
+    assert client.get(base + '/register', headers=teacher, params=query).status_code == 403
+    with Session(database) as session:
+        assert session.scalar(select(SyncOutboxModel).where(
+            SyncOutboxModel.entity_type == 'school_assessment_assignments')) is not None

@@ -1260,7 +1260,11 @@ export type AssessmentStudent = { id: string; studentNumber: string; studentName
 export type AssessmentContext = { years: AcademicYear[]; classes: SchoolRecord[]; subjects: SchoolRecord[]; assignedPairs: Array<{ classId: string; subjectId: string }>; structures: SchoolRecord[]; submissions: SchoolRecord[] };
 export type AssessmentRegister = { structure: SchoolRecord; submission: SchoolRecord | null; status: string; students: AssessmentStudent[] };
 export type AssessmentExamPreview = { structure: SchoolRecord; status: string; students: AssessmentStudent[] };
+export type AssessmentPair = { classId: string; subjectId: string };
+export type AssessmentTeacher = { id: string; fullName: string; staffId: string; hasEntryPermission: boolean; configured: boolean; pairs: AssessmentPair[] };
 export const schoolAssessmentApi = {
+  teacherAssignments: () => request<{ teachers: AssessmentTeacher[] }>('/api/school/assessments/teacher-assignments', { headers: schoolAccountHeaders() }),
+  setTeacherAssignments: (id: string, pairs: AssessmentPair[]) => request<{ record: SchoolRecord }>(`/api/school/assessments/teacher-assignments/${encodeURIComponent(id)}`, { method: 'PUT', headers: schoolAccountHeaders(), body: JSON.stringify({ pairs }) }),
   context: () => request<AssessmentContext>('/api/school/assessments/context', { headers: schoolAccountHeaders() }),
   apply: (payload: { name: string; yearId: string; termId: string; classIds: string[]; caPercent: number; examPercent: number; totalRawMarks?: number; activities: AssessmentActivity[]; replaceGroupId?: string }) =>
     request<{ groupId: string; version: number; structures: SchoolRecord[] }>('/api/school/assessments/structures', { method: 'POST', headers: schoolAccountHeaders(), body: JSON.stringify(payload) }),

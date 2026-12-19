@@ -394,7 +394,6 @@ export function hasSchoolPermission(
     return Boolean(identity && ['school_assessment_setup', 'school_assessment_review', 'school_assessment_entry'].some(key => hasSchoolPermission(identity, key)));
   }
   if (identity?.kind === 'staff' && identity.session.role === 'TEACHER') {
-    if (permission === 'school_assessment_entry') return true;
     if (['school_reports_view', 'school_assessment_setup', 'school_assessment_review'].includes(permission)) return false;
   }
   if (['examinations_review', 'examinations_approve', 'examinations_publish'].includes(permission)) return identity?.kind === 'staff' && identity.session.role === 'HEADMASTER';

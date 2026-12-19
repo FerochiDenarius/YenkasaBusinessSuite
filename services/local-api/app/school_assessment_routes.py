@@ -15,6 +15,7 @@ router = APIRouter(prefix='/api/school/assessments')
 STRUCTURES = 'assessment-structures'
 SCORES = 'assessment-scores'
 SUBMISSIONS = 'assessment-submissions'
+ASSIGNMENTS = 'assessment-assignments'
 
 
 def _main():
@@ -82,6 +83,24 @@ def _actor(request: Request, permission: str, *, manager=False):
 def _teacher_pairs(session, company_id: int, user, classes, subjects) -> set[tuple[str, str]]:
     if user is None or user.role != 'TEACHER':
         return {(class_row.id, subject_row.id) for class_row in classes for subject_row in subjects}
+    # Explicit assignments are authorized by a manager and are authoritative,
+    # including an empty list (revocation). Preserve legacy timetable access
+    # for teachers whose assignments have not yet been explicitly configured.
+    explicit = [row for row in _records(session, company_id, ASSIGNMENTS)
+                if row.record_key == _key(user.id)]
+    if explicit:
+        data = _data(explicit[0])
+        if len(explicit) != 1 or data.get('userId') != user.id or not isinstance(data.get('pairs'), list):
+            return set()
+        valid_classes = {row.id for row in classes}
+        valid_subjects = {row.id for row in subjects}
+        return {(item['classId'], item['subjectId'])
+                for item in data['pairs']
+                if isinstance(item, dict)
+                and isinstance(item.get('classId'), str)
+                and isinstance(item.get('subjectId'), str)
+                and item['classId'] in valid_classes
+                and item['subjectId'] in valid_subjects}
     if not user.staff_record_id:
         return set()
     staff = next((row for row in _records(session, company_id, 'teachers')
@@ -181,7 +200,8 @@ def _register(session, company_id, user, year_id, term_id, class_id, subject_id,
         totals = assessment_totals(definition, scores)
         students.append({
             'id': student.id, 'studentNumber': student_data.get('studentNumber') or student.record_key,
-            'studentName': ' '.join(filter(None, [student_data.get('firstName'), student_data.get('lastName')])),
+            'studentName': (' '.join(filter(None, [student_data.get('firstName'), student_data.get('lastName')])))
+                            or student_data.get('fullName') or student.record_key,
             'scores': scores, 'scoreRecordId': score_row.id if score_row else None, **totals,
         })
     return {'year': {'id': year.id, 'name': year.name},
@@ -221,6 +241,64 @@ def assessment_context(request: Request) -> dict:
             'submissions': [] if user is not None and user.role == 'TEACHER' else
                 [m.school_record_payload(row) for row in _records(session, company_id, SUBMISSIONS)],
         }
+
+
+@router.get('/teacher-assignments')
+def list_teacher_assignments(request: Request) -> dict:
+    company_id, _ = _actor(request, 'school_assessment_setup', manager=True)
+    m = _main()
+    with Session(m.engine) as session:
+        classes = _records(session, company_id, 'classes')
+        subjects = _records(session, company_id, 'subjects')
+        records = _records(session, company_id, ASSIGNMENTS)
+        teachers = session.scalars(select(m.UserAccount).where(
+            m.UserAccount.company_id == company_id,
+            m.UserAccount.branch_id == '',
+            m.UserAccount.role == 'TEACHER',
+            m.UserAccount.active == True,
+        ).order_by(m.UserAccount.full_name)).all()
+        return {'teachers': [{
+            'id': teacher.id, 'fullName': teacher.full_name,
+            'staffId': teacher.staff_id or '',
+            'hasEntryPermission': m.school_user_has_permission(teacher, 'school_assessment_entry'),
+            'configured': any(row.record_key == _key(teacher.id) for row in records),
+            'pairs': [{'classId': c, 'subjectId': s}
+                      for c, s in sorted(_teacher_pairs(session, company_id, teacher, classes, subjects))],
+        } for teacher in teachers]}
+
+
+@router.put('/teacher-assignments/{user_id}')
+def set_teacher_assignments(user_id: str, payload: dict, request: Request) -> dict:
+    company_id, actor = _actor(request, 'school_assessment_setup', manager=True)
+    m = _main()
+    pairs = payload.get('pairs')
+    if not isinstance(pairs, list) or len(pairs) > 500:
+        raise HTTPException(422, 'Choose up to 500 class and subject assignments')
+    with Session(m.engine) as session:
+        if session.get_bind().dialect.name == 'sqlite':
+            session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+        teacher = session.get(m.UserAccount, user_id)
+        if not teacher or teacher.company_id != company_id or teacher.role != 'TEACHER' or not teacher.active or teacher.branch_id != '':
+            raise HTTPException(404, 'Active teacher account not found in this school')
+        classes = {row.id for row in _records(session, company_id, 'classes')}
+        subjects = {row.id for row in _records(session, company_id, 'subjects')}
+        selected = set()
+        for item in pairs:
+            if not isinstance(item, dict) or not isinstance(item.get('classId'), str) or not isinstance(item.get('subjectId'), str):
+                raise HTTPException(422, 'Invalid class and subject assignment')
+            pair = (item['classId'], item['subjectId'])
+            if pair[0] not in classes or pair[1] not in subjects:
+                raise HTTPException(422, 'Choose active classes and subjects from this school')
+            selected.add(pair)
+        key = _key(user_id)
+        existing = [row for row in _records(session, company_id, ASSIGNMENTS) if row.record_key == key]
+        if len(existing) > 1:
+            raise HTTPException(409, 'Conflicting teacher assignments require administrator review')
+        data = {'userId': user_id, 'pairs': [{'classId': c, 'subjectId': s} for c, s in sorted(selected)],
+                'updatedByUserId': actor.id if actor else 'HQ_OWNER'}
+        record = _save(session, company_id, ASSIGNMENTS, key, data, existing[0] if existing else None)
+        session.commit()
+        return {'record': m.school_record_payload(record)}
 
 
 @router.post('/structures')

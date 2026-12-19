@@ -57,6 +57,9 @@ const specialPermissions = [
     key: 'school_financial_reports',
     group: 'Financial',
   },
+  { label: 'Configure class assessments', key: 'school_assessment_setup', group: 'Academic' },
+  { label: 'Class Assessment Entry', key: 'school_assessment_entry', group: 'Academic' },
+  { label: 'Review class assessments', key: 'school_assessment_review', group: 'Academic' },
   {
     label: 'Manage academic records',
     key: 'school_academic_records_manage',
