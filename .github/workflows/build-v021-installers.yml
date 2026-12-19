@@ -1,0 +1,212 @@
+name: Build v0.1.21 verified installers
+
+on:
+  push:
+    branches:
+      - dev/school-fees-v0.1.20
+    paths:
+      - '.github/workflows/build-v021-installers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    timeout-minutes: 45
+    runs-on: windows-latest
+    environment: windows-staging-signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - name: Package local API
+        shell: pwsh
+        run: |
+          python -m venv services/local-api/.venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & services/local-api/.venv/Scripts/python.exe -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:YENKASA_LOCAL_API_OUTPUT = Join-Path $env:RUNNER_TEMP 'yenkasa-api'
+          python scripts/package_local_api.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "YENKASA_LOCAL_API_OUTPUT=$env:YENKASA_LOCAL_API_OUTPUT" >> $env:GITHUB_ENV
+      - name: Resolve NSIS compiler
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path -LiteralPath $nsis)) { throw 'NSIS compiler not found.' }
+          "YENKASA_MAKENSIS=$nsis" >> $env:GITHUB_ENV
+      - name: Sign and verify Windows staging packages
+        timeout-minutes: 30
+        shell: pwsh
+        env:
+          YENKASA_POWERSHELL: pwsh.exe
+          BASE_VERSION: 0.1.20
+          RELEASE_VERSION: 0.1.21
+          WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+          YENKASA_WINDOWS_SIGNING_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_THUMBPRINT }}
+          YENKASA_BUILD_STANDALONE: '1'
+          YENKASA_STAGING_OUTPUT: ${{ runner.temp }}/yenkasa-staging
+        run: |
+          if ($env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Missing Windows certificate thumbprint.' }
+          $pfx = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString() + '.pfx')
+          $imported = @()
+          $trusted = $null
+          try {
+            Write-Host 'Preparing signing certificate'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX))
+            $password = ConvertTo-SecureString $env:WINDOWS_PASSWORD -AsPlainText -Force
+            Write-Host 'Importing certificate into CurrentUser store'
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password)
+            Write-Host 'Certificate import completed; checking identity'
+            $cert = $imported | Where-Object { $_.Thumbprint -eq $env:YENKASA_WINDOWS_SIGNING_THUMBPRINT -and $_.HasPrivateKey }
+            if (!$cert) { throw 'Imported signing certificate does not match the configured thumbprint.' }
+            Write-Host 'Pinned signing certificate and private key confirmed'
+            if ($cert.Subject -eq $cert.Issuer) {
+              # CurrentUser Root can request interactive consent for a self-signed root.
+              # Use the elevated, disposable GitHub-hosted runner's machine store.
+              # Only the pinned public certificate is added; the private key stays in My.
+              if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Temporary test root trust requires a GitHub-hosted runner.' }
+              $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+              if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Runner must be elevated to install the temporary test root.' }
+              $rootPath = "Cert:\LocalMachine\Root\$($cert.Thumbprint)"
+              Write-Host 'Checking temporary machine root trust'
+              if (!(Test-Path -LiteralPath $rootPath)) {
+                $trusted = [Security.Cryptography.X509Certificates.X509Certificate2]::new($cert.RawData)
+                $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
+                Write-Host 'Opening LocalMachine Root store'
+                $store.Open('ReadWrite')
+                try {
+                  Write-Host 'Adding pinned public certificate to temporary machine root store'
+                  $store.Add($trusted)
+                } finally { $store.Close() }
+              }
+              if (!(Test-Path -LiteralPath $rootPath)) { throw 'Pinned test root not found after import.' }
+              Write-Host 'Temporary machine root trust verified'
+            }
+            Write-Host 'Certificate identity verified; removing temporary credentials'
+            Remove-Item -LiteralPath $pfx
+            Remove-Item Env:WINDOWS_PFX, Env:WINDOWS_PASSWORD
+            Write-Host 'Starting signed desktop and upgrade packaging'
+            node scripts/build-staging-upgrade.mjs $env:BASE_VERSION $env:RELEASE_VERSION
+            if ($LASTEXITCODE) { throw "Staging packaging failed (exit $LASTEXITCODE)." }
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
+            foreach ($item in $imported) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($item.Thumbprint)" }
+            if ($trusted) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($trusted.Thumbprint)" -ErrorAction Stop }
+          }
+      - name: Generate Windows SHA512 checksums
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'yenkasa-staging'
+          Get-ChildItem -LiteralPath $dir -Filter '*.exe' | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA512).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content -LiteralPath (Join-Path $dir 'SHA512SUMS.txt') -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yenkasa-v0.1.21-Windows-x64
+          path: |
+            ${{ runner.temp }}/yenkasa-staging/*.exe
+            ${{ runner.temp }}/yenkasa-staging/SHA256SUMS.txt
+            ${{ runner.temp }}/yenkasa-staging/SHA512SUMS.txt
+          if-no-files-found: error
+
+
+  macos-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+            machine: x86_64
+            brew: /usr/local
+            app_dir: mac
+          - runner: macos-15
+            arch: arm64
+            machine: arm64
+            brew: /opt/homebrew
+            app_dir: mac-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies on runner
+        run: |
+          set -euo pipefail
+          npm ci
+          python -m venv services/local-api/.venv
+          source services/local-api/.venv/bin/activate
+          python -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          node -e "if(require('./apps/desktop/package.json').version !== '0.1.21') process.exit(1)"
+          test -f ${{ matrix.brew }}/opt/openssl@3/lib/libssl.3.dylib
+      - name: Build and test desktop
+        run: |
+          set -euo pipefail
+          npm run test:desktop
+          npm run build:desktop
+          source services/local-api/.venv/bin/activate
+          npm run package:local-api:mac --workspace=@yenkasa/desktop
+      - name: Build native application (no release publication)
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          ../../node_modules/.bin/electron-builder --config electron-builder.yml --mac dir --${{ matrix.arch }} --publish never -c.forceCodeSigning=false
+      - name: Verify packaged resources
+        run: |
+          set -euo pipefail
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
+          resources="$app/Contents/Resources"
+          test -x "$resources/local-api/local-api"
+          "$resources/local-api/local-api" --crypto-self-test
+          source services/local-api/.venv/bin/activate
+      - name: Open a genuine packaged workspace and verify authenticated runtime health
+        run: |
+          set -euo pipefail
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
+          node scripts/validate_packaged_runtime_startup.mjs "$app/Contents/MacOS/YenkasaBusinessSuite"
+      - name: Package validated application as native PKG
+        run: |
+          set -euo pipefail
+          app="apps/desktop/release/${{ matrix.app_dir }}/YenkasaBusinessSuite.app"
+          pkg="apps/desktop/release/YenkasaBusinessSuite-0.1.21-${{ matrix.arch }}.pkg"
+          pkgbuild --component "$app" --install-location /Applications --identifier com.yenkasa.businesssuite --version 0.1.21 "$pkg"
+          test -s "$pkg"
+          pkgutil --payload-files "$pkg" > "$RUNNER_TEMP/pkg-files.txt"
+          grep -F 'Contents/Resources/local-api/local-api' "$RUNNER_TEMP/pkg-files.txt"
+      - name: Report exact installer size and checksum
+        working-directory: apps/desktop/release
+        run: |
+          set -euo pipefail
+          pkg="YenkasaBusinessSuite-0.1.21-${{ matrix.arch }}.pkg"
+          shasum -a 256 "$pkg" > SHA256SUMS.txt
+          bytes="$(stat -f '%z' "$pkg")"
+          printf '### macOS validation installer\n\nSize: %s bytes (%s MiB)\n\nNot Developer ID signed, notarized or published.\n' "$bytes" "$(( (bytes + 1048575) / 1048576 ))" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yenkasa-0.1.21-macos-${{ matrix.arch }}-validation
+          path: |
+            apps/desktop/release/YenkasaBusinessSuite-0.1.21-${{ matrix.arch }}.pkg
+            apps/desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
