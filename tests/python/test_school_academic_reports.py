@@ -174,6 +174,7 @@ def test_headmaster_configures_teacher_register_and_controls_access(school, monk
             active=True, created_at='2026-12-18T00:00:00+00:00'))
         account = session.get(UserAccount, ids['user'])
         account.staff_record_id = ''
+        account.staff_id = ''  # No linked ID or legacy staff number in this explicit-assignment test.
         other_subject = str(uuid4())
         session.add(SchoolRecord(id=other_subject, company_id=1, resource='subjects',
                                  record_key='SCI', data_json=json.dumps({'name': 'Science'}), active=True))
