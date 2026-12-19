@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Box, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Wallet } from 'lucide-react';
+import { BarChart3, Box, CalendarCheck, ClipboardList, GraduationCap, Users, Wallet } from 'lucide-react';
 import { schoolRecordsApi, schoolReportApi, type SchoolFinancialReport, type SchoolRecord, type SchoolReportContext } from '../../renderer/api';
 import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 import { createSchoolReportWorkbook, type ReportCell as Cell, type ReportTable as Table } from './school-report-workbook';
@@ -10,7 +10,6 @@ const categories = [
   { id: 'finance', label: 'Financial Reports', icon: Wallet, resources: [] },
   { id: 'attendance', label: 'Attendance Reports', icon: CalendarCheck, resources: ['attendance', 'students'] },
   { id: 'results', label: 'Examination Results Reports', icon: ClipboardList, resources: ['exam-results', 'examinations'] },
-  { id: 'terminal', label: 'Terminal Reports', icon: FileText, resources: ['exam-results', 'examinations', 'attendance'] },
   { id: 'staff', label: 'Staff Reports', icon: Users, resources: ['teachers'] },
   { id: 'inventory', deferred: true, label: 'Inventory Reports', icon: Box, resources: [] },
 ] as const;
@@ -140,9 +139,9 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
   const selectedTerm = selectedYear?.periods.find(item => item.name === term);
   const students = records.students ?? [];
   const exams = records.examinations ?? [];
-  const examCategory = ['results', 'terminal'].includes(category.id);
-  const classFilter = ['students', 'attendance', 'results', 'terminal', 'finance'].includes(category.id);
-  const studentFilter = ['students', 'attendance', 'results', 'terminal', 'finance'].includes(category.id);
+  const examCategory = category.id === 'results';
+  const classFilter = ['students', 'attendance', 'results', 'finance'].includes(category.id);
+  const studentFilter = ['students', 'attendance', 'results', 'finance'].includes(category.id);
   const transactionReport = category.id === 'finance' && ['methods', 'daily', 'transactions', 'reversals'].includes(financialType);
   const dateFilter = ['students', 'attendance', 'results'].includes(category.id) || transactionReport;
   const classOptions = options([...students.map(item => item.data.className), ...exams.map(item => item.data.className)]);
@@ -191,9 +190,6 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
       case 'results':
         setNotice('Official results require a recorded approval from the school examination system.');
         break;
-      case 'terminal':
-        setNotice('Terminal reports require approved results and separate class assessment and examination scores.');
-        break;
       case 'inventory':
         setNotice('School inventory records are unavailable.'); break;
     }
@@ -236,10 +232,10 @@ export function SchoolReportsPage({ resources }: { resources: string[] }) {
         ['Previous-term arrears', money(financialSummary.previousArrearsPesewas)],
       ].map(([label,value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}
     </div>}
-    {category.id === 'results' || category.id === 'terminal' ? (
+    {category.id === 'results' ? (
       <div className="school-report-dedicated">
         <SchoolExamReviewPage
-          mode={category.id === 'terminal' ? 'terminal' : 'report'}
+          mode="report"
           reportContext={context}
         />
       </div>

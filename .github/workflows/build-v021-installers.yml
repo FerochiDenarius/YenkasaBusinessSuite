@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: suite-v021-installers-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows-x64:
     timeout-minutes: 45

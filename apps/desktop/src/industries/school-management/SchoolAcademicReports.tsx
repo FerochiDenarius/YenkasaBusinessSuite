@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { schoolAssessmentApi, type AssessmentActivity, type AssessmentPair, type AssessmentTeacher, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
-import { hasSchoolPermission, useSchoolAuth } from './school-auth';
+import { schoolAssessmentApi, schoolReportApi, type SchoolReportContext, type AssessmentActivity, type AssessmentPair, type AssessmentTeacher, type AssessmentContext, type AssessmentRegister, type AssessmentStructure, type SchoolRecord } from '../../renderer/api';
+import { hasSchoolPermission, useSchoolAuth, type SchoolIdentity } from './school-auth';
+import { SchoolExamReviewPage } from './SchoolExamReviewPage';
 import { teacherAssessmentChoices, assignmentPairsForSave } from './teacher-assessment-choices';
 import './school-academic-reports.css';
 
@@ -10,12 +11,54 @@ const name = (row: SchoolRecord) => String(row.data.name || row.recordKey);
 const structureData = (row: SchoolRecord) => row.data as AssessmentStructure;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'Unable to save assessment.';
 
+type AcademicTab = 'setup' | 'records' | 'review' | 'class' | 'assignments' | 'terminal';
+
+export function academicReportTabs(identity: SchoolIdentity): Array<{ id: AcademicTab; label: string }> {
+  const teacher = identity?.kind === 'staff' && identity.session.role === 'TEACHER';
+  const canEntry = hasSchoolPermission(identity, 'school_assessment_entry');
+  if (teacher) return canEntry ? [{ id: 'class', label: 'Class Assessment' }] : [];
+  const canSetup = hasSchoolPermission(identity, 'school_assessment_setup');
+  const canReview = hasSchoolPermission(identity, 'school_assessment_review');
+  const tabs: Array<{ id: AcademicTab; label: string }> = [];
+  if (canSetup) tabs.push({ id: 'setup', label: 'Assessment Setup' }, { id: 'assignments', label: 'Teacher Assignments' });
+  if (canSetup || canReview || canEntry) tabs.push({ id: 'records', label: 'Assessment Records' });
+  if (canReview) tabs.push({ id: 'review', label: 'Assessment Review' });
+  if (hasSchoolPermission(identity, 'school_terminal_reports_access')) tabs.push({ id: 'terminal', label: 'Terminal Reports' });
+  return tabs;
+}
+
+function TerminalReportsPanel() {
+  const [reportContext, setReportContext] = useState<SchoolReportContext>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    void schoolReportApi.context().then(value => {
+      if (active) setReportContext(value);
+    }).catch(reason => {
+      if (active) setError(messageOf(reason));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [revision]);
+  if (loading) return <div className="school-academic-panel" role="status">Loading terminal reports…</div>;
+  if (error) return <div className="school-academic-panel"><p role="alert">{error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></div>;
+  return <SchoolExamReviewPage mode="terminal" reportContext={reportContext} />;
+}
+
 export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) {
   const { identity } = useSchoolAuth();
   const teacher = identity?.kind === 'staff' && identity.session.role === 'TEACHER';
   const canSetup = !teacher && hasSchoolPermission(identity, 'school_assessment_setup');
   const canReview = !teacher && hasSchoolPermission(identity, 'school_assessment_review');
-  const [tab, setTab] = useState<'setup' | 'records' | 'review' | 'class' | 'assignments'>(teacher ? 'class' : initialTab === 'class' ? 'records' : canSetup ? 'setup' : canReview ? 'review' : 'records');
+  const tabs = academicReportTabs(identity);
+  const canTerminal = tabs.some(item => item.id === 'terminal');
+  const hasAssessmentTabs = tabs.some(item => item.id !== 'terminal');
+  const [tab, setTab] = useState<AcademicTab>(teacher ? 'class' : initialTab === 'class' && hasAssessmentTabs ? 'records' : canSetup ? 'setup' : canReview ? 'review' : hasAssessmentTabs ? 'records' : 'terminal');
   const [context, setContext] = useState<AssessmentContext>();
   const [register, setRegister] = useState<AssessmentRegister>();
   const registerGeneration = useRef(0);
@@ -91,7 +134,7 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
       throw reason;
     } finally { setContextLoading(false); }
   };
-  useEffect(() => { void loadContext().catch(error => setError(messageOf(error))); }, []);
+  useEffect(() => { if (hasAssessmentTabs) void loadContext().catch(error => setError(messageOf(error))); }, [hasAssessmentTabs]);
   const year = context?.years.find(item => item.id === yearId);
   const availablePairs = context?.assignedPairs ?? [];
   const activeStructures = (context?.structures ?? []).filter(item => structureData(item).status === 'ACTIVE');
@@ -209,11 +252,11 @@ export function SchoolAcademicReports({ initialTab }: { initialTab?: 'class' }) 
   return <section className="school-module-page school-academic-reports">
     <header className="school-academic-heading"><BookOpen size={30} /><div><h1>Academic Reports</h1><p>{teacher ? 'Record classwork, assignments, tests and project scores.' : 'Manage assessment structures, grading policies and student assessments.'}</p></div></header>
     <div className="school-academic-tabs" role="tablist" aria-label="Academic Reports">
-      {(!teacher ? ([['setup','Assessment Setup'],['assignments','Teacher Assignments'],['records','Assessment Records'],['review','Assessment Review']] as const) : ([['class','Class Assessment']] as const))
-        .filter(([id]) => (id !== 'setup' && id !== 'assignments') || canSetup).filter(([id]) => id !== 'review' || canReview).map(([id,label]) => <button key={id} type="button" role="tab" disabled={busy} aria-selected={tab === id} onClick={() => { setTab(id); setError(''); }}>{label}</button>)}
+      {tabs.map(({ id, label }) => <button key={id} type="button" role="tab" disabled={busy} aria-selected={tab === id} onClick={() => { setTab(id); setError(''); setNotice(''); }}>{label}</button>)}
     </div>
     {error && <p className="school-exam-review-alert error" role="alert">{error}</p>}
     {notice && <p className="school-exam-review-alert success" role="status">{notice}</p>}
+    {tab === 'terminal' && canTerminal && <div className="school-academic-panel"><TerminalReportsPanel /></div>}
     {tab === 'setup' && canSetup && <>
       <div className="school-academic-panel">
       <h2>Assessment structure</h2><p className="school-academic-muted">Choose a period and define the grading policy for selected classes.</p>

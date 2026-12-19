@@ -390,8 +390,13 @@ export function hasSchoolPermission(
   identity: SchoolIdentity,
   permission: string,
 ): boolean {
+  if (permission === 'school_terminal_reports_access') {
+    // Preserve the same permissions that the Terminal Reports category used
+    // under Reports; teachers must not gain school-wide report access.
+    return ['school_reports_view', 'examinations_view', 'attendance_view'].every(key => hasSchoolPermission(identity, key));
+  }
   if (permission === 'school_academic_reports_access') {
-    return Boolean(identity && ['school_assessment_setup', 'school_assessment_review', 'school_assessment_entry'].some(key => hasSchoolPermission(identity, key)));
+    return Boolean(identity && ['school_assessment_setup', 'school_assessment_review', 'school_assessment_entry', 'school_terminal_reports_access'].some(key => hasSchoolPermission(identity, key)));
   }
   if (identity?.kind === 'staff' && identity.session.role === 'TEACHER') {
     if (['school_reports_view', 'school_assessment_setup', 'school_assessment_review'].includes(permission)) return false;
