@@ -160,9 +160,18 @@ def test_academic_structure_scores_and_final_exam(school, ca, exam, weighted):
             SyncOutboxModel.entity_type == 'school_assessment_submissions')) is not None
 
 
-def test_headmaster_configures_teacher_register_and_controls_access(school):
-    client, database, ids, owner, teacher = school
+def test_headmaster_configures_teacher_register_and_controls_access(school, monkeypatch):
+    client, database, ids, _owner, teacher = school
+    headmaster_id = str(uuid4())
+    headmaster_token = str(uuid4())
+    headmaster = {'X-School-User-Session': headmaster_token}
+    monkeypatch.setitem(school_user_sessions, headmaster_token, headmaster_id)
     with Session(database) as session:
+        session.add(UserAccount(id=headmaster_id, company_id=1, branch_id='', username='headmaster',
+            email='headmaster@example.invalid', full_name='Test Headmaster', role='HEADMASTER',
+            password_hash='test-hash', permissions_json=json.dumps([
+                'school_assessment_setup', 'school_assessment_review', 'school_assessment_entry']),
+            active=True, created_at='2026-12-18T00:00:00+00:00'))
         account = session.get(UserAccount, ids['user'])
         account.staff_record_id = ''
         other_subject = str(uuid4())
@@ -172,11 +181,12 @@ def test_headmaster_configures_teacher_register_and_controls_access(school):
     base = '/api/school/assessments'
     assert client.get(base + '/context', headers=teacher).json()['assignedPairs'] == []
     assert client.get(base + '/teacher-assignments', headers=teacher).status_code == 403
+    assert client.get(base + '/teacher-assignments', headers=headmaster).status_code == 200
     url = base + '/teacher-assignments/' + ids['user']
     pair = {'classId': ids['class'], 'subjectId': ids['subject']}
     assert client.put(url, headers=teacher, json={'pairs': [pair]}).status_code == 403
-    assert client.put(url, headers=owner, json={'pairs': [{'classId': 'missing', 'subjectId': ids['subject']}]}).status_code == 422
-    assert client.put(url, headers=owner, json={'pairs': [pair]}).status_code == 200
+    assert client.put(url, headers=headmaster, json={'pairs': [{'classId': 'missing', 'subjectId': ids['subject']}]}).status_code == 422
+    assert client.put(url, headers=headmaster, json={'pairs': [pair]}).status_code == 200
     context = client.get(base + '/context', headers=teacher).json()
     assert context['assignedPairs'] == [pair] and not context['structures']
     query = {'year_id': ids['year'], 'term_id': ids['term'], 'class_id': ids['class'], 'subject_id': ids['subject']}
@@ -188,7 +198,7 @@ def test_headmaster_configures_teacher_register_and_controls_access(school):
                        {'id': 'test', 'name': 'Class test', 'maxMarks': 50}],
     }
     assert client.post(base + '/structures', headers=teacher, json=structure_payload).status_code == 403
-    structure = client.post(base + '/structures', headers=owner, json=structure_payload)
+    structure = client.post(base + '/structures', headers=headmaster, json=structure_payload)
     assert structure.status_code == 200, structure.text
     register = client.get(base + '/register', headers=teacher, params=query)
     assert register.status_code == 200, register.text
@@ -206,7 +216,7 @@ def test_headmaster_configures_teacher_register_and_controls_access(school):
     assert submitted.status_code == 200, submitted.text
     review_url = base + '/submissions/' + submitted.json()['record']['id'] + '/review'
     assert client.post(review_url, headers=teacher, json={'action': 'APPROVED'}).status_code == 403
-    assert client.post(review_url, headers=owner, json={'action': 'APPROVED'}).status_code == 200
+    assert client.post(review_url, headers=headmaster, json={'action': 'APPROVED'}).status_code == 200
     # Revocation remains authoritative even after the account is linked to
     # its original teacher record and timetable entry.
     with Session(database) as session:
@@ -216,7 +226,7 @@ def test_headmaster_configures_teacher_register_and_controls_access(school):
         assert timetable is not None and staff is not None
         account.staff_record_id = staff.id
         session.commit()
-    assert client.put(url, headers=owner, json={'pairs': []}).status_code == 200
+    assert client.put(url, headers=headmaster, json={'pairs': []}).status_code == 200
     assert client.get(base + '/context', headers=teacher).json()['assignedPairs'] == []
     assert client.get(base + '/register', headers=teacher, params=query).status_code == 403
     with Session(database) as session:
