@@ -104,15 +104,25 @@ jobs:
             foreach ($item in $imported) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($item.Thumbprint)" }
             if ($trusted) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($trusted.Thumbprint)" -ErrorAction Stop }
           }
+      - name: Generate Windows SHA512 checksums
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'yenkasa-staging'
+          Get-ChildItem -LiteralPath $dir -Filter '*.exe' | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA512).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content -LiteralPath (Join-Path $dir 'SHA512SUMS.txt') -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: Yenkasa-v0.1.20-Windows-x64
           path: |
             ${{ runner.temp }}/yenkasa-staging/*.exe
             ${{ runner.temp }}/yenkasa-staging/SHA256SUMS.txt
+            ${{ runner.temp }}/yenkasa-staging/SHA512SUMS.txt
           if-no-files-found: error
 
   macos-arm64:
+    # Deferred while Windows release is being validated.
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
