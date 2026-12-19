@@ -1,7 +1,6 @@
 appId: com.yenkasa.businesssuite
 productName: YenkasaBusinessSuite
 electronVersion: 33.4.11
-forceCodeSigning: true
 directories:
   output: release
 files:
@@ -19,6 +18,8 @@ extraResources:
   - from: packaging/telemetry-client.json
     to: telemetry-client.json
 mac:
+  forceCodeSigning: false
+  identity: null
   icon: src/assets/branding/yenkasa-africa-emblem.png
   artifactName: YenkasaBusinessSuite-${version}-${arch}.${ext}
   target:
@@ -26,6 +27,7 @@ mac:
     - zip
   category: public.app-category.business
 win:
+  forceCodeSigning: true
   icon: src/assets/branding/yenkasa-africa-emblem.ico
   target:
     - nsis

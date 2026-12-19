@@ -4,7 +4,7 @@ const { join } = require('node:path');
 function signWindows(file, requiredPublisher = false, verifyOnly = false) {
   const script = join(__dirname, 'sign-windows.ps1');
   console.log(`[windows-signing] ${verifyOnly ? 'Verifying' : 'Signing/verifying'} ${file}`);
-  execFileSync('powershell.exe', [
+  execFileSync(process.env.YENKASA_POWERSHELL || 'powershell.exe', [
     '-NoProfile', '-NonInteractive', '-File', script, '-Path', file,
     ...(requiredPublisher ? ['-RequiredPublisher'] : []),
     ...(verifyOnly ? ['-VerifyOnly'] : []),

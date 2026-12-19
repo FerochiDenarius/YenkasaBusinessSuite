@@ -48,6 +48,7 @@ jobs:
         timeout-minutes: 30
         shell: pwsh
         env:
+          YENKASA_POWERSHELL: pwsh.exe
           BASE_VERSION: 0.1.13
           RELEASE_VERSION: 0.1.20
           WINDOWS_PFX: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
@@ -139,7 +140,13 @@ jobs:
           services/local-api/.venv/bin/python -m pip install -r services/local-api/requirements.txt -r services/local-api/requirements-build.txt
 
       - name: Build ARM64 installer
-        run: npm --workspace apps/desktop run dist:mac -- --arm64
+        run: |
+          source services/local-api/.venv/bin/activate
+          python -c "import psycopg_binary"
+          npm --workspace apps/desktop run build
+          npm --workspace apps/desktop run package:local-api:mac
+          cd apps/desktop
+          ../../node_modules/.bin/electron-builder --config electron-builder.yml --mac pkg --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           YENKASA_TELEMETRY_API_URL: 'https://zzbdrzxyrwywrbmqietk.supabase.co/functions/v1/registration-api'
